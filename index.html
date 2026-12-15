@@ -4400,7 +4400,16 @@ function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 function syncGetPwd(){ return syncLSGet(SYNC_PWD_KEY) || ""; }
 function syncEnabled(){ return syncLSGet(SYNC_ON_KEY)==="1" && !!syncGetPwd(); }
 function syncSnapshotHash(){
-  var s = JSON.stringify(stateSnapshot());
+  /* savedAt is a fresh timestamp on EVERY stateSnapshot() call, so it
+     must not feed the content hash: with it included, two hashes of
+     identical content never match — syncNoteLocalChange then marks
+     every save dirty, and syncPush's post-upload check ("did the
+     content change while uploading?") always answers yes, re-arming
+     another push every few seconds forever (status stuck on
+     有改动待同步…). Blank it out before stringifying. */
+  var snap = stateSnapshot();
+  snap.savedAt = "";
+  var s = JSON.stringify(snap);
   var h1 = 5381, h2 = 0;
   for(var i=0;i<s.length;i++){ var c = s.charCodeAt(i); h1 = ((h1<<5)+h1+c)|0; h2 = (h2*31+c)|0; }
   return s.length+":"+h1+":"+h2;
