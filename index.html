@@ -4355,11 +4355,11 @@ document.addEventListener("click", function(e){
 /* ============================== CLOUD SYNC (Supabase) ==============================
    Online sync for the hosted version: phone and computer open the same
    page and share one encrypted cloud copy. Design:
-   - Same Supabase project and sync_state table the typing trainer used
-     (columns per that app: user_id / state / recordings / updated_at).
-     The publishable key is a public client key, safe to embed; there is
-     no account and no login — the sync password alone addresses and
-     unlocks the data.
+   - Same Supabase project as the typing trainer, but its own baby_sync
+     table (columns: id / data / updated_at; data holds the encrypted
+     payload as JSON text). The publishable key is a public client key,
+     safe to embed; there is no account and no login — the sync
+     password alone addresses and unlocks the data.
    - Row id: "baby-" + hex(SHA-256("baby-sync:" + password)). The
      password itself is only kept in this browser's localStorage and is
      never uploaded, in plain text or otherwise.
@@ -4549,8 +4549,8 @@ function syncFetch(path, opts){
   });
 }
 function syncHttpReason(status){
-  if(status===401 || status===403) return "云端拒绝访问（"+status+"）——sync_state 表可能还没对访客开放读写，需要在 Supabase 后台检查这张表的访问策略";
-  if(status===404) return "云端找不到 sync_state 表（404）";
+  if(status===401 || status===403) return "云端拒绝访问（"+status+"）——baby_sync 表可能还没对访客开放读写，需要在 Supabase 后台检查这张表的访问策略";
+  if(status===404) return "云端找不到 baby_sync 表（404）";
   if(status===400) return "云端拒绝了这份数据（400）——可能是同步行格式和云端表结构对不上";
   if(status===409) return "云端写入冲突（409），稍后再试";
   return "云端返回错误（"+status+"）";
@@ -4614,9 +4614,9 @@ function syncPush(pwd){
   }, function(){ var e = new Error("photos"); e.reason = "读取本机上传的单词照片失败，这次没有同步（进度本身没受影响）"; throw e; }).then(function(payload){
     return syncEncrypt(pwd, JSON.stringify(payload)).then(function(enc){
       return syncDerive(pwd).then(function(d){
-        return syncFetch("/rest/v1/sync_state", {
+        return syncFetch("/rest/v1/baby_sync", {
           method: "POST", prefer: "resolution=merge-duplicates",
-          body: { user_id: d.id, state: enc, recordings: [], updated_at: pushedAt }
+          body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
         }).then(function(r){
           if(r.status<200 || r.status>=300){ var e = new Error("http"); e.reason = syncHttpReason(r.status); throw e; }
           syncLSSet(SYNC_LAST_KEY, pushedAt);
@@ -4635,7 +4635,8 @@ function syncPush(pwd){
   });
 }
 function syncApplyRow(row, pwd){
-  var payload = row.state;
+  var payload = row.data;
+  if(typeof payload==="string"){ try{ payload = JSON.parse(payload); }catch(e){ payload = null; } }
   if(!payload || payload.enc!==1 || !payload.ct || !payload.iv) return Promise.reject(new Error("decrypt"));
   return syncDecrypt(pwd, payload).then(function(text){
     var obj = null;
@@ -4674,7 +4675,7 @@ function syncNow(){
   syncBusy = true;
   syncSetStatus("syncing");
   return syncDerive(pwd).then(function(d){
-    return syncFetch("/rest/v1/sync_state?select=state,updated_at&user_id=eq."+encodeURIComponent(d.id), {}).then(function(r){
+    return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
       if(r.status<200 || r.status>=300){ var e = new Error("http"); e.reason = syncHttpReason(r.status); throw e; }
       var rows = Array.isArray(r.data)? r.data : [];
       var row = rows.length? rows[0] : null;
