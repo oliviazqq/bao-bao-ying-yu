@@ -4387,7 +4387,7 @@ var SYNC_DIRTY_KEY = "baby-english-sync-dirty";   /* "1" while local changes are
 var syncBooted = false;
 var syncApplying = false;      /* true while cloud data is being applied locally */
 var syncBusy = false;
-var syncStatusKind = "off";    /* off | syncing | synced | pending | failed | conflict */
+var syncStatusKind = "off";    /* off | syncing | synced | partial | pending | failed | conflict */
 var syncStatusDetail = "";
 var syncPushTimer = null;
 var syncKeyCache = {};         /* {pwd, id, key} — memory only, never persisted */
@@ -4541,6 +4541,7 @@ function syncFetch(path, opts){
     return res.text().then(function(t){
       if(timer) clearTimeout(timer);
       var data = null; try{ data = t? JSON.parse(t) : null; }catch(e){}
+      if(res.status>=400){ try{ console.warn("[sync] cloud HTTP "+res.status+": "+String(t).slice(0,500)); }catch(e2){} }
       return { status: res.status, data: data };
     });
   }, function(e){
@@ -4548,12 +4549,25 @@ function syncFetch(path, opts){
     throw new Error(e && e.name==="AbortError"? "timeout" : "network");
   });
 }
-function syncHttpReason(status){
-  if(status===401 || status===403) return "云端拒绝访问（"+status+"）——baby_sync 表可能还没对访客开放读写，需要在 Supabase 后台检查这张表的访问策略";
-  if(status===404) return "云端找不到 baby_sync 表（404）";
-  if(status===400) return "云端拒绝了这份数据（400）——可能是同步行格式和云端表结构对不上";
-  if(status===409) return "云端写入冲突（409），稍后再试";
-  return "云端返回错误（"+status+"）";
+/* failure text always carries the server's own error body (PostgREST
+   code + message) when there is one, so a rejection can be diagnosed
+   from the status line instead of guessed at */
+function syncHttpReason(status, errBody){
+  var server = "";
+  if(errBody && typeof errBody==="object"){
+    var bits = [];
+    if(errBody.code) bits.push(String(errBody.code));
+    var msg = errBody.message || errBody.details || errBody.hint || "";
+    if(msg) bits.push(String(msg));
+    if(bits.length) server = "｜云端信息："+bits.join(" · ");
+    if(server.length>200) server = server.slice(0,200)+"…";
+  }
+  if(status===401 || status===403) return "云端拒绝访问（"+status+"）——baby_sync 表可能还没对访客开放读写，需要在 Supabase 后台检查这张表的访问策略"+server;
+  if(status===404) return "云端找不到 baby_sync 表（404）"+server;
+  if(status===400) return "云端拒绝了这份数据（400）"+server;
+  if(status===409) return "云端写入冲突（409），稍后再试"+server;
+  if(status===413) return "这份数据太大，云端不收（413）——照片太多时先删几张不用的再同步"+server;
+  return "云端返回错误（"+status+"）"+server;
 }
 function syncFailReason(e){
   if(e && e.reason) return e.reason;
@@ -4586,6 +4600,7 @@ function renderSyncUI(){
   else if(syncStatusKind==="conflict") txt = "同步状态：等你选好用哪份数据再继续（见下方）";
   else if(syncStatusKind==="failed") txt = "同步状态：同步失败——"+syncStatusDetail+"（本地进度不受影响，联网后点「立即同步」重试）";
   else if(syncStatusKind==="pending") txt = "同步状态：有改动待同步…";
+  else if(syncStatusKind==="partial") txt = "同步状态：进度已同步，但"+syncStatusDetail+"体积太大没能一起传（照片仍留在这台设备上，进度不受影响）";
   else { var last = syncLSGet(SYNC_LAST_KEY); txt = "同步状态：已同步"+(last? " · "+syncFmtTime(last) : ""); }
   st.textContent = txt;
   if(cf) cf.style.display = syncPendingRow? "block" : "none";
@@ -4605,6 +4620,34 @@ function syncHasLocalData(){
 }
 
 /* ---- push / pull ---- */
+/* one encrypted payload -> one upsert row, in the canonical PostgREST
+   upsert form: ?on_conflict=id in the URL plus Prefer:
+   resolution=merge-duplicates (the shape supabase-js sends). The old
+   form sent the Prefer header alone with no on_conflict target; a
+   small hand-made test row goes through either way, but the real
+   upsert was rejected with 400. On failure the thrown error carries
+   the server's own error body so the status line shows the real
+   code/message. Field types match the proven test row exactly:
+   id = text, data = the encrypted payload as a JSON string,
+   updated_at = ISO-8601 string. */
+function syncPushPayload(pwd, payloadObj, pushedAt){
+  return syncEncrypt(pwd, JSON.stringify(payloadObj)).then(function(enc){
+    return syncDerive(pwd).then(function(d){
+      return syncFetch("/rest/v1/baby_sync?on_conflict=id", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=minimal",
+        body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
+      }).then(function(r){
+        if(r.status<200 || r.status>=300){
+          var e = new Error("http");
+          e.httpStatus = r.status;
+          e.reason = syncHttpReason(r.status, r.data);
+          throw e;
+        }
+        return true;
+      });
+    });
+  });
+}
 function syncPush(pwd){
   var pushedAt = new Date().toISOString();
   var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer;
@@ -4612,25 +4655,38 @@ function syncPush(pwd){
     var payload = { v:1, snapshot: stateSnapshot(), photos: photos, exportedAt: pushedAt };
     return payload;
   }, function(){ var e = new Error("photos"); e.reason = "读取本机上传的单词照片失败，这次没有同步（进度本身没受影响）"; throw e; }).then(function(payload){
-    return syncEncrypt(pwd, JSON.stringify(payload)).then(function(enc){
-      return syncDerive(pwd).then(function(d){
-        return syncFetch("/rest/v1/baby_sync", {
-          method: "POST", prefer: "resolution=merge-duplicates",
-          body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
-        }).then(function(r){
-          if(r.status<200 || r.status>=300){ var e = new Error("http"); e.reason = syncHttpReason(r.status); throw e; }
-          syncLSSet(SYNC_LAST_KEY, pushedAt);
-          if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart){
-            syncLSSet(SYNC_DIRTY_KEY, "0");
-            syncLSSet(SYNC_MOD_KEY, pushedAt);
-            syncSetStatus("synced");
-          } else {
-            syncSetStatus("pending");
-            scheduleSyncPush();
-          }
-          return true;
-        });
-      });
+    var photoCount = Object.keys(payload.photos || {}).length;
+    var plainBytes = 0; try{ plainBytes = JSON.stringify(payload).length; }catch(e){}
+    return syncPushPayload(pwd, payload, pushedAt).then(function(){
+      return { photosDropped: false };
+    }, function(err){
+      /* The same table/key accepts a small test row, so a rejection
+         that only appears at real-world size points at the photo
+         bulk (every uploaded photo rides inside this one row as a
+         base64 data URL, then the whole payload is base64'd again
+         by encryption). Retry once without photos so the progress
+         itself still syncs, and report the omission honestly. */
+      if(photoCount>0 && plainBytes>700000 && err && err.httpStatus>=400){
+        var slim = { v:1, snapshot: payload.snapshot, photos: {}, photosOmitted: photoCount, exportedAt: pushedAt };
+        return syncPushPayload(pwd, slim, pushedAt).then(function(){ return { photosDropped: true }; });
+      }
+      throw err;
+    }).then(function(res){
+      syncLSSet(SYNC_LAST_KEY, pushedAt);
+      if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart){
+        syncLSSet(SYNC_DIRTY_KEY, "0");
+        syncLSSet(SYNC_MOD_KEY, pushedAt);
+        if(res.photosDropped){
+          syncSetStatus("partial", photoCount+" 张照片");
+          toast("进度已同步；照片体积太大没传上去，照片仍只在这台设备上");
+        } else {
+          syncSetStatus("synced");
+        }
+      } else {
+        syncSetStatus("pending");
+        scheduleSyncPush();
+      }
+      return true;
     });
   });
 }
@@ -4648,7 +4704,11 @@ function syncApplyRow(row, pwd){
     review.forDate = "";
     saveProgress();
     syncLastHash = syncSnapshotHash();
-    return restoreWordPhotos(obj.photos || {}, true).then(function(){
+    /* a payload pushed by the oversized-photo fallback carries no
+       photos (photosOmitted): keep this device's photos untouched
+       instead of clearing the store for an empty set */
+    var photoStep = obj.photosOmitted? Promise.resolve() : restoreWordPhotos(obj.photos || {}, true);
+    return photoStep.then(function(){
       syncApplying = false;
       syncLSSet(SYNC_LAST_KEY, row.updated_at);
       syncLSSet(SYNC_MOD_KEY, row.updated_at);
@@ -4676,7 +4736,7 @@ function syncNow(){
   syncSetStatus("syncing");
   return syncDerive(pwd).then(function(d){
     return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
-      if(r.status<200 || r.status>=300){ var e = new Error("http"); e.reason = syncHttpReason(r.status); throw e; }
+      if(r.status<200 || r.status>=300){ var e = new Error("http"); e.httpStatus = r.status; e.reason = syncHttpReason(r.status, r.data); throw e; }
       var rows = Array.isArray(r.data)? r.data : [];
       var row = rows.length? rows[0] : null;
       var last = syncLSGet(SYNC_LAST_KEY);
