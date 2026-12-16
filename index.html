@@ -108,6 +108,22 @@
   /* ---------- layout ---------- */
   .cols{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:22px;margin-top:28px;align-items:start}
   @media (max-width:900px){.cols{grid-template-columns:1fr}.boards{grid-template-columns:1fr}h1{font-size:34px}.days{grid-template-columns:repeat(4,1fr)}}
+  /* Board switcher on narrow screens: the seven full-size cards would
+     stack into a ~1300px column ABOVE the board content, and switching
+     scrolls back to the top — the opened board ends up screens below
+     the fold, so on a phone a tap looks like it did nothing ("点不开").
+     Shrink the switcher to short two-column tabs (kicker + title only;
+     progress still shows inside each board and on the dashboard) so
+     the board header lands right under the tabs. touch-action removes
+     iOS Safari's double-tap-zoom tap suppression on the tabs. */
+  .boardtab{touch-action:manipulation}
+  @media (max-width:900px){
+    .boards{grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 2px}
+    .boardtab{padding:10px 12px;border-radius:12px}
+    .boardtab .bt-k{font-size:12px}
+    .boardtab .bt-t{font-size:19px;margin:1px 0 0}
+    .boardtab .bt-s,.boardtab .bt-bar,.boardtab .bt-p{display:none}
+  }
   h2.sec{font-size:22px;margin:0 0 14px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
   h2.sec::before{content:"";width:11px;height:11px;background:var(--accent);display:inline-block;align-self:center}
   h2.sec .right{margin-left:auto;font-size:14px}
@@ -449,50 +465,50 @@
   </div>
 
   <!-- boards -->
-  <div class="boards" role="tablist" aria-label="板块切换">
-    <button class="boardtab" id="tabDash" role="tab">
+  <div class="boards" id="boardsBar" role="tablist" aria-label="板块切换">
+    <button class="boardtab" id="tabDash" role="tab" data-board="dash">
       <div class="bt-k">总览 · 全部板块</div>
       <div class="bt-t">总看板</div>
       <div class="bt-s">今日时长 · 近 7 天趋势 · 每个板块的目标达成，一页看全</div>
       <div class="bt-bar"><i id="dashProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="dashProgText">今日 0 分钟</div>
     </button>
-    <button class="boardtab" id="tabPoint" role="tab">
+    <button class="boardtab" id="tabPoint" role="tab" data-board="point">
       <div class="bt-k">板块一 · 家长先学</div>
       <div class="bt-t">指物英语</div>
       <div class="bt-s">12 月 4 日 – 31 日 · 100 个核心物品词 · 每天 5 个新词</div>
       <div class="bt-bar"><i id="pointProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="pointProgText">已学会 0 / 100 词</div>
     </button>
-    <button class="boardtab" id="tabSong" role="tab">
+    <button class="boardtab" id="tabSong" role="tab" data-board="song">
       <div class="bt-k">板块二 · 家长自学</div>
       <div class="bt-t">儿歌四周练习</div>
       <div class="bt-s">40 首 · 每天 2 首新歌 · 四周学完 · 周五周六休息 · 40/40 首视频直接嵌在页面里</div>
       <div class="bt-bar"><i id="songProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="songProgText">已学会 0 / 40 首</div>
     </button>
-    <button class="boardtab" id="tabRead" role="tab">
+    <button class="boardtab" id="tabRead" role="tab" data-board="read">
       <div class="bt-k">板块三 · 家长自学</div>
       <div class="bt-t">读书</div>
       <div class="bt-s">导入 PDF / EPUB 在工具里直接读 · 进度、计时、重点句自动保存</div>
       <div class="bt-bar"><i id="readProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="readProgText">书架还是空的</div>
     </button>
-    <button class="boardtab" id="tabAnim" role="tab">
+    <button class="boardtab" id="tabAnim" role="tab" data-board="anim">
       <div class="bt-k">板块四 · 陪宝宝看</div>
       <div class="bt-t">动画</div>
       <div class="bt-s">Yakka Dee! 第一季 · 19 集 · 每天学 2 集 · 10 个学习日学完（12/6 – 12/17）· 每集约 2 分钟 · 视频直接嵌在页面里</div>
       <div class="bt-bar"><i id="animProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="animProgText">已看 0 / 19 集 · 累计观看 0 遍</div>
     </button>
-    <button class="boardtab" id="tabVid" role="tab">
+    <button class="boardtab" id="tabVid" role="tab" data-board="video">
       <div class="bt-k">板块五 · 家长自学</div>
       <div class="bt-t">视频学习</div>
       <div class="bt-s">自己收藏 YouTube 视频 · 亲子场景 / 日常生活英语 · 粘贴链接添加 · 点封面播放 · 播完自动记遍数</div>
       <div class="bt-bar"><i id="vidProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="vidProgText">还没添加视频</div>
     </button>
-    <button class="boardtab" id="tabPlan" role="tab">
+    <button class="boardtab" id="tabPlan" role="tab" data-board="plan">
       <div class="bt-k">板块六 · 自己规划</div>
       <div class="bt-t">启蒙规划</div>
       <div class="bt-s">0–12 个月 · 四个阶段按月规划 · 细节记在飞书文档里，链接在板块顶部</div>
@@ -3587,13 +3603,42 @@ document.addEventListener("error", function(e){
 }, true);
 
 /* ============================== EVENTS ============================== */
-$("tabDash").addEventListener("click", function(){ state.board="dash"; state.sel.dash=todayISO(); render(); window.scrollTo({top:0,behavior:"smooth"}); });
-$("tabPoint").addEventListener("click", function(){ state.board="point"; review.forDate=""; render(); window.scrollTo({top:0,behavior:"smooth"}); });
-$("tabSong").addEventListener("click", function(){ state.board="song"; review.forDate=""; render(); window.scrollTo({top:0,behavior:"smooth"}); });
-$("tabRead").addEventListener("click", function(){ state.board="read"; state.sel.read=todayISO(); render(); window.scrollTo({top:0,behavior:"smooth"}); });
-$("tabAnim").addEventListener("click", function(){ state.board="anim"; render(); window.scrollTo({top:0,behavior:"smooth"}); });
-$("tabVid").addEventListener("click", function(){ state.board="video"; render(); window.scrollTo({top:0,behavior:"smooth"}); });
-$("tabPlan").addEventListener("click", function(){ state.board="plan"; render(); window.scrollTo({top:0,behavior:"smooth"}); });
+/* Board switching, shared by the tab buttons' own listeners and the
+   delegated backup on the tab bar below. After the switch, wide
+   screens scroll to the page top as before; on narrow screens the
+   board's own header is scrolled into view instead — scrolling to the
+   very top there buries the opened board below the timer bar and the
+   whole tab stack, so the tap looked like it did nothing. */
+function switchBoard(b){
+  state.board=b;
+  if(b==="dash") state.sel.dash=todayISO();
+  if(b==="read") state.sel.read=todayISO();
+  if(b==="point" || b==="song") review.forDate="";
+  render();
+  if(window.innerWidth<=900){
+    var hk=$("hKicker");
+    if(hk) window.scrollTo({top:Math.max(0, hk.getBoundingClientRect().top + window.pageYOffset - 10), behavior:"smooth"});
+    else window.scrollTo({top:0, behavior:"smooth"});
+  } else {
+    window.scrollTo({top:0, behavior:"smooth"});
+  }
+}
+$("tabDash").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("dash"); });
+$("tabPoint").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("point"); });
+$("tabSong").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("song"); });
+$("tabRead").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("read"); });
+$("tabAnim").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("anim"); });
+$("tabVid").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("video"); });
+$("tabPlan").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("plan"); });
+/* Backup activation path: if a tab button's own listener ever fails to
+   fire on a touch browser, this delegated listener on the tab bar
+   still switches. __tabHandled keeps a normal tap from switching
+   twice. */
+$("boardsBar").addEventListener("click", function(e){
+  if(e.__tabHandled) return;
+  var t = (e.target && e.target.closest)? e.target.closest("[data-board]") : null;
+  if(t) switchBoard(t.dataset.board);
+});
 
 document.addEventListener("click", function(e){
   var segBtn = e.target.closest("[data-seg]");
