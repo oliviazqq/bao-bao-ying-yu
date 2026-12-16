@@ -1752,6 +1752,7 @@ function render(){
     return;
   }
   if(b==="plan"){
+    state.sel.plan = todayISO();
     $("weekPills").style.display="none"; $("dayCells").style.display="none"; $("dayNav").style.display="none";
     $("mainCols").style.display="none"; $("libDetails").style.display="none";
     $("readingView").style.display="none";
@@ -1815,15 +1816,21 @@ function render(){
 
 function renderTimer(){
   var b=state.board, iso=state.sel[b];
-  /* Song and animation boards: every second on those boards is booked
-     to the actual today — the manual timer and the video auto-timing
-     alike — so their top timer always shows TODAY's total. While
-     browsing an older day to re-play its songs or episodes, the bar
-     keeps counting what is being practiced right now instead of
-     sitting on that old day's frozen number (which read as "the timer
-     never updates after playing"). The other boards keep showing the
-     selected day, whose per-day records are managed on the page. */
-  if(b==="song"||b==="anim"||b==="video") iso = todayISO();
+  /* Every board except pointing books every second to the actual
+     today — the manual timer and the video auto-timing alike — and
+     has no day of its own to browse, so its top timer always shows
+     TODAY's total. While browsing an older day on the song / anim
+     boards to re-play its content, the bar keeps counting what is
+     being practiced right now instead of sitting on that old day's
+     frozen number (which read as "the timer never updates after
+     playing"). This must hold for the non-schedule boards too: the
+     plan board once kept showing the day its saved sel was frozen
+     on (12/14, seen on 12/16) because nothing ever refreshed
+     sel.plan. Pointing is the one exception: its per-day records
+     (moments, steps) are managed for the selected day on the page,
+     and the load-time reset returns that selection to today on a
+     new day. */
+  if(b!=="point") iso = todayISO();
   var sec = state.minutes[b][iso]||0, goalMin = state.goals[b], goalSec = goalMin*60;
   $("timerLine").innerHTML = (iso===todayISO()? "今日练习 " : fmtDate(iso)+" 练习 ")+"<b>"+fmtMin(sec)+"</b> / "+goalMin+"分钟";
   $("timerBar").style.width = Math.min(100, sec/goalSec*100)+"%";
