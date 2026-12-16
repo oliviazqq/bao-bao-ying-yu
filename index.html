@@ -368,6 +368,13 @@
   .monthcard .mc-saved{margin-left:auto;font-size:12px;color:var(--green)}
   .monthcard textarea{width:100%;margin-top:10px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px;line-height:1.6;min-height:118px;resize:vertical;font-family:inherit;flex:1}
 
+  /* plan board: daily todos (rows reuse the .todo checklist styles) */
+  .pt-date{font-size:17px;font-weight:700;margin-top:14px}
+  .pt-date span{color:var(--ink2);font-size:14px;font-weight:400;margin-left:8px}
+  .pt-empty{color:var(--ink2);font-size:15px;margin:12px 0 2px}
+  .pt-addrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  .pt-addrow input{flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;min-height:42px}
+
   /* ---------- my own words (point board) ---------- */
   .mwform{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px}
   .mwform2{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center}
@@ -652,6 +659,20 @@
 
   <!-- plan board -->
   <div id="planView" style="display:none;margin-top:28px">
+    <div class="card">
+      <h2 class="sec">每日待办<span class="right" id="planTodoCount" style="color:var(--ink2)"></span></h2>
+      <div class="daynav" style="margin-top:0">
+        <button id="ptPrevDay">前一天</button>
+        <button id="ptTodayBtn">回到今天</button>
+        <button id="ptNextDay">后一天</button>
+      </div>
+      <div class="pt-date" id="planTodoDate"></div>
+      <div class="todos" id="planTodoList" style="border-top:none;margin-top:4px;padding-top:0"></div>
+      <div class="pt-addrow">
+        <input type="text" id="planTodoInput" placeholder="写一件要做的事，如：给宝宝唱两遍 Hello" autocomplete="off" />
+        <button class="mini-btn accent" id="planTodoAdd" style="min-height:42px;padding:8px 22px;font-size:15px">＋ 添加</button>
+      </div>
+    </div>
     <div class="card" style="margin-bottom:0">
       <h2 class="sec">我的飞书规划文档</h2>
       <div id="planLinkBox"></div>
@@ -979,7 +1000,25 @@ var SEED_WORD_IMAGES = {
 "mall": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Galeria_shopping_mall_interior_13.jpg/330px-Galeria_shopping_mall_interior_13.jpg",
 "eyebrows": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Bold_Eye_Makeup_%28Unsplash%29.jpg/330px-Bold_Eye_Makeup_%28Unsplash%29.jpg",
 "chin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Up_close_of_human_chin_and_lips.jpg/330px-Up_close_of_human_chin_and_lips.jpg",
-"neck": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/A_woman_in_a_pink_athletic_top_is_gently_stretching_her_neck_indoors%2C_with_her_back_partially_turned.jpg/330px-A_woman_in_a_pink_athletic_top_is_gently_stretching_her_neck_indoors%2C_with_her_back_partially_turned.jpg"
+"neck": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/A_woman_in_a_pink_athletic_top_is_gently_stretching_her_neck_indoors%2C_with_her_back_partially_turned.jpg/330px-A_woman_in_a_pink_athletic_top_is_gently_stretching_her_neck_indoors%2C_with_her_back_partially_turned.jpg",
+/* batch 2 (see SEED_WORDS_2 below): 14 of the 16 words have a default
+   photo; wipe drool and hiccup have none and fall back to the letter
+   placeholder until the user uploads her own. Keys are lowercased to
+   match the myWordImgSrc lookup. */
+"charger": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/SAMSUNG_EP-T4510_45W_POWER_ADAPER_BLACK_%26_USB_C_TO_C_CABLE.jpg/330px-SAMSUNG_EP-T4510_45W_POWER_ADAPER_BLACK_%26_USB_C_TO_C_CABLE.jpg",
+"notebook": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Notebook.png/330px-Notebook.png",
+"scissors": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Pair_of_scissors_on_white_background.jpg/330px-Pair_of_scissors_on_white_background.jpg",
+"adhesive tape": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Adhesive_tapes_clear.JPG/330px-Adhesive_tapes_clear.JPG",
+"sanitary pad": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Sanitary_napkin%2C_Carnation%2C_Made_in_Taiwan.jpg/330px-Sanitary_napkin%2C_Carnation%2C_Made_in_Taiwan.jpg",
+"clothes hanger": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Wood_clothes_hanger.png/330px-Wood_clothes_hanger.png",
+"bucket": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Purple_plastic_bucket.jpg/330px-Purple_plastic_bucket.jpg",
+"basin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Miednica.jpg/330px-Miednica.jpg",
+"dish soap": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Tesco_and_Sainsburys_own_dishwashing_liquid.jpg/330px-Tesco_and_Sainsburys_own_dishwashing_liquid.jpg",
+"hair dryer": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/HITACHI_HAIR_DRYER_HD-1650.jpg/330px-HITACHI_HAIR_DRYER_HD-1650.jpg",
+"canned corn": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/1965_-_Trexler_Park_Golden_Sweet_Corn_Can_-_Allentown_PA.jpg/330px-1965_-_Trexler_Park_Golden_Sweet_Corn_Can_-_Allentown_PA.jpg",
+"organic whole milk": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/A_carton_of_mik_and_cup_on_a_table_at_home.jpg/330px-A_carton_of_mik_and_cup_on_a_table_at_home.jpg",
+"bite fingers": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Baby_Posture.jpg/330px-Baby_Posture.jpg",
+"mommy picks you up": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Mother-Child_face_to_face.jpg/330px-Mother-Child_face_to_face.jpg"
 };
 
 /* The user's own photos: key -> object URL, filled at startup from
@@ -1171,9 +1210,11 @@ var state = {
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
+  planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
   myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned}] — shown in every day's new words, the review queue and the full word list, but never in the 100-word schedule or its X/100 counts */
   mwLearned:{},                           /* forgetting-curve records for myWords, keyed by word id: id -> {date, stage, due, lapses, mastered, reviews} — same shape as learned.point entries, kept apart so the 100-word counts stay untouched */
   seededWordsV1:false,                    /* true once the 35 mind-map words have been merged into myWords; the seed runs once, so words the user deletes stay deleted */
+  seededWordsV2:false,                    /* same one-time merge for the second batch of 16 mind-map words (2026-12-16) */
   todos:{},                               /* song idx -> [{t, done}] per-song checklist */
   stepDone:{ point:{}, song:{}, read:{} },/* iso -> [bool] */
   tests:{ point:{}, song:{}, read:{} },   /* segmentIdx -> score(number correct) */
@@ -1204,7 +1245,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, plan:state.plan, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
@@ -1244,12 +1285,21 @@ function ensureReadDefaults(){
   if(!state.plan || typeof state.plan!=="object") state.plan={link:"",months:{}};
   if(typeof state.plan.link!=="string") state.plan.link="";
   if(!state.plan.months || typeof state.plan.months!=="object") state.plan.months={};
+  if(!state.planTodos || typeof state.planTodos!=="object") state.planTodos={};
+  for(var ptk in state.planTodos){
+    var ptArr = state.planTodos[ptk];
+    if(!Array.isArray(ptArr)){ delete state.planTodos[ptk]; continue; }
+    state.planTodos[ptk] = ptArr.filter(function(it){ return it && typeof it==="object" && typeof it.t==="string" && it.t; })
+      .map(function(it){ return { t:it.t, done:!!it.done }; });
+    if(!state.planTodos[ptk].length) delete state.planTodos[ptk];
+  }
   if(!Array.isArray(state.myWords)) state.myWords=[];
   state.myWords = state.myWords.filter(function(w){ return w && typeof w==="object" && typeof w.en==="string" && typeof w.cn==="string"; });
   state.myWords.forEach(function(w){ w.id=String(w.id||""); w.ipa=typeof w.ipa==="string"? w.ipa : ""; w.note=typeof w.note==="string"? w.note : ""; w.learned=!!w.learned; });
   if(!state.mwLearned || typeof state.mwLearned!=="object") state.mwLearned={};
   syncMyWordLearned();
   state.seededWordsV1 = !!state.seededWordsV1;
+  state.seededWordsV2 = !!state.seededWordsV2;
   if(!state.reading || typeof state.reading!=="object") state.reading={books:{},highlights:[],view:"shelf",currentBookId:null};
   if(!state.reading.books) state.reading.books={};
   if(!state.reading.highlights) state.reading.highlights=[];
@@ -1270,9 +1320,11 @@ function applySnapshot(d){
   if(d.animTodos) state.animTodos=d.animTodos;
   if(d.myVideos) state.myVideos=d.myVideos;
   if(d.plan) state.plan=d.plan;
+  if(d.planTodos) state.planTodos=d.planTodos;
   if(d.myWords) state.myWords=d.myWords;
   if(d.mwLearned) state.mwLearned=d.mwLearned;
   state.seededWordsV1 = !!d.seededWordsV1;
+  state.seededWordsV2 = !!d.seededWordsV2;
   if(d.todos) state.todos=d.todos;
   if(d.stepDone) state.stepDone=d.stepDone;
   if(d.tests) state.tests=d.tests;
@@ -1753,6 +1805,7 @@ function render(){
   }
   if(b==="plan"){
     state.sel.plan = todayISO();
+    planTodoDay = todayISO();
     $("weekPills").style.display="none"; $("dayCells").style.display="none"; $("dayNav").style.display="none";
     $("mainCols").style.display="none"; $("libDetails").style.display="none";
     $("readingView").style.display="none";
@@ -3227,6 +3280,68 @@ function planFilledCount(){
   for(var i=0;i<12;i++){ if(String(m[i]||"").trim()) n++; }
   return n;
 }
+/* ---- daily todos at the top of the plan board ----
+   One list per calendar day in state.planTodos (iso -> [{t, done}]),
+   so they persist in localStorage and ride along in the JSON backup
+   and cloud sync exactly like the month cards. planTodoDay is only
+   which day the card is showing — it opens on today whenever the
+   board is entered (render()'s plan branch resets it), and the
+   前一天 / 回到今天 / 后一天 buttons move it one day at a time. */
+var planTodoDay = todayISO();
+function planTodosFor(iso){
+  var arr = state.planTodos && state.planTodos[iso];
+  return Array.isArray(arr)? arr : [];
+}
+function renderPlanTodos(){
+  var listEl = $("planTodoList"); if(!listEl) return;
+  var list = planTodosFor(planTodoDay);
+  var done = 0; list.forEach(function(it){ if(it.done) done++; });
+  var isToday = planTodoDay===todayISO();
+  $("planTodoDate").innerHTML = esc(fmtDate(planTodoDay)) + (isToday? "<span>就是今天</span>" : "<span>今天是 "+esc(fmtDate(todayISO()))+"</span>");
+  $("planTodoCount").textContent = list.length? ((isToday? "今日已完成 " : "已完成 ")+done+" / "+list.length) : "";
+  var html = "";
+  if(!list.length) html = '<p class="pt-empty">这一天还没有待办，在下面写一件加进来就行。</p>';
+  list.forEach(function(it, pos){
+    html += '<div class="todo'+(it.done?" done":"")+'"><input type="checkbox" class="todobox" data-ptodo-toggle data-pos="'+pos+'"'+(it.done?" checked":"")+' aria-label="标记完成：'+escA(it.t)+'" />'
+      + '<span class="tt">'+esc(it.t)+'</span>'
+      + '<span class="tbtns"><button class="tbtn" data-ptodo-del data-pos="'+pos+'">删除</button></span></div>';
+  });
+  listEl.innerHTML = html;
+}
+function commitPlanTodos(iso, list){
+  if(list.length) state.planTodos[iso]=list; else delete state.planTodos[iso];
+  saveProgress();
+  renderPlanTodos();
+}
+function addPlanTodo(){
+  var inp = $("planTodoInput"); if(!inp) return;
+  var v = inp.value.trim();
+  if(!v){ inp.focus(); return; }
+  var list = planTodosFor(planTodoDay).slice();
+  list.push({t:v, done:false});
+  inp.value = "";
+  commitPlanTodos(planTodoDay, list);
+  inp.focus();
+}
+$("planTodoAdd").addEventListener("click", addPlanTodo);
+$("planTodoInput").addEventListener("keydown", function(e){ if(e.key==="Enter"){ e.preventDefault(); addPlanTodo(); } });
+$("ptPrevDay").addEventListener("click", function(){ planTodoDay = addDays(planTodoDay,-1); renderPlanTodos(); });
+$("ptNextDay").addEventListener("click", function(){ planTodoDay = addDays(planTodoDay, 1); renderPlanTodos(); });
+$("ptTodayBtn").addEventListener("click", function(){ planTodoDay = todayISO(); renderPlanTodos(); });
+$("planTodoList").addEventListener("change", function(e){
+  var box = e.target && e.target.closest ? e.target.closest("[data-ptodo-toggle]") : null;
+  if(!box) return;
+  var list = planTodosFor(planTodoDay).slice();
+  var pos = +box.dataset.pos;
+  if(list[pos]){ list[pos] = { t:list[pos].t, done:box.checked }; commitPlanTodos(planTodoDay, list); }
+});
+$("planTodoList").addEventListener("click", function(e){
+  var btn = e.target && e.target.closest ? e.target.closest("[data-ptodo-del]") : null;
+  if(!btn) return;
+  var list = planTodosFor(planTodoDay).slice();
+  list.splice(+btn.dataset.pos, 1);
+  commitPlanTodos(planTodoDay, list);
+});
 var planLinkEditing = false;
 function renderPlanLink(){
   var box = $("planLinkBox"); if(!box) return;
@@ -3263,6 +3378,7 @@ function savePlanLink(){
   toast(v? "飞书链接已保存，点按钮就能打开" : "已清空飞书链接");
 }
 function renderPlan(){
+  renderPlanTodos();
   renderPlanLink();
   $("planPrinciples").innerHTML = "<b>v1.0 核心原则：</b>40 首是材料库，不是任务清单 · 到 1 岁核心 <b>12–16 首</b>唱熟就够 · 每月只给宝宝新介绍 <b>1–2 首</b> · 四个生活场景固定配歌：起床 Hello / 游戏动作歌 / 洗澡 Bath / 睡前 Twinkle · Rock-A-Bye · Are You Sleeping 三选一 · 停了不补，不打卡焦虑。";
   var html = "";
@@ -3376,6 +3492,45 @@ function seedMyWordsV1(){
     state.myWords.push({ id:"seed-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false });
   });
   state.seededWordsV1 = true;
+  saveProgress();
+}
+
+/* The second batch: 16 words from the user's 2026-12-16 mind map
+   (「手机 phone」 was already in the scheduled 100, so it is not here).
+   Same rules as batch 1: merged into myWords once, deduped by English
+   (case-insensitive), every word starts as 还在学, and all of them go
+   straight into the daily new words and the full word list — no queue,
+   no daily cap. [en, cn, ipa, category note] */
+var SEED_WORDS_2 = [
+["charger","充电器","/ˈtʃɑːdʒə/","日常物品"],
+["notebook","笔记本","/ˈnəʊtbʊk/","日常物品"],
+["scissors","剪刀","/ˈsɪzəz/","日常物品"],
+["adhesive tape","胶布","/ədˈhiːsɪv teɪp/","日常物品"],
+["sanitary pad","卫生巾","/ˈsænɪtri pæd/","日常护理"],
+["clothes hanger","衣架","/kləʊðz ˈhæŋə/","日常物品"],
+["bucket","水桶","/ˈbʌkɪt/","日常物品"],
+["basin","盆子","/ˈbeɪsn/","日常物品"],
+["dish soap","洗洁精","/dɪʃ səʊp/","吃饭·做饭"],
+["hair dryer","吹风机","/heə ˈdraɪə/","日常物品"],
+["canned corn","玉米罐头","/kænd kɔːn/","吃饭·食物"],
+["organic whole milk","有机纯牛奶","/ɔːˈɡænɪk həʊl mɪlk/","吃饭·食物"],
+["bite fingers","咬手指","/baɪt ˈfɪŋɡəz/","宝宝动作"],
+["wipe drool","擦口水","/waɪp druːl/","日常护理"],
+["Mommy picks you up","妈咪抱你起来","/ˈmɒmi pɪks juː ʌp/","亲子日常"],
+["hiccup","打嗝","/ˈhɪkʌp/","宝宝动作"]
+];
+function seedMyWordsV2(){
+  if(state.seededWordsV2) return;
+  if(!Array.isArray(state.myWords)) state.myWords=[];
+  var have = {};
+  state.myWords.forEach(function(w){ have[(w.en||"").trim().toLowerCase()] = true; });
+  SEED_WORDS_2.forEach(function(s){
+    var key = s[0].toLowerCase();
+    if(have[key]) return;
+    have[key] = true;
+    state.myWords.push({ id:"seed2-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false });
+  });
+  state.seededWordsV2 = true;
   saveProgress();
 }
 var mwEditId = null;
@@ -3909,6 +4064,7 @@ $("importFile").addEventListener("change", function(){
       var d = JSON.parse(String(reader.result||""));
       if(!applySnapshot(d)) throw new Error("bad file");
       seedMyWordsV1();
+      seedMyWordsV2();
       review.forDate=""; saveProgress(); render();
       if(d.wordPhotos && typeof d.wordPhotos==="object"){
         restoreWordPhotos(d.wordPhotos, false).then(function(){
@@ -4762,6 +4918,7 @@ function syncApplyRow(row, pwd){
     syncApplying = true;
     if(!applySnapshot(obj.snapshot)){ syncApplying = false; throw new Error("decrypt"); }
     seedMyWordsV1();
+    seedMyWordsV2();
     review.forDate = "";
     saveProgress();
     syncLastHash = syncSnapshotHash();
@@ -4900,6 +5057,7 @@ function syncInit(){
 }
 
 seedMyWordsV1();
+seedMyWordsV2();
 syncMyWordLearned();
 render();
 loadCustomWordImgs();
