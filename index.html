@@ -3819,10 +3819,15 @@ document.addEventListener("error", function(e){
    along in backups and cloud sync like any other word photo.
    Both models are lazy-loaded from CDN only when the feature is first
    used; every failure path falls back to the plain photo + manual
-   entry, so the flow never dead-ends. */
-var CAM = { busy:false, runId:0, stickerBlob:null, photoBlob:null, previewUrl:"", cands:[] };
+   entry, so the flow never dead-ends — but a failed cutout is now
+   announced persistently (CAM.cutNote stays on screen through the
+   recognition step) instead of flashing once and being overwritten. */
+var CAM = { busy:false, runId:0, stickerBlob:null, photoBlob:null, previewUrl:"", cands:[], cutNote:"" };
 function camAlive(run){ return run===CAM.runId; }
-function camSetStatus(html){ $("camStatus").innerHTML = html; }
+function camSetStatus(html){
+  if(CAM.cutNote && html.indexOf(CAM.cutNote)!==0) html = CAM.cutNote + "<br>" + html;
+  $("camStatus").innerHTML = html;
+}
 function camSetProg(pct){
   var w=$("camProgWrap"), b=$("camProgBar");
   if(pct==null){ w.style.display="none"; b.style.width="0"; return; }
@@ -3938,13 +3943,21 @@ function camMakeSticker(cutBlob){
         var bx=base.getContext("2d"); bx.drawImage(img, 0, 0, w, h);
         URL.revokeObjectURL(url);
         var data=bx.getImageData(0, 0, w, h).data;
-        var minX=w, minY=h, maxX=-1, maxY=-1, x, y;
+        var minX=w, minY=h, maxX=-1, maxY=-1, x, y, fg=0;
         for(y=0; y<h; y++) for(x=0; x<w; x++){
-          if(data[(y*w+x)*4+3]>12){ if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
+          if(data[(y*w+x)*4+3]>12){ fg++; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
         }
         if(maxX<0){ rej(new Error("empty cutout")); return; }
+        /* sanity-check the mask before trusting it: a "cutout" that
+           covers (almost) the whole frame means the model never
+           separated subject from background, and a near-empty one
+           means it found nothing — both are failures, said out loud
+           by camCutout, not stickers that quietly keep the photo. */
+        var cover=fg/(w*h);
+        if(cover>0.93){ rej(new Error("cutout covers whole frame")); return; }
+        if(cover<0.004){ rej(new Error("empty cutout")); return; }
         var cw=maxX-minX+1, ch=maxY-minY+1, out=Math.max(cw, ch);
-        var edge=Math.max(8, Math.round(out*0.045));
+        var edge=Math.max(8, Math.round(out*0.05));
         var pad=edge+Math.round(out*0.03);
         var fit=Math.min(1, 640/(out+pad*2));
         var ow=Math.round((cw+pad*2)*fit), oh=Math.round((ch+pad*2)*fit), r=edge*fit;
@@ -3956,8 +3969,8 @@ function camMakeSticker(cutBlob){
         var cv=document.createElement("canvas"); cv.width=ow; cv.height=oh;
         var cx=cv.getContext("2d");
         var dw=cw*fit, dh=ch*fit, ox=(ow-dw)/2, oy=(oh-dh)/2, i;
-        for(i=0; i<20; i++){
-          var a=(i/20)*Math.PI*2;
+        for(i=0; i<28; i++){
+          var a=(i/28)*Math.PI*2;
           cx.drawImage(sil, ox+Math.cos(a)*r, oy+Math.sin(a)*r, dw, dh);
         }
         cx.drawImage(sil, ox, oy, dw, dh);
@@ -3971,13 +3984,43 @@ function camMakeSticker(cutBlob){
   });
 }
 
+/* turn a cutout failure into a plain-language reason (plus the raw
+   message in small print, so a screenshot of it is diagnosable) */
+function camCutErrorText(e){
+  var msg=(e && e.message)? String(e.message) : String(e||"");
+  var low=msg.toLowerCase(), reason;
+  if(low.indexOf("whole frame")>=0) reason="模型没能把物品和背景分开（几乎整张图都被当成了物品）";
+  else if(low.indexOf("empty cutout")>=0) reason="模型没在图里找到能抠出来的物品";
+  else if(/fetch|network|load failed|failed to load|404|resources|download|import/.test(low)) reason="抠图模型没下载下来，多半是网络问题";
+  else if(/webgpu|gpu|webgl|session|onnx|runtime|wasm|simd|worker|device/.test(low)) reason="这台手机的浏览器跑不起来抠图模型";
+  else reason="抠图模型运行出错";
+  return { reason:reason, detail:msg.slice(0, 140) };
+}
+
+function camTryCut(m, jpeg, run, cfg){
+  var full={
+    rescale:true,
+    output:{ format:"image/png", type:"foreground" },
+    progress:function(key, current, total){ if(camAlive(run) && total>0) camSetProg(12 + 40*(current/total)); }
+  };
+  for(var k in cfg) full[k]=cfg[k];
+  return m.removeBackground(jpeg, full);
+}
+
 function camCutout(jpeg, run){
   camSetStatus("正在抠图…<br>第一次使用要先下载抠图模型（几十 MB），请在 WiFi 下等它下完，之后就不用再下了。");
   camSetProg(12);
   return loadImgly().then(function(m){
-    return m.removeBackground(jpeg, {
-      output:{ format:"image/png", type:"foreground" },
-      progress:function(key, current, total){ if(camAlive(run) && total>0) camSetProg(12 + 40*(current/total)); }
+    /* device:"cpu" is deliberate: left to its defaults the library
+       tries WebGPU first, which iPhone Safari largely cannot run —
+       session creation throws before a single pixel is processed and
+       the old code then quietly showed the raw photo as the result.
+       The WASM/CPU path runs everywhere; "medium" is the larger,
+       better model. If a build rejects that combination, retry once
+       with just the CPU device before giving up. */
+    return camTryCut(m, jpeg, run, { device:"cpu", model:"medium" }).catch(function(e1){
+      if(!camAlive(run)) throw e1;
+      return camTryCut(m, jpeg, run, { device:"cpu" });
     });
   }).then(function(cutBlob){
     if(!camAlive(run)) return;
@@ -3988,11 +4031,13 @@ function camCutout(jpeg, run){
       CAM.stickerBlob=st;
       camShowPreview(URL.createObjectURL(st));
     });
-  }).catch(function(){
+  }).catch(function(e){
     if(!camAlive(run)) return;
     CAM.stickerBlob=null;
+    var info=camCutErrorText(e);
+    CAM.cutNote="<b>抠图没成功</b>："+info.reason+"。下面显示的是原图，不是贴纸。可以点「重拍一张」，把物品放在干净的桌面上、占画面中间再试；也可以照样填词添加，存的就是这张原图。<br><span style=\"font-size:12px\">技术信息："+esc(info.detail)+"</span>";
     camShowPreview(URL.createObjectURL(jpeg));
-    camSetStatus("抠图这一步没成功（模型没下好，或者这张图抠不出来），先用原图。");
+    camSetStatus(CAM.cutNote);
   });
 }
 
@@ -4049,7 +4094,7 @@ function camRecognize(run){
 function camProcess(file){
   CAM.runId++;
   var run=CAM.runId;
-  CAM.busy=true; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[];
+  CAM.busy=true; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[]; CAM.cutNote="";
   if(CAM.previewUrl){ URL.revokeObjectURL(CAM.previewUrl); CAM.previewUrl=""; }
   $("camPanel").style.display="";
   $("camPreview").style.display="none"; $("camCands").style.display="none"; $("camCands").innerHTML=""; $("camForm").style.display="none";
@@ -4073,7 +4118,7 @@ function camProcess(file){
 
 function camClose(){
   CAM.runId++;
-  CAM.busy=false; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[];
+  CAM.busy=false; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[]; CAM.cutNote="";
   if(CAM.previewUrl){ URL.revokeObjectURL(CAM.previewUrl); CAM.previewUrl=""; }
   $("camPanel").style.display="none";
   $("camEn").value=""; $("camCn").value=""; $("camIpa").value="";
