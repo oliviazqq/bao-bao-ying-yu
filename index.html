@@ -493,6 +493,21 @@
   #dlPaste textarea{width:100%;min-height:130px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;font-family:inherit;resize:vertical;margin-top:8px}
   .dlrecdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:7px}
   .dlrecdot.on{animation:dlblink 1s infinite}
+  /* manual segmentation step （手动断句）: fragment rows + live preview */
+  .dlseg-count{font-size:14px;color:var(--ink2);margin-top:10px}
+  .dlseg-list{margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:50vh;overflow-y:auto}
+  .dlseg-row{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;background:var(--paper);border:0;border-bottom:1px solid var(--line);padding:9px 12px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer}
+  .dlseg-row:last-child{border-bottom:0}
+  .dlseg-row.end{background:var(--paper2)}
+  .dlseg-time{color:var(--muted);font-size:13px;min-width:38px}
+  .dlseg-txt{flex:1;line-height:1.5}
+  .dlseg-badge{font-size:12px;color:var(--accent);font-weight:700;white-space:nowrap}
+  .dlseg-badge.no{color:var(--muted);font-weight:400}
+  .dlseg-sent{display:flex;gap:8px;align-items:baseline;padding:7px 2px;border-bottom:1px dashed var(--line);font-size:15px}
+  .dlseg-sent:last-child{border-bottom:0}
+  .dlseg-no{color:var(--muted);min-width:26px}
+  .dlseg-stxt{flex:1;line-height:1.55}
+  .dlseg-dur{color:var(--muted);font-size:12px;white-space:nowrap}
   @keyframes dlblink{50%{opacity:.2}}
   @media (prefers-reduced-motion: reduce){.dlrecdot.on{animation:none}}
 </style>
@@ -747,6 +762,7 @@
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
             <button class="mini-btn" id="dlPasteOpen">改用粘贴字幕</button>
+            <button class="mini-btn" id="dlReSeg">重新断句</button>
           </div>
         </div>
         <div id="dlPaste" style="display:none">
@@ -756,6 +772,22 @@
           <div class="dlrow">
             <button class="mini-btn accent" id="dlPasteGo">用这份字幕开始精听</button>
             <button class="mini-btn" id="dlRetryCap">再自动抓一次</button>
+          </div>
+        </div>
+        <!-- manual segmentation （手动断句）: shown before listening until
+             she has segmented this video by hand; every caption fragment
+             in time order, tap one to mark "a sentence ends here" -->
+        <div id="dlSeg" style="display:none">
+          <div style="font-weight:700;margin-top:14px">先断句，再精听</div>
+          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">字幕原本是一小段一小段的，下面按时间顺序全列出来。<b>点某一段 = 一句话到这里结束</b>（再点一次取消这个标记）。已经按句号帮你预断了一遍，你只需要把不对的地方改过来；下面会实时预览断好的句子。断好后点「断句完成，开始精听」，之后这个视频就按你断的句子播。</p>
+          <div class="dlseg-count" id="dlSegCount"></div>
+          <div class="dlseg-list" id="dlSegList"></div>
+          <div style="font-weight:700;margin-top:16px">断好的句子（预览）</div>
+          <div id="dlSegPreview"></div>
+          <div class="dlrow">
+            <button class="mini-btn accent" id="dlSegDone">断句完成，开始精听</button>
+            <button class="mini-btn" id="dlSegReset">恢复自动断句</button>
+            <button class="mini-btn" id="dlSegCancel">取消</button>
           </div>
         </div>
       </div>
@@ -1338,7 +1370,7 @@ var state = {
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
-  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
+  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
   myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned}] — shown in every day's new words, the review queue and the full word list, but never in the 100-word schedule or its X/100 counts */
@@ -1426,6 +1458,11 @@ function ensureReadDefaults(){
       .map(function(s){ return { s:+s.s||0, e:+s.e||0, t:s.t }; });
     if(!dvs.list.length) delete state.vidSubs[dvk];
     dvs.src = dvs.src==="paste"? "paste" : "auto";
+    if(Array.isArray(dvs.frags)) dvs.frags = dvs.frags.filter(function(s){ return s && typeof s.t==="string" && s.t; })
+      .map(function(s){ return { s:+s.s||0, e:+s.e||0, t:s.t }; });
+    else delete dvs.frags;
+    if(Array.isArray(dvs.marks)) dvs.marks = dvs.marks.filter(function(i){ return typeof i==="number" && isFinite(i) && i>=0; });
+    else delete dvs.marks;
   }
   if(!state.minutes.plan) state.minutes.plan={};
   if(!state.goals.plan) state.goals.plan=10;
@@ -3342,6 +3379,21 @@ $("vidAddBtn").addEventListener("click", addVideo);
      timestamps (SRT / VTT / leading 0:05 per line) goes through the
      same sentence grouping; plain text is split into sentences and
      spread evenly over the video's duration.
+   - Manual segmentation （手动断句）: even boundary-grouped sentences
+     are wrong too often (YouTube auto captions frequently carry no
+     punctuation at all), so a video whose captions she has NOT yet
+     segmented by hand opens on a SEGMENT step first: every raw
+     fragment listed in time order (text + start time), tap a fragment
+     to mark "a sentence ends here" (tap again to unmark), with a live
+     numbered preview of the resulting sentences; the auto grouping is
+     prefilled as the starting marks so she only fixes what's wrong.
+     「断句完成，开始精听」 stores the fragment list + her marks on
+     the vidSubs entry (snapshot → backup + cloud sync like the
+     captions themselves), rebuilds the sentence list from them, and
+     carries listening progress over by time (dlRemapProgress). A
+     video WITH saved marks opens straight into listening, and
+     「重新断句」 on the listening panel reopens the step with her
+     marks loaded so she can redo them.
    - Two sentence modes, switchable: 「重复一句」 loops the current
      sentence (replaying after a short pause) until she pauses /
      records / moves on; 「顺序播放」 plays a sentence once, then waits
@@ -3357,7 +3409,7 @@ $("vidAddBtn").addEventListener("click", addVideo);
      so it backs up and syncs like all other progress. */
 var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
   sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
-  playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"" };
+  playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null };
 var dlRec = { mr:null, stream:null, chunks:[], recording:false, discard:false, key:"", startedAt:0, tick:null, url:"" };
 
 function fmtClock(sec){ sec = Math.max(0, Math.round(sec||0)); return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); }
@@ -3643,6 +3695,123 @@ function dlRemapProgress(id, oldList, newList){
   }).catch(function(){});
 }
 
+/* ---- manual segmentation （手动断句） ----
+   The fragment list she marks up: the entry's stored `frags` when it
+   has one (set at fetch / paste time), else the raw timed cues, else
+   — untimed plain-text paste — the auto sentences themselves (there
+   marking can only merge neighbours, which is all the timing allows).
+   Marks live on the entry as a sorted array of fragment indices that
+   END a sentence; in the editor they are an object set for O(1)
+   toggling. The last fragment always ends the final sentence. */
+function dlSegFrags(entry){
+  if(entry && entry.frags && entry.frags.length) return entry.frags;
+  if(entry && entry.raw && entry.raw.length) return entry.raw;
+  return (entry && entry.list) || [];
+}
+function dlMarksObj(arr){ var o = {}; (arr || []).forEach(function(i){ o[i] = 1; }); return o; }
+function dlMarksArr(o){ return Object.keys(o || {}).map(Number).sort(function(a, b){ return a - b; }); }
+function dlBuildFromMarks(frags, marks){
+  var out = [], cur = null;
+  (frags || []).forEach(function(f, i){
+    var t = (f.t || "").replace(/\s+/g, " ").trim();
+    if(!t) return;
+    if(!cur) cur = { s:f.s || 0, e:(f.e != null? f.e : f.s || 0), t:t };
+    else { cur.t += " " + t; if((f.e || 0) > cur.e) cur.e = f.e || 0; }
+    if(marks[i] || i === frags.length - 1){ out.push(cur); cur = null; }
+  });
+  if(cur) out.push(cur);
+  return out;
+}
+/* Prefill: the fragment each auto-grouped sentence ends in. A boundary
+   the auto splitter placed mid-fragment (word-time interpolation)
+   lands on that fragment — she can move it, just not split inside a
+   fragment, which matches what she asked for (mark per fragment). */
+function dlAutoMarks(frags, sentences){
+  var marks = {};
+  (sentences || []).forEach(function(sent){
+    var best = -1;
+    for(var i = 0; i < frags.length; i++){
+      if((frags[i].e || 0) >= sent.e - 0.05){ best = i; break; }
+    }
+    if(best < 0) best = frags.length - 1;
+    if(best >= 0) marks[best] = 1;
+  });
+  return marks;
+}
+function dlOpenSeg(fromMain){
+  var entry = state.vidSubs && state.vidSubs[DL.vidId];
+  if(!entry) return;
+  var frags = dlSegFrags(entry);
+  if(!frags.length) return;
+  var auto = dlAutoMarks(frags, entry.list);
+  var marks = (entry.marks && entry.marks.length)? dlMarksObj(entry.marks) : auto;
+  DL.seg = { frags:frags, marks:marks, auto:auto, fromMain:!!fromMain };
+  dlPause();
+  $("dlMain").style.display = "none";
+  $("dlPaste").style.display = "none";
+  $("dlSeg").style.display = "";
+  dlRenderSeg();
+  dlSetStatus("先断句，断完再精听：点某一段 = 一句话到这里结束，再点一次取消。下面能实时看到断好的句子。");
+  var sv = $("dlSeg");
+  if(sv && sv.scrollIntoView) sv.scrollIntoView({ behavior:"smooth", block:"start" });
+}
+function dlRenderSeg(){
+  var seg = DL.seg; if(!seg) return;
+  var listEl = $("dlSegList");
+  var keepScroll = listEl? listEl.scrollTop : 0;
+  var sents = dlBuildFromMarks(seg.frags, seg.marks);
+  var fh = "";
+  seg.frags.forEach(function(f, i){
+    var end = !!seg.marks[i];
+    fh += '<button type="button" class="dlseg-row' + (end? " end" : "") + '" data-seg="' + i + '">'
+      + '<span class="dlseg-time">' + fmtClock(f.s) + '</span>'
+      + '<span class="dlseg-txt">' + esc(f.t) + '</span>'
+      + (end? '<span class="dlseg-badge">句末 ✓</span>' : '<span class="dlseg-badge no">点 = 句末</span>')
+      + '</button>';
+  });
+  if(listEl){ listEl.innerHTML = fh; listEl.scrollTop = keepScroll; }
+  var ph = "";
+  sents.forEach(function(s, i){
+    ph += '<div class="dlseg-sent"><span class="dlseg-no">' + (i+1) + '.</span><span class="dlseg-stxt">' + esc(s.t) + '</span><span class="dlseg-dur">' + fmtClock(s.s) + "–" + fmtClock(s.e) + " · " + Math.max(1, Math.round(s.e - s.s)) + ' 秒</span></div>';
+  });
+  $("dlSegPreview").innerHTML = ph || '<div class="dlseg-sent">还没有句子</div>';
+  $("dlSegCount").textContent = "共 " + seg.frags.length + " 小段 · 现在断成 " + sents.length + " 句";
+}
+function dlSegDone(){
+  var seg = DL.seg; if(!seg) return;
+  var entry = state.vidSubs && state.vidSubs[DL.vidId];
+  if(!entry) return;
+  var newList = dlBuildFromMarks(seg.frags, seg.marks);
+  if(!newList.length) return;
+  var oldList = entry.list;
+  var st = dlStudyRec(DL.vidId);
+  var hadProgress = !!(st.pos || Object.keys(st.done || {}).length || st.passes);
+  entry.frags = seg.frags;
+  entry.marks = dlMarksArr(seg.marks);
+  entry.list = newList;
+  entry.v = DL_SEG_VER;
+  DL.seg = null;
+  $("dlSeg").style.display = "none";
+  if(hadProgress && oldList && oldList.length) dlRemapProgress(DL.vidId, oldList, newList);
+  else DL.idx = Math.max(0, Math.min(DL.idx || 0, newList.length - 1));
+  saveProgress();
+  DL.capNote = "字幕断句是你手动断的";
+  dlUseSentences(newList);
+  dlSetStatus("断句保存好了，共 " + newList.length + " 句，精听就按你断的句子一句一句播。" + (hadProgress? "之前的精听进度按时间对上了，接着第 " + (DL.idx+1) + " 句听，录音也跟着对上了。" : "从第 1 句开始：先听，用自己的话复述，再看原句对照。"));
+}
+function dlSegCancel(){
+  var fromMain = !!(DL.seg && DL.seg.fromMain);
+  DL.seg = null;
+  var el = $("dlSeg"); if(el) el.style.display = "none";
+  if(fromMain && DL.sentences){
+    $("dlMain").style.display = "";
+    dlSetStatus("断句没改，还是按原来的句子精听。");
+  } else {
+    dlTeardown();
+    renderVidGoal(); renderVidStats(); renderVidFilters(); renderVidList(); updateVidTab();
+  }
+}
+
 /* ---- session ---- */
 function dlUseSentences(list){
   DL.sentences = list;
@@ -3663,10 +3832,10 @@ function dlFetchAndUse(){
     var list = cues && cues.length? dlGroupCues(cues) : null;
     if(list && list.length){
       if(!state.vidSubs) state.vidSubs = {};
-      state.vidSubs[id] = { src:"auto", at:new Date().toISOString(), v:DL_SEG_VER, raw:cues, list:list };
+      state.vidSubs[id] = { src:"auto", at:new Date().toISOString(), v:DL_SEG_VER, raw:cues, frags:cues, list:list };
       saveProgress();
-      DL.capNote = "字幕是自动从 YouTube 抓取的，已按完整句子切分";
-      dlUseSentences(list);
+      DL.capNote = "字幕是自动从 YouTube 抓取的";
+      dlOpenSeg(false);
     } else {
       dlSetStatus("自动抓字幕没成功（可能被 YouTube 拦住，或者这个视频没有英文字幕）。播放器可以照常看；要逐句精听，请用下面的粘贴字幕兜底——在 YouTube 打开这个视频的文字稿，复制全文粘进来就行。");
       $("dlPaste").style.display = "";
@@ -3688,6 +3857,8 @@ function openDeepListen(id){
   $("dlTitle").textContent = v.title;
   $("dlMain").style.display = "none";
   $("dlPaste").style.display = "none";
+  $("dlSeg").style.display = "none";
+  DL.seg = null;
   $("dlPasteText").value = "";
   $("dlProg").textContent = "";
   $("dlRate").value = String(DL.rate || 1);
@@ -3701,27 +3872,30 @@ function openDeepListen(id){
   if(dv && dv.scrollIntoView) dv.scrollIntoView({ behavior:"smooth", block:"start" });
   var cached = state.vidSubs && state.vidSubs[id];
   if(cached && cached.list && cached.list.length){
-    if(cached.v === DL_SEG_VER){
-      DL.capNote = cached.src === "paste"? "字幕是你粘贴的那份（已缓存）" : "字幕来自上次抓取的缓存";
-      dlUseSentences(cached.list);
+    if(cached.marks && cached.marks.length && dlSegFrags(cached).length){
+      /* she has segmented this video by hand: straight into listening,
+         the sentence list rebuilt from her marks over the fragments */
+      DL.capNote = (cached.src === "paste"? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存") + "，断句是你手动断的";
+      dlUseSentences(dlBuildFromMarks(dlSegFrags(cached), dlMarksObj(cached.marks)));
+    } else if(cached.v === DL_SEG_VER){
+      /* captions are ready but not hand-segmented yet: the
+         segmentation step comes first, listening after */
+      dlOpenSeg(false);
     } else {
       /* cached by an older splitting rule that cut sentences mid-way:
          re-split by sentence boundaries — from the stored raw fragments
          when there are any, else by re-grouping the old list itself —
-         and carry the progress over by time (passes untouched) */
+         and carry the progress over by time (passes untouched); then
+         the segmentation step, prefilled with that split */
       var oldList = cached.list;
       var newList = dlGroupCues((cached.raw && cached.raw.length)? cached.raw : oldList);
       if(newList && newList.length){
         dlRemapProgress(id, oldList, newList);
         cached.list = newList; cached.v = DL_SEG_VER;
         saveProgress();
-        DL.capNote = (cached.src === "paste"? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存") + "，已按完整句子重新切分";
-        dlUseSentences(newList);
-        dlSetStatus("字幕重新切分过了：之前是按字幕小段切的，经常半句就断；现在每一句都是完整的一句。你的精听进度按时间对上了，接着第 " + (DL.idx+1) + " 句听，完整精听的遍数没变。");
-      } else {
-        DL.capNote = cached.src === "paste"? "字幕是你粘贴的那份（已缓存）" : "字幕来自上次抓取的缓存";
-        dlUseSentences(oldList);
       }
+      dlOpenSeg(false);
+      dlSetStatus("字幕重新按句号拼了一遍。先在这一步把句子断准，再开始精听——自动拼得不对的地方点一下就能改。你的精听进度按时间对上了，完整精听的遍数没变。");
     }
   } else {
     dlFetchAndUse();
@@ -3743,7 +3917,7 @@ function dlMountPlayer(){
         DL.player = ev.target; DL.playerReady = true;
         try{ ev.target.setPlaybackRate(DL.rate || 1); }catch(e){}
         if(DL.sentences) dlPlaySentence(false);
-        else dlSetStatus("播放器好了，正在等字幕…");
+        else if(!DL.seg) dlSetStatus("播放器好了，正在等字幕…");
       },
       /* register with the video board's playing set, so the shared 1s
          ticker books 精听 playback seconds to today's video minutes,
@@ -3771,7 +3945,7 @@ function dlTeardown(){
   dlStopRecording(false);
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} try{ DL.player.destroy(); }catch(e){} DL.player = null; }
   delete vidPlaying[DL.vidId];
-  DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.sentences = null;
+  DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.sentences = null; DL.seg = null;
   if(dlRec.url){ URL.revokeObjectURL(dlRec.url); dlRec.url = ""; }
   var au = $("dlAudio"); if(au){ au.removeAttribute("src"); au.style.display = "none"; }
   if(dv) dv.style.display = "none";
@@ -3966,11 +4140,12 @@ $("dlPasteGo").addEventListener("click", function(){
   if(!state.vidSubs) state.vidSubs = {};
   var entry = { src:"paste", at:new Date().toISOString(), v:DL_SEG_VER, list:list };
   if(parsed.raw) entry.raw = parsed.raw;
+  entry.frags = (parsed.raw && parsed.raw.length)? parsed.raw : list;
   state.vidSubs[DL.vidId] = entry;
   DL.idx = 0;
   saveProgress();
-  DL.capNote = "字幕是你粘贴的那份，已按完整句子切分";
-  dlUseSentences(list);
+  DL.capNote = "字幕是你粘贴的那份";
+  dlOpenSeg(false);
 });
 $("dlRetryCap").addEventListener("click", function(){ $("dlPaste").style.display = "none"; dlFetchAndUse(); });
 $("dlRefetch").addEventListener("click", function(){
@@ -3981,6 +4156,24 @@ $("dlRefetch").addEventListener("click", function(){
 $("dlPasteOpen").addEventListener("click", function(){
   $("dlPaste").style.display = "";
   $("dlPaste").scrollIntoView({ behavior:"smooth", block:"nearest" });
+});
+$("dlReSeg").addEventListener("click", function(){ dlOpenSeg(true); });
+$("dlSegList").addEventListener("click", function(ev){
+  if(!DL.seg) return;
+  var btn = ev.target && ev.target.closest? ev.target.closest("[data-seg]") : null;
+  if(!btn) return;
+  var i = +btn.getAttribute("data-seg");
+  if(DL.seg.marks[i]) delete DL.seg.marks[i]; else DL.seg.marks[i] = 1;
+  dlRenderSeg();
+});
+$("dlSegDone").addEventListener("click", dlSegDone);
+$("dlSegCancel").addEventListener("click", dlSegCancel);
+$("dlSegReset").addEventListener("click", function(){
+  if(!DL.seg) return;
+  DL.seg.marks = {};
+  for(var k in DL.seg.auto) DL.seg.marks[k] = 1;
+  dlRenderSeg();
+  dlSetStatus("已恢复成自动按句号断的样子，不对的地方再点着改。");
 });
 
 /* ============================== PER-SONG TODO CHECKLIST ============================== */
