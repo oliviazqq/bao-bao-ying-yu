@@ -821,7 +821,7 @@
       <button class="mini-btn accent" id="camAddBtn" style="min-height:46px;padding:10px 24px;font-size:16px">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>拍照加词
       </button>
-      <span class="camhint">拍下家里的物品：自动抠出物品、描一圈粗白边做成贴纸，再认出它是什么，给你 3 个候选词点选，确认后加入词表。抠图和识别都在你的手机上完成；<b>第一次使用要下载模型（约 150MB），请在 WiFi 下打开</b>，下完会缓存，之后不用再下。</span>
+      <span class="camhint">拍下家里的物品：自动抠出物品、描一圈粗白边做成贴纸，再认出它是什么，给你 5 个候选词点选，确认后加入词表。识别只看抠出的物品本身（白底），并用好几种说法反复比对，尽量认准；认错了点选或手改即可。抠图和识别都在你的手机上完成；<b>第一次使用要下载模型（约 150MB），请在 WiFi 下打开</b>，下完会缓存，之后不用再下。</span>
     </div>
     <div class="campanel" id="camPanel" style="display:none">
       <div class="camstatus" id="camStatus">正在准备…</div>
@@ -3813,7 +3813,7 @@ document.addEventListener("error", function(e){
    Shoot a household object -> on-device background removal (@imgly) ->
    canvas sticker with a thick white outline -> on-device zero-shot
    recognition (transformers.js CLIP) limited to the user's own word
-   list plus common household words -> pick one of the top 3 candidates
+   list plus common household words -> pick one of the top 5 candidates
    (or type it) -> the word joins 我添加的单词 and the sticker is stored
    as its photo in the same IndexedDB as uploaded photos, so it rides
    along in backups and cloud sync like any other word photo.
@@ -3822,7 +3822,7 @@ document.addEventListener("error", function(e){
    entry, so the flow never dead-ends — but a failed cutout is now
    announced persistently (CAM.cutNote stays on screen through the
    recognition step) instead of flashing once and being overwritten. */
-var CAM = { busy:false, runId:0, stickerBlob:null, photoBlob:null, previewUrl:"", cands:[], cutNote:"" };
+var CAM = { busy:false, runId:0, stickerBlob:null, photoBlob:null, cutBlob:null, previewUrl:"", cands:[], cutNote:"" };
 function camAlive(run){ return run===CAM.runId; }
 function camSetStatus(html){
   if(CAM.cutNote && html.indexOf(CAM.cutNote)!==0) html = CAM.cutNote + "<br>" + html;
@@ -3886,6 +3886,13 @@ function loadTransformers(){
 }
 function loadClip(){
   if(clipLoadP) return clipLoadP;
+  /* Model size decision: stay on clip-vit-base-patch32. The larger
+     CLIP (ViT-L/14) is ~900MB+ to download and far too slow / memory-
+     hungry for iPhone Safari's WASM runtime — it risks the tab being
+     killed mid-recognition. Accuracy is improved instead by feeding
+     the model the cut-out subject on a clean white background and by
+     prompt ensembling (see camRecognize), which cost no extra
+     download. */
   clipLoadP = loadTransformers().then(function(m){
     return m.pipeline("zero-shot-image-classification", "Xenova/clip-vit-base-patch32", {
       progress_callback:function(p){ if(p && p.status==="progress" && p.progress!=null) camSetProg(62 + p.progress*0.25); }
@@ -4036,6 +4043,7 @@ function camCutout(jpeg, run){
     });
   }).then(function(cutBlob){
     if(!camAlive(run)) return;
+    CAM.cutBlob=cutBlob;
     camSetStatus("抠好了，正在描白边做贴纸…");
     camSetProg(56);
     return camMakeSticker(cutBlob).then(function(st){
@@ -4064,37 +4072,228 @@ function camShowCands(list){
   box.innerHTML=html; box.style.display="";
 }
 
+/* ---- recognition accuracy: descriptive prompts + template ensemble ----
+   Bare labels ("cutting board") are weak prompts for CLIP, and look-
+   alike household objects get confused — a wire clothes hanger was
+   ranked below cutting board / chopsticks / sanitary pad. Two fixes:
+   (1) every label is wrapped in descriptive sentence templates and
+   the scores of all templates are averaged (prompt ensembling);
+   (2) easily confused items get a shape-and-use description (with
+   common synonyms, e.g. coat hanger) as one of the templates, so the
+   model matches what the object looks like and is for, not just its
+   name. Keys are the lowercase English word; unmatched words simply
+   use the generic templates. */
+var CAM_DESC = {
+"clothes hanger":"a clothes hanger, also called a coat hanger: a triangular wire or plastic frame with a hook on top, used for hanging clothes in a wardrobe",
+"cutting board":"a cutting board: a flat rectangular board of wood or plastic used for chopping food on in the kitchen",
+"chopsticks":"a pair of chopsticks: two long thin sticks used for picking up food",
+"sanitary pad":"a sanitary pad: a soft white absorbent pad worn by women",
+"pen":"a ballpoint pen for writing, a slim stick with a pointed tip",
+"pencil":"a wooden pencil for writing or drawing, with a sharpened graphite tip",
+"knife":"a kitchen knife with a metal blade and a handle, used for cutting food",
+"spoon":"a spoon: a small oval bowl on a handle, used for eating soup",
+"fork":"a fork: a handle with metal prongs, used for eating",
+"plate":"a round flat plate for serving food",
+"pot":"a deep cooking pot with a lid, used on a stove",
+"frying pan":"a flat round frying pan with a long handle",
+"kettle":"a kettle for boiling water, with a spout and a handle",
+"towel":"a soft cloth towel for drying hands or body",
+"toothbrush":"a toothbrush: a small brush on a stick, used for brushing teeth",
+"toothpaste":"a tube of toothpaste",
+"soap":"a bar of soap for washing",
+"tissue":"a soft white tissue, a sheet of thin paper for wiping",
+"diaper":"a baby diaper, a soft white absorbent nappy",
+"wet wipes":"a pack of wet wipes for cleaning a baby",
+"trash can":"a trash can, a bin for rubbish",
+"trash bag":"a plastic trash bag for rubbish",
+"broom":"a broom with long bristles on a stick, used for sweeping the floor",
+"mop":"a mop with a long handle and cloth strands, used for washing the floor",
+"iron":"an electric iron for pressing clothes flat",
+"comb":"a comb with fine teeth, used for hair",
+"mirror":"a mirror that reflects your face",
+"lamp":"a table lamp that gives light",
+"clock":"a clock that shows the time",
+"charger":"a phone charger with a cable and plug",
+"scissors":"a pair of scissors with two blades and finger handles, used for cutting paper",
+"adhesive tape":"a roll of clear adhesive tape",
+"bucket":"a bucket: a deep round container with a handle, for carrying water",
+"basin":"a basin: a wide shallow bowl for holding water",
+"vegetable basin":"a plastic basin used for washing vegetables in the kitchen",
+"dish soap":"a bottle of dish soap, liquid detergent for washing dishes",
+"hair dryer":"a hair dryer that blows hot air to dry hair",
+"blender":"a blender: a kitchen machine with a tall jar and blades for mixing food",
+"notebook":"a paper notebook with pages for writing",
+"laptop stand":"a laptop stand: a raised support that holds a laptop computer at an angle",
+"playing cards":"a deck of playing cards used for card games",
+"peanut":"a peanut in its rough shell, a small nut",
+"laundry detergent":"laundry detergent, washing powder or liquid for washing clothes",
+"remote control":"a remote control with buttons, for a TV or air conditioner",
+"keys":"a set of metal keys",
+"wallet":"a wallet for money and cards",
+"umbrella":"an umbrella that opens up for rain",
+"glasses":"a pair of eyeglasses for eyes",
+"watch":"a wrist watch that shows the time",
+"slippers":"a pair of soft slippers worn at home",
+"pillow":"a soft pillow for sleeping",
+"stroller":"a baby stroller with wheels for pushing a baby",
+"crib":"a baby crib, a small bed with rails for a baby",
+"teddy bear":"a teddy bear, a soft toy bear",
+"ball":"a round ball for playing",
+"picture book":"a picture book for children",
+"crayon":"a coloured crayon for drawing",
+"microwave":"a microwave oven for heating food",
+"refrigerator":"a refrigerator, a tall fridge for keeping food cold",
+"washing machine":"a washing machine for washing clothes",
+"air conditioner":"an air conditioner on the wall",
+"electric fan":"an electric fan that blows air",
+"nail clippers":"nail clippers for cutting fingernails",
+"thermometer":"a thermometer for measuring body temperature",
+"vacuum cleaner":"a vacuum cleaner for cleaning floors",
+"oven":"an oven for baking food",
+"rice cooker":"an electric rice cooker",
+"television":"a television with a big screen",
+"computer":"a desktop computer",
+"laptop":"a laptop computer that folds open",
+"phone":"a smartphone with a touchscreen",
+"tablet":"a tablet computer with a touchscreen",
+"camera":"a camera for taking photos",
+"headphones":"headphones worn over the ears for listening",
+"power bank":"a power bank, a portable battery for charging a phone",
+"mouse":"a computer mouse",
+"keyboard":"a computer keyboard with keys for typing",
+"book":"a book with pages for reading",
+"paper":"a sheet of white paper",
+"envelope":"a paper envelope for letters",
+"calendar":"a calendar showing dates",
+"toy car":"a small toy car",
+"doll":"a doll, a toy that looks like a person",
+"balloon":"a balloon filled with air",
+"flower":"a flower with petals",
+"plant":"a green plant in a pot",
+"apple":"an apple, a round red fruit",
+"banana":"a banana, a long yellow fruit",
+"orange":"an orange, a round orange fruit",
+"grapes":"a bunch of grapes, small round fruits",
+"egg":"an egg with a shell",
+"bread":"a loaf of bread",
+"carrot":"a carrot, a long orange vegetable",
+"tomato":"a tomato, a round red vegetable",
+"potato":"a potato, a brown round vegetable",
+"onion":"an onion, a round layered vegetable",
+"chair":"a chair for sitting on",
+"sofa":"a sofa, a soft couch for sitting",
+"bed":"a bed for sleeping",
+"wardrobe":"a wardrobe, a tall cabinet for clothes",
+"curtain":"a curtain hanging over a window",
+"door":"a door",
+"window":"a window made of glass"
+};
+var CAM_TEMPLATES = [
+  function(en){ return "a photo of a " + en; },
+  function(en){ return "an isolated " + en + " on a plain white background"; },
+  function(en, desc){ return desc ? ("a photo of " + desc) : ("a close-up photo of a " + en + ", a common household object"); }
+];
+
+/* ---- recognition input: the cut-out subject composited onto a plain
+   white background, cropped tight to the subject. CLIP was trained
+   mostly on clean product-like photos; recognising the raw snapshot
+   lets the room, the hand and the table vote too — a thin wire hanger
+   on a cluttered background lost to solid-looking objects. When the
+   cutout failed there is no subject mask, so the original photo is
+   used as before. ---- */
+function camWhiteBgBlob(srcBlob){
+  return new Promise(function(res){
+    var url=URL.createObjectURL(srcBlob), img=new Image();
+    img.onload=function(){
+      try{
+        var W=img.naturalWidth||1, H=img.naturalHeight||1;
+        var sc=Math.min(1, 900/Math.max(W, H));
+        var w=Math.max(1, Math.round(W*sc)), h=Math.max(1, Math.round(H*sc));
+        var base=document.createElement("canvas"); base.width=w; base.height=h;
+        var bx=base.getContext("2d"); bx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        var data=bx.getImageData(0, 0, w, h).data;
+        var minX=w, minY=h, maxX=-1, maxY=-1, x, y;
+        for(y=0; y<h; y++) for(x=0; x<w; x++){
+          if(data[(y*w+x)*4+3]>12){ if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
+        }
+        if(maxX<0){ res(null); return; }
+        var cw=maxX-minX+1, ch=maxY-minY+1;
+        var pad=Math.round(Math.max(cw, ch)*0.08)+4;
+        var side=Math.max(cw, ch)+pad*2;
+        var fit=Math.min(1, 640/side);
+        var cv=document.createElement("canvas");
+        cv.width=Math.max(1, Math.round(side*fit)); cv.height=cv.width;
+        var cx=cv.getContext("2d");
+        cx.fillStyle="#ffffff"; cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(base, minX, minY, cw, ch, (cv.width-cw*fit)/2, (cv.height-ch*fit)/2, cw*fit, ch*fit);
+        if(cv.toBlob) cv.toBlob(function(b){ res(b||null); }, "image/jpeg", 0.92);
+        else res(null);
+      }catch(e){ res(null); }
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); res(null); };
+    img.src=url;
+  });
+}
+
 function camRecognize(run){
   if(!camAlive(run)) return Promise.resolve();
   camSetStatus((CAM.stickerBlob? "<b>贴纸做好了。</b>" : "")+"正在识别这是什么…<br>第一次使用要先下载识别模型（约 100MB），请在 WiFi 下等它下完。");
   camSetProg(62);
   return loadClip().then(function(clip){
     if(!camAlive(run)) return;
-    camSetProg(88);
-    camSetStatus("识别模型就绪，正在认…");
     var vocab=camVocab();
-    var labels=vocab.map(function(v){ return v.en; });
-    var url=URL.createObjectURL(CAM.photoBlob);
-    return clip(url, labels).then(function(out){
-      URL.revokeObjectURL(url);
+    /* recognise the cut-out subject on white, not the raw snapshot */
+    var srcBlob=CAM.cutBlob || CAM.stickerBlob;
+    var prep=srcBlob ? camWhiteBgBlob(srcBlob) : Promise.resolve(null);
+    return prep.then(function(whiteBlob){
       if(!camAlive(run)) return;
-      var byEn={};
-      vocab.forEach(function(v){ byEn[v.en.toLowerCase()]=v; });
-      var top=[];
-      (out||[]).forEach(function(o){
-        if(top.length>=3) return;
-        var v=byEn[String(o.label||"").toLowerCase()];
-        if(v) top.push({ en:v.en, cn:v.cn, ipa:v.ipa, score:o.score });
+      var recogBlob=whiteBlob || CAM.photoBlob;
+      camSetProg(86);
+      camSetStatus("识别模型就绪，正在用好几种说法反复比对，尽量认准…");
+      /* prompt ensembling: run every template over the whole
+         vocabulary and average each word's scores across templates,
+         so one unlucky phrasing cannot bury the right word */
+      var sums={}, hits={}, any=false;
+      var chain=Promise.resolve();
+      CAM_TEMPLATES.forEach(function(tpl, ti){
+        chain=chain.then(function(){
+          if(!camAlive(run)) return;
+          camSetProg(86 + Math.round(12*(ti+1)/CAM_TEMPLATES.length));
+          var prompts=vocab.map(function(v){ return tpl(v.en, CAM_DESC[v.en.toLowerCase()]); });
+          var byPrompt={};
+          vocab.forEach(function(v, i){ byPrompt[prompts[i]]=v.en; });
+          var url=URL.createObjectURL(recogBlob);
+          return clip(url, prompts).then(function(out){
+            URL.revokeObjectURL(url);
+            (out||[]).forEach(function(o){
+              var en=byPrompt[String(o.label||"")];
+              if(!en || typeof o.score!=="number") return;
+              sums[en]=(sums[en]||0)+o.score; hits[en]=(hits[en]||0)+1; any=true;
+            });
+          }, function(){ URL.revokeObjectURL(url); });
+        });
       });
-      camSetProg(null);
-      if(top.length){
-        camShowCands(top);
-        camSetStatus("<b>认出来了。</b>点一个候选，或者在下面改好英文和中文，再点「加入词表」。");
-      } else {
-        camSetStatus("识别没有给出结果，在下面手动填英文和中文就行，图片照样会存好。");
-      }
-      camShowForm();
-    }, function(e){ URL.revokeObjectURL(url); throw e; });
+      return chain.then(function(){
+        if(!camAlive(run)) return;
+        if(!any) throw new Error("no scores");
+        var byEn={};
+        vocab.forEach(function(v){ byEn[v.en]=v; });
+        var ranked=Object.keys(sums).map(function(en){
+          var v=byEn[en];
+          return { en:v.en, cn:v.cn, ipa:v.ipa, score:sums[en]/hits[en] };
+        }).sort(function(a, b){ return b.score-a.score; });
+        var top=ranked.slice(0, 5);
+        camSetProg(null);
+        if(top.length){
+          camShowCands(top);
+          camSetStatus("<b>认出来了。</b>点一个候选，或者在下面改好英文和中文，再点「加入词表」。");
+        } else {
+          camSetStatus("识别没有给出结果，在下面手动填英文和中文就行，图片照样会存好。");
+        }
+        camShowForm();
+      });
+    });
   }).catch(function(){
     if(!camAlive(run)) return;
     camSetProg(null);
@@ -4106,7 +4305,7 @@ function camRecognize(run){
 function camProcess(file){
   CAM.runId++;
   var run=CAM.runId;
-  CAM.busy=true; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[]; CAM.cutNote="";
+  CAM.busy=true; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cutBlob=null; CAM.cands=[]; CAM.cutNote="";
   if(CAM.previewUrl){ URL.revokeObjectURL(CAM.previewUrl); CAM.previewUrl=""; }
   $("camPanel").style.display="";
   $("camPreview").style.display="none"; $("camCands").style.display="none"; $("camCands").innerHTML=""; $("camForm").style.display="none";
@@ -4130,7 +4329,7 @@ function camProcess(file){
 
 function camClose(){
   CAM.runId++;
-  CAM.busy=false; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[]; CAM.cutNote="";
+  CAM.busy=false; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cutBlob=null; CAM.cands=[]; CAM.cutNote="";
   if(CAM.previewUrl){ URL.revokeObjectURL(CAM.previewUrl); CAM.previewUrl=""; }
   $("camPanel").style.display="none";
   $("camEn").value=""; $("camCn").value=""; $("camIpa").value="";
