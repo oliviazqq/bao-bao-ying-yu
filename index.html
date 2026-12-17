@@ -1338,7 +1338,7 @@ var state = {
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
-  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, list:[{s,e,t}]} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
+  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
   myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned}] — shown in every day's new words, the review queue and the full word list, but never in the 100-word schedule or its X/100 counts */
@@ -3325,15 +3325,23 @@ $("vidAddBtn").addEventListener("click", addVideo);
      createBoardPlayer as every other board — no second player
      implementation, and (no-jump rule) no YouTube link anywhere.
    - Captions, plan A: fetch the video's English caption track
-     (manual or auto) from YouTube's caption endpoints, group the timed
-     fragments into sentences with start/end times, and CACHE them in
-     state.vidSubs (snapshot → backup + cloud sync like everything
-     else). YouTube may block these fetches from a browser; when every
-     route fails — or the video simply has no English track — the panel
-     offers the paste fallback instead and never dead-ends. Pasted text
-     with timestamps (SRT / VTT / leading 0:05 per line) is aligned to
-     those times; plain text is split into sentences and spread evenly
-     over the video's duration.
+     (manual or auto) from YouTube's caption endpoints and CACHE the
+     raw timed fragments in state.vidSubs (snapshot → backup + cloud
+     sync like everything else). Fragments are NOT sentences — a few
+     words each — so dlGroupCues glues them into COMPLETE sentences:
+     keep merging until sentence-ending punctuation (. ? ! …) shows
+     up, or the speaker pauses (a clear gap between fragments);
+     unpunctuated auto captions fall back to pause breaks plus a
+     duration / word-count ceiling so a sentence never runs away.
+     The cache carries a segmentation version (DL_SEG_VER): a list
+     cached by an older splitting rule is re-split from its raw
+     fragments on open, with progress carried over by time. YouTube
+     may block these fetches from a browser; when every route fails —
+     or the video simply has no English track — the panel offers the
+     paste fallback instead and never dead-ends. Pasted text with
+     timestamps (SRT / VTT / leading 0:05 per line) goes through the
+     same sentence grouping; plain text is split into sentences and
+     spread evenly over the video's duration.
    - Two sentence modes, switchable: 「重复一句」 loops the current
      sentence (replaying after a short pause) until she pauses /
      records / moves on; 「顺序播放」 plays a sentence once, then waits
@@ -3412,21 +3420,48 @@ function recDelVideo(id){
 }
 
 /* ---- captions: fetch (plan A), parse, cache; paste fallback ---- */
-/* Timed caption fragments (esp. auto captions) are not sentences: glue
-   them together until a sentence ends, or ~7 seconds / ~140 chars pass. */
+/* Caption segmentation version. v1 glued fragments with a ~7s / ~140-char
+   ceiling, which cut sentences in half; v2 merges by sentence boundary.
+   A cached list whose v differs is re-split on open (see openDeepListen). */
+var DL_SEG_VER = 2;
+/* Timed caption fragments (esp. YouTube auto captions) are not sentences:
+   a few words each, cut wherever the captioner felt like it. Glue them
+   into COMPLETE sentences: keep merging until sentence-ending
+   punctuation (. ? ! …) appears, or the speaker pauses (a clear time
+   gap before the next fragment). Auto captions with no punctuation at
+   all fall back to pause breaks plus a duration / word-count ceiling,
+   so a "sentence" still never runs away. Word times are interpolated
+   inside each fragment, so a boundary falling mid-fragment still lands
+   at the right time; a sentence's start/end are its first/last words. */
 function dlGroupCues(cues){
-  var out = [], cur = null;
-  cues.forEach(function(c){
-    var t = (c.t||"").replace(/\s+/g, " ").trim();
+  var words = [];
+  (cues || []).slice().sort(function(a, b){ return (a.s||0) - (b.s||0); }).forEach(function(c){
+    var t = (c.t || "").replace(/\s+/g, " ").trim();
     if(!t) return;
-    if(!cur) cur = { s:c.s, e:c.e, t:t };
-    else { cur.t += " " + t; if(c.e > cur.e) cur.e = c.e; }
-    if(/[.!?…]["'”’)]?$/.test(cur.t) || (cur.e - cur.s) >= 7 || cur.t.length >= 140){ out.push(cur); cur = null; }
+    var ws = t.split(" "), s0 = c.s || 0, e0 = (c.e != null && c.e > s0)? c.e : s0 + 2;
+    var step = (e0 - s0) / ws.length;
+    for(var i = 0; i < ws.length; i++) words.push({ w:ws[i], s:s0 + step*i, e:s0 + step*(i+1) });
   });
-  if(cur) out.push(cur);
+  if(!words.length) return [];
+  var END = /[.!?…]["'”’)\]]*$/;
+  var hasPunct = words.some(function(x){ return END.test(x.w); });
+  var PAUSE = 1.0; /* seconds of silence between fragments that end a sentence */
+  var maxDur = hasPunct? 45 : 16, maxWords = hasPunct? 90 : 32;
+  var out = [], cur = null;
+  function flush(){ if(cur){ out.push({ s:cur.s, e:cur.e, t:cur.t }); cur = null; } }
+  words.forEach(function(x, i){
+    if(!cur) cur = { s:x.s, e:x.e, t:x.w, n:1 };
+    else { cur.t += " " + x.w; if(x.e > cur.e) cur.e = x.e; cur.n++; }
+    if(END.test(x.w)){ flush(); return; }
+    var next = words[i+1];
+    if(!next) return;
+    if(next.s - x.e >= PAUSE && (cur.n >= 4 || (cur.e - cur.s) >= 3)){ flush(); return; }
+    if((cur.e - cur.s) >= maxDur || cur.n >= maxWords) flush();
+  });
+  flush();
   return out;
 }
-function dlParseJson3(d){
+function dlParseJson3Cues(d){
   var evs = (d && d.events) || [], cues = [];
   for(var i=0;i<evs.length;i++){
     var ev = evs[i];
@@ -3438,7 +3473,7 @@ function dlParseJson3(d){
     var s = (ev.tStartMs||0)/1000;
     cues.push({ s:s, e:s + (ev.dDurationMs||2400)/1000, t:t });
   }
-  return dlGroupCues(cues);
+  return cues;
 }
 function dlFetchText(url, opts){
   if(!window.fetch) return Promise.resolve(null);
@@ -3452,7 +3487,7 @@ function dlFetchText(url, opts){
 function dlTryJson3(url){
   return dlFetchText(url).then(function(txt){
     if(!txt) return null;
-    try{ var list = dlParseJson3(JSON.parse(txt)); return list.length? list : null; }
+    try{ var cues = dlParseJson3Cues(JSON.parse(txt)); return cues.length? cues : null; }
     catch(e){ return null; }
   });
 }
@@ -3460,7 +3495,8 @@ function dlTryJson3(url){
    public API and a browser fetch may be refused (CORS / sign-in walls).
    Order: the plain en track, the en auto track, the track list (any
    language, English first), then the innertube player response's track
-   list. Resolves a sentence list, or null when nothing worked. */
+   list. Resolves the RAW timed cues (dlGroupCues turns them into
+   sentences at use time), or null when nothing worked. */
 function dlFetchCaptions(vid){
   var base = "https://www.youtube.com/api/timedtext?v=" + encodeURIComponent(vid);
   return dlTryJson3(base + "&lang=en&fmt=json3")
@@ -3510,9 +3546,13 @@ function dlParseTimeStr(s){
   return v;
 }
 /* Paste fallback parser: SRT/VTT cue ranges win; then lines carrying a
-   leading timestamp; otherwise plain sentences spread evenly over the
-   video duration (dur<=0 → a nominal 5s per sentence; the user advances
-   by hand either way). */
+   leading timestamp; timed cues go through the same sentence-boundary
+   grouping as fetched captions and are returned as `raw` too, so the
+   cache can re-split them later. Otherwise plain text is split into
+   sentences (an over-long unpunctuated run is chunked by word count)
+   and spread evenly over the video duration (dur<=0 → a nominal 5s
+   per sentence; the user advances by hand either way).
+   Returns { list, raw } — raw is null for the plain-text path. */
 function dlParsePasted(text, dur){
   text = String(text || "");
   var re = /((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?)\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?)/g, m, matches = [];
@@ -3529,7 +3569,7 @@ function dlParsePasted(text, dur){
       }).join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
       if(t) cues.push({ s:mm.s, e:mm.e, t:t });
     });
-    if(cues.length) return dlGroupCues(cues);
+    if(cues.length) return { list:dlGroupCues(cues), raw:cues };
   }
   var lines = text.split(/\r?\n/), timed = [], plain = [];
   lines.forEach(function(ln){
@@ -3539,15 +3579,68 @@ function dlParsePasted(text, dur){
   });
   if(timed.length >= 2){
     timed.forEach(function(c, i){ c.e = i+1 < timed.length? timed[i+1].s : c.s + 4; });
-    return dlGroupCues(timed);
+    return { list:dlGroupCues(timed), raw:timed };
   }
   var joined = timed.length? timed.map(function(c){ return c.t; }).join(" ") : plain.join(" ");
   var parts = joined.match(/[^.!?…]+[.!?…]*["'”’)]?\s*/g) || [];
   var sents = parts.map(function(x){ return x.trim(); }).filter(Boolean);
   if(!sents.length && joined.trim()) sents = [joined.trim()];
+  /* no punctuation anywhere → one giant "sentence": chunk it by word
+     count so each listening unit stays a manageable length */
+  var chunked = [];
+  sents.forEach(function(s){
+    var ws = s.split(/\s+/);
+    if(ws.length <= 40) chunked.push(s);
+    else for(var i = 0; i < ws.length; i += 28) chunked.push(ws.slice(i, i + 28).join(" "));
+  });
+  sents = chunked;
   var total = dur && dur > 10? dur : sents.length * 5;
   var each = total / Math.max(1, sents.length);
-  return sents.map(function(t, i){ return { s:i*each, e:(i+1)*each, t:t }; });
+  return { list:sents.map(function(t, i){ return { s:i*each, e:(i+1)*each, t:t }; }), raw:null };
+}
+
+/* ---- progress carry-over when a cached list is re-split ----
+   Sentence indices change when the splitting rule changes, so map by
+   TIME: the new sentence containing the old sentence's start time is
+   its successor. Pass count is untouched; per-sentence recordings
+   (keyed by index in their own IndexedDB) are moved to the new index
+   of the sentence they belong to. */
+function dlIdxAtTime(list, t){
+  var idx = 0;
+  for(var i = 0; i < list.length; i++){
+    if(t >= list[i].s - 0.001) idx = i;
+    if(t < list[i].e) break;
+  }
+  return idx;
+}
+function dlRemapProgress(id, oldList, newList){
+  var st = dlStudyRec(id);
+  var oldPos = oldList[Math.max(0, Math.min(st.pos || 0, oldList.length - 1))];
+  var newPos = oldPos? dlIdxAtTime(newList, oldPos.s) : 0;
+  var newDone = {};
+  Object.keys(st.done || {}).forEach(function(k){
+    var o = oldList[+k];
+    if(o) newDone[dlIdxAtTime(newList, o.s)] = 1;
+  });
+  st.done = newDone; st.pos = newPos; st.doneCount = Object.keys(newDone).length;
+  DL.idx = newPos;
+  recOpen().then(function(db){
+    return new Promise(function(res){
+      var rq = db.transaction("recs", "readonly").objectStore("recs").getAllKeys();
+      rq.onsuccess = function(){ res(rq.result || []); };
+      rq.onerror = function(){ res([]); };
+    });
+  }).then(function(keys){
+    keys.forEach(function(k){
+      var m = /^([\s\S]*):(\d+)$/.exec(String(k));
+      if(!m || m[1] !== id) return;
+      var o = oldList[+m[2]];
+      if(!o) return;
+      var nk = id + ":" + dlIdxAtTime(newList, o.s);
+      if(nk === k) return;
+      recGet(k).then(function(blob){ if(blob) recPut(nk, blob).then(function(){ recDel(k); }); });
+    });
+  }).catch(function(){});
 }
 
 /* ---- session ---- */
@@ -3565,13 +3658,14 @@ function dlFetchAndUse(){
   var id = DL.vidId, v = DL.video;
   if(!v) return;
   dlSetStatus("正在自动抓取这个视频的英文字幕…");
-  dlFetchCaptions(v.vid).then(function(list){
+  dlFetchCaptions(v.vid).then(function(cues){
     if(!DL.open || DL.vidId !== id) return;
+    var list = cues && cues.length? dlGroupCues(cues) : null;
     if(list && list.length){
       if(!state.vidSubs) state.vidSubs = {};
-      state.vidSubs[id] = { src:"auto", at:new Date().toISOString(), list:list };
+      state.vidSubs[id] = { src:"auto", at:new Date().toISOString(), v:DL_SEG_VER, raw:cues, list:list };
       saveProgress();
-      DL.capNote = "字幕是自动从 YouTube 抓取的";
+      DL.capNote = "字幕是自动从 YouTube 抓取的，已按完整句子切分";
       dlUseSentences(list);
     } else {
       dlSetStatus("自动抓字幕没成功（可能被 YouTube 拦住，或者这个视频没有英文字幕）。播放器可以照常看；要逐句精听，请用下面的粘贴字幕兜底——在 YouTube 打开这个视频的文字稿，复制全文粘进来就行。");
@@ -3607,8 +3701,28 @@ function openDeepListen(id){
   if(dv && dv.scrollIntoView) dv.scrollIntoView({ behavior:"smooth", block:"start" });
   var cached = state.vidSubs && state.vidSubs[id];
   if(cached && cached.list && cached.list.length){
-    DL.capNote = cached.src === "paste"? "字幕是你粘贴的那份（已缓存）" : "字幕来自上次抓取的缓存";
-    dlUseSentences(cached.list);
+    if(cached.v === DL_SEG_VER){
+      DL.capNote = cached.src === "paste"? "字幕是你粘贴的那份（已缓存）" : "字幕来自上次抓取的缓存";
+      dlUseSentences(cached.list);
+    } else {
+      /* cached by an older splitting rule that cut sentences mid-way:
+         re-split by sentence boundaries — from the stored raw fragments
+         when there are any, else by re-grouping the old list itself —
+         and carry the progress over by time (passes untouched) */
+      var oldList = cached.list;
+      var newList = dlGroupCues((cached.raw && cached.raw.length)? cached.raw : oldList);
+      if(newList && newList.length){
+        dlRemapProgress(id, oldList, newList);
+        cached.list = newList; cached.v = DL_SEG_VER;
+        saveProgress();
+        DL.capNote = (cached.src === "paste"? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存") + "，已按完整句子重新切分";
+        dlUseSentences(newList);
+        dlSetStatus("字幕重新切分过了：之前是按字幕小段切的，经常半句就断；现在每一句都是完整的一句。你的精听进度按时间对上了，接着第 " + (DL.idx+1) + " 句听，完整精听的遍数没变。");
+      } else {
+        DL.capNote = cached.src === "paste"? "字幕是你粘贴的那份（已缓存）" : "字幕来自上次抓取的缓存";
+        dlUseSentences(oldList);
+      }
+    }
   } else {
     dlFetchAndUse();
   }
@@ -3846,13 +3960,16 @@ $("dlPasteGo").addEventListener("click", function(){
   if(!text){ dlSetStatus("先把英文字幕全文粘贴到上面的框里，再点这个按钮。"); return; }
   var dur = 0;
   try{ dur = DL.player? DL.player.getDuration() : 0; }catch(e){}
-  var list = dlParsePasted(text, dur);
+  var parsed = dlParsePasted(text, dur);
+  var list = parsed.list;
   if(!list.length){ dlSetStatus("这份内容没切出句子来，检查一下粘贴的是不是英文字幕全文。"); return; }
   if(!state.vidSubs) state.vidSubs = {};
-  state.vidSubs[DL.vidId] = { src:"paste", at:new Date().toISOString(), list:list };
+  var entry = { src:"paste", at:new Date().toISOString(), v:DL_SEG_VER, list:list };
+  if(parsed.raw) entry.raw = parsed.raw;
+  state.vidSubs[DL.vidId] = entry;
   DL.idx = 0;
   saveProgress();
-  DL.capNote = "字幕是你粘贴的那份";
+  DL.capNote = "字幕是你粘贴的那份，已按完整句子切分";
   dlUseSentences(list);
 });
 $("dlRetryCap").addEventListener("click", function(){ $("dlPaste").style.display = "none"; dlFetchAndUse(); });
