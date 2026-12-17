@@ -474,6 +474,27 @@
   .vidaddmsg{color:var(--accent);font-weight:700;font-size:15px;min-height:24px;margin:10px 0 0}
   .vidcardbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
   .vidcardbtns .mini-btn{min-height:36px}
+
+  /* ---------- deep listening （精听 · 复述）, video board ---------- */
+  .dlslot{position:absolute;inset:0}
+  .dlslot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+  .dlprog{font-size:14px;color:var(--ink2);margin-top:10px}
+  .dlprog b{color:var(--ink)}
+  .dlrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .dllabel{font-size:14px;color:var(--ink2)}
+  .dlrow select{padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;min-height:40px}
+  .dlrow .mini-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .dlmode-note{font-size:13px;color:var(--muted);margin-top:6px}
+  .dlcur{margin-top:14px;background:var(--paper2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .dlcur-head{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+  .dltext{font-size:19px;line-height:1.65;margin-top:8px;min-height:32px}
+  .dltext.hidden-text{color:var(--muted);font-size:16px}
+  .dlnote{font-size:13px;color:var(--muted);margin:14px 0 0;line-height:1.7}
+  #dlPaste textarea{width:100%;min-height:130px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;font-family:inherit;resize:vertical;margin-top:8px}
+  .dlrecdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:7px}
+  .dlrecdot.on{animation:dlblink 1s infinite}
+  @keyframes dlblink{50%{opacity:.2}}
+  @media (prefers-reduced-motion: reduce){.dlrecdot.on{animation:none}}
 </style>
 </head>
 <body>
@@ -657,7 +678,7 @@
   <div id="vidView" style="display:none;margin-top:28px">
     <div id="vidGoal"></div>
     <div class="readstats" id="vidStats" style="grid-template-columns:repeat(auto-fit,minmax(168px,1fr))"></div>
-    <div class="card">
+    <div class="card" id="vidAddCard">
       <h2 class="sec">添加视频</h2>
       <div class="mwform vidform">
         <input type="text" id="vidUrl" placeholder="粘贴 YouTube 链接（必填）" autocomplete="off" />
@@ -677,6 +698,68 @@
     <div class="subtabs" id="vidFilters"></div>
     <div class="items songs" id="vidList"></div>
     <p id="vidEmpty" style="color:var(--ink2);display:none"></p>
+
+    <!-- deep listening （精听 · 复述）: one video at a time, opened from a
+         card's 精听 button; the list above hides while it is open -->
+    <div id="dlView" style="display:none">
+      <div class="card">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="mini-btn" id="dlBack">← 返回视频列表</button>
+          <b id="dlTitle" style="font-size:18px;line-height:1.4"></b>
+        </div>
+        <div class="dlprog" id="dlProg"></div>
+        <div class="vidwrap" id="dlWrap" style="margin-top:12px"><div class="dlslot" id="dlYtSlot"></div></div>
+        <div class="vidnote" id="dlStatus">正在准备播放器…</div>
+        <div id="dlMain" style="display:none">
+          <div class="dlrow">
+            <span class="dllabel">播放模式</span>
+            <button class="mini-btn" id="dlModeRepeat">重复一句</button>
+            <button class="mini-btn" id="dlModeSeq">顺序播放</button>
+            <span class="dllabel" style="margin-left:6px">速度</span>
+            <select id="dlRate" aria-label="播放速度">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+            </select>
+          </div>
+          <div class="dlmode-note" id="dlModeNote"></div>
+          <div class="dlcur">
+            <div class="dlcur-head"><span id="dlIdxLabel"></span><span id="dlTimeLabel"></span><span id="dlRecState" style="color:var(--accent);font-weight:700"></span></div>
+            <div class="dltext hidden-text" id="dlText"></div>
+          </div>
+          <div class="dlrow">
+            <button class="mini-btn accent" id="dlPlay">▶ 播放这一句</button>
+            <button class="mini-btn" id="dlPause">暂停</button>
+            <button class="mini-btn" id="dlShow">看原句</button>
+          </div>
+          <div class="dlrow">
+            <button class="mini-btn" id="dlRecBtn"><span class="dlrecdot"></span>录音复述</button>
+            <button class="mini-btn" id="dlRecDel" style="display:none">删除这句的录音</button>
+          </div>
+          <audio id="dlAudio" controls style="display:none;width:100%;margin-top:10px"></audio>
+          <div class="dlrow">
+            <button class="mini-btn" id="dlPrev">← 上一句</button>
+            <button class="mini-btn accent" id="dlNext">这一句练完了 · 下一句 →</button>
+          </div>
+          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。</p>
+          <div class="dlrow" style="margin-top:16px">
+            <span class="dllabel" id="dlCapMeta"></span>
+            <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
+            <button class="mini-btn" id="dlPasteOpen">改用粘贴字幕</button>
+          </div>
+        </div>
+        <div id="dlPaste" style="display:none">
+          <div style="font-weight:700;margin-top:14px">粘贴字幕（兜底）</div>
+          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">自动抓字幕没成功时用这个：在 YouTube 打开这个视频的文字稿 / 字幕，复制全文粘到下面，工具会帮你切成一句一句。带时间戳的（SRT、VTT，或每行前面有 0:05 这种时间）会按时间对齐；没有时间戳就按视频时长平均分段，精听时用「上一句 / 下一句」手动推进即可。</p>
+          <textarea id="dlPasteText" placeholder="把英文字幕全文粘贴到这里"></textarea>
+          <div class="dlrow">
+            <button class="mini-btn accent" id="dlPasteGo">用这份字幕开始精听</button>
+            <button class="mini-btn" id="dlRetryCap">再自动抓一次</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- plan board -->
@@ -1254,6 +1337,8 @@ var state = {
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
+  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
+  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, list:[{s,e,t}]} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
   myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned}] — shown in every day's new words, the review queue and the full word list, but never in the 100-word schedule or its X/100 counts */
@@ -1290,7 +1375,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
@@ -1321,6 +1406,27 @@ function ensureReadDefaults(){
     v.plays = Math.max(0, +v.plays||0);
     v.learnedDate = typeof v.learnedDate==="string"? v.learnedDate : "";
   });
+  /* deep listening: progress records + the caption cache (recordings
+     themselves live in IndexedDB and are never part of the snapshot) */
+  if(!state.vidStudy || typeof state.vidStudy!=="object") state.vidStudy={};
+  for(var dsk in state.vidStudy){
+    var dsy = state.vidStudy[dsk];
+    if(!dsy || typeof dsy!=="object"){ delete state.vidStudy[dsk]; continue; }
+    dsy.pos = Math.max(0, +dsy.pos||0);
+    dsy.done = (dsy.done && typeof dsy.done==="object")? dsy.done : {};
+    dsy.doneCount = Object.keys(dsy.done).length;
+    dsy.passes = Math.max(0, +dsy.passes||0);
+    dsy.mode = dsy.mode==="seq"? "seq" : "repeat";
+  }
+  if(!state.vidSubs || typeof state.vidSubs!=="object") state.vidSubs={};
+  for(var dvk in state.vidSubs){
+    var dvs = state.vidSubs[dvk];
+    if(!dvs || !Array.isArray(dvs.list)){ delete state.vidSubs[dvk]; continue; }
+    dvs.list = dvs.list.filter(function(s){ return s && typeof s.t==="string" && s.t; })
+      .map(function(s){ return { s:+s.s||0, e:+s.e||0, t:s.t }; });
+    if(!dvs.list.length) delete state.vidSubs[dvk];
+    dvs.src = dvs.src==="paste"? "paste" : "auto";
+  }
   if(!state.minutes.plan) state.minutes.plan={};
   if(!state.goals.plan) state.goals.plan=10;
   if(!state.sel.plan) state.sel.plan=todayISO();
@@ -1364,6 +1470,8 @@ function applySnapshot(d){
   if(d.animPlays) state.animPlays=d.animPlays;
   if(d.animTodos) state.animTodos=d.animTodos;
   if(d.myVideos) state.myVideos=d.myVideos;
+  if(d.vidStudy) state.vidStudy=d.vidStudy;
+  if(d.vidSubs) state.vidSubs=d.vidSubs;
   if(d.plan) state.plan=d.plan;
   if(d.planTodos) state.planTodos=d.planTodos;
   if(d.myWords) state.myWords=d.myWords;
@@ -1708,6 +1816,7 @@ function renderDashboard(){
   var vSt = vidStats(), vMonth = vidMonthLearnedCount();
   cards += dashCardHTML("板块五 · 家长自学", "视频学习",
     dashRowHTML("已添加视频", vSt.count+" 个")
+    + dashRowHTML("精听", vidStudySummary())
     + dashRowHTML("共播放", vSt.total+" 次")
     + dashRowHTML("今日观看", vidMin+" 分钟")
     + dashRowHTML("已学会（能讲给宝宝听）", vSt.learned+" 个")
@@ -2300,7 +2409,7 @@ function ensureYTApi(){
   document.head.appendChild(tag);
   setTimeout(function(){ if(ytApiState !== "ready"){ ytApiState = "failed"; noteApiFailure(); } }, 8000);
 }
-window.onYouTubeIframeAPIReady = function(){ ytApiState = "ready"; mountPlayers(); mountAnimPlayers(); mountVidPlayers(); };
+window.onYouTubeIframeAPIReady = function(){ ytApiState = "ready"; mountPlayers(); mountAnimPlayers(); mountVidPlayers(); if(typeof dlMountPlayer==="function") dlMountPlayer(); };
 /* THE one player-mount implementation, shared by every board (songs and
    animation alike): the YouTube IFrame API mounts the player directly on
    the card's slot node, with playerVars carrying origin +
@@ -2977,6 +3086,9 @@ function teardownVidPlayers(){
   vidTimers = {};
 }
 function teardownVid(){
+  /* the deep-listening session (its own player, defined further down)
+     is torn down too, so nothing keeps playing inside a hidden view */
+  if(typeof dlTeardown==="function") dlTeardown();
   teardownVidPlayers();
   var g = $("vidList"); if(g) g.innerHTML = "";
 }
@@ -3053,6 +3165,11 @@ function vidLearnRowInner(v){
     + '<button class="mini-btn" data-vidlearn="'+v.id+'">能讲给宝宝听了</button>'
     + '<span style="font-size:13px;color:var(--muted)">能把这个视频的内容讲给宝宝听，就点这里记为学会</span></div>';
 }
+function vidStudySummary(){
+  var vs = state.vidStudy||{}, nv=0, nd=0, np=0;
+  for(var k in vs){ nv++; nd += vs[k].doneCount||0; np += vs[k].passes||0; }
+  return nv? (nv+" 个视频在精听 · 共完成 "+nd+" 句"+(np? " · 完整精听 "+np+" 遍" : "")) : "还没开始精听";
+}
 function vidCardHTML(v){
   var html = '<div class="item'+(v.learnedDate?" learned":"")+'" data-vidcard="'+v.id+'">'
     + '<div class="songno">'+VID_CATS[v.cat]+'</div>'
@@ -3061,8 +3178,12 @@ function vidCardHTML(v){
     + '<div class="vidnote" data-vlearnnote="'+v.id+'">'+VIDLEARN_NOTE_DEFAULT+'</div>'
     + '<div class="counts"><div class="cnt"><span>看了 <b data-cnt-vid="'+v.id+'">'+v.plays+'</b> 遍</span>'
     + '<span class="cntbtns"><button class="mini-btn accent" data-vid="1" data-vidid="'+v.id+'">看完一遍</button><button class="mini-btn" data-vid="-1" data-vidid="'+v.id+'">−1</button></span></div></div>'
-    + '<div data-vidlearnrow="'+v.id+'">'+vidLearnRowInner(v)+'</div>'
-    + '<div class="vidcardbtns"><button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
+    + '<div data-vidlearnrow="'+v.id+'">'+vidLearnRowInner(v)+'</div>';
+  var dst = (state.vidStudy||{})[v.id];
+  if(dst && (dst.doneCount>0 || dst.pos>0 || dst.passes>0)){
+    html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">精听：进行到第 '+(dst.pos+1)+' 句 · 已完成 '+dst.doneCount+' 句'+(dst.passes? ' · 完整精听 '+dst.passes+' 遍' : '')+'</div>';
+  }
+  html += '<div class="vidcardbtns"><button class="mini-btn accent" data-vidlisten="'+v.id+'">精听</button><button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
   if(vidEditId===v.id){
     html += '<div class="editbox open"><label>标题</label><input type="text" id="ved-title-'+v.id+'" value="'+escA(v.title)+'" />'
       + '<label>分类</label><select id="ved-cat-'+v.id+'" style="width:100%;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px">'
@@ -3179,6 +3300,12 @@ function deleteVid(id){
   if(vidPlayers[id]){ try{ vidPlayers[id].destroy(); }catch(e){} }
   delete vidPlayers[id]; delete vidPlaying[id]; delete vidPending[id];
   clearTimeout(vidTimers[id]); delete vidTimers[id];
+  /* its deep-listening progress, caption cache and on-device recordings
+     go with it (the recordings live in IndexedDB; recDelVideo is part of
+     the deep-listening module further down) */
+  if(state.vidStudy) delete state.vidStudy[id];
+  if(state.vidSubs) delete state.vidSubs[id];
+  if(typeof recDelVideo==="function") recDelVideo(id);
   state.myVideos = (state.myVideos||[]).filter(function(x){ return x.id!==id; });
   if(vidEditId===id) vidEditId = null;
   saveProgress();
@@ -3186,6 +3313,558 @@ function deleteVid(id){
   toast("已删除《"+(v? v.title : "视频")+"》");
 }
 $("vidAddBtn").addEventListener("click", addVideo);
+
+/* ============================== DEEP LISTENING （精听 · 复述） ==============================
+   Per-video intensive listening on the video study board. The method is
+   RETELLING, not dictation and not shadowing: play one sentence, pause,
+   say the meaning back in her OWN words, record it, then reveal the
+   original sentence to compare. The point is listening INPUT (catching
+   连读 / 弱读， collecting expressions) that later becomes speech.
+   - Entry: each video card's 「精听」 button; the board's list hides and
+     this panel takes over. The player is created by the SAME shared
+     createBoardPlayer as every other board — no second player
+     implementation, and (no-jump rule) no YouTube link anywhere.
+   - Captions, plan A: fetch the video's English caption track
+     (manual or auto) from YouTube's caption endpoints, group the timed
+     fragments into sentences with start/end times, and CACHE them in
+     state.vidSubs (snapshot → backup + cloud sync like everything
+     else). YouTube may block these fetches from a browser; when every
+     route fails — or the video simply has no English track — the panel
+     offers the paste fallback instead and never dead-ends. Pasted text
+     with timestamps (SRT / VTT / leading 0:05 per line) is aligned to
+     those times; plain text is split into sentences and spread evenly
+     over the video's duration.
+   - Two sentence modes, switchable: 「重复一句」 loops the current
+     sentence (replaying after a short pause) until she pauses /
+     records / moves on; 「顺序播放」 plays a sentence once, then waits
+     while she retells, and 「下一句」 advances. Both pause at every
+     sentence end.
+   - Recordings: MediaRecorder per sentence, stored as blobs in their
+     own IndexedDB ("baby-english-vid-recs") on THIS device only —
+     never in the snapshot, backup or cloud sync (too big), which the
+     panel states plainly. Mic refusal shows a clear message and the
+     flow continues without recording.
+   - Progress: state.vidStudy[videoId] = resume sentence, finished
+     sentences, completed full passes, chosen mode — in the snapshot,
+     so it backs up and syncs like all other progress. */
+var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
+  sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
+  playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"" };
+var dlRec = { mr:null, stream:null, chunks:[], recording:false, discard:false, key:"", startedAt:0, tick:null, url:"" };
+
+function fmtClock(sec){ sec = Math.max(0, Math.round(sec||0)); return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); }
+function dlSetStatus(html){ var el = $("dlStatus"); if(el) el.innerHTML = html; }
+function dlStudyRec(id){
+  if(!state.vidStudy || typeof state.vidStudy!=="object") state.vidStudy = {};
+  var st = state.vidStudy[id];
+  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, mode:"repeat" };
+  if(!st.done || typeof st.done!=="object") st.done = {};
+  return st;
+}
+function dlSaveStudy(){
+  if(!DL.vidId) return;
+  var st = dlStudyRec(DL.vidId);
+  st.pos = DL.idx; st.mode = DL.mode; st.doneCount = Object.keys(st.done).length;
+  saveProgress();
+}
+
+/* ---- recordings: their own IndexedDB, this device only ---- */
+var recDB = null;
+function recOpen(){
+  return new Promise(function(res, rej){
+    if(recDB){ res(recDB); return; }
+    if(!window.indexedDB){ rej(new Error("no idb")); return; }
+    var rq = indexedDB.open("baby-english-vid-recs", 1);
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore("recs"); };
+    rq.onsuccess = function(){ recDB = rq.result; res(recDB); };
+    rq.onerror = function(){ rej(rq.error); };
+  });
+}
+function recPut(key, blob){
+  return recOpen().then(function(db){ return new Promise(function(res, rej){
+    var tx = db.transaction("recs", "readwrite");
+    tx.objectStore("recs").put(blob, key);
+    tx.oncomplete = function(){ res(); }; tx.onerror = function(){ rej(tx.error); };
+  }); });
+}
+function recGet(key){
+  return recOpen().then(function(db){ return new Promise(function(res){
+    var rq = db.transaction("recs", "readonly").objectStore("recs").get(key);
+    rq.onsuccess = function(){ res(rq.result || null); };
+    rq.onerror = function(){ res(null); };
+  }); }).catch(function(){ return null; });
+}
+function recDel(key){
+  return recOpen().then(function(db){ return new Promise(function(res){
+    var tx = db.transaction("recs", "readwrite");
+    tx.objectStore("recs").delete(key);
+    tx.oncomplete = function(){ res(); }; tx.onerror = function(){ res(); };
+  }); }).catch(function(){});
+}
+function recDelVideo(id){
+  return recOpen().then(function(db){ return new Promise(function(res){
+    var tx = db.transaction("recs", "readwrite");
+    var store = tx.objectStore("recs");
+    var rq = store.getAllKeys();
+    rq.onsuccess = function(){ (rq.result||[]).forEach(function(k){ if(String(k).indexOf(id+":")===0) store.delete(k); }); };
+    tx.oncomplete = function(){ res(); }; tx.onerror = function(){ res(); };
+  }); }).catch(function(){});
+}
+
+/* ---- captions: fetch (plan A), parse, cache; paste fallback ---- */
+/* Timed caption fragments (esp. auto captions) are not sentences: glue
+   them together until a sentence ends, or ~7 seconds / ~140 chars pass. */
+function dlGroupCues(cues){
+  var out = [], cur = null;
+  cues.forEach(function(c){
+    var t = (c.t||"").replace(/\s+/g, " ").trim();
+    if(!t) return;
+    if(!cur) cur = { s:c.s, e:c.e, t:t };
+    else { cur.t += " " + t; if(c.e > cur.e) cur.e = c.e; }
+    if(/[.!?…]["'”’)]?$/.test(cur.t) || (cur.e - cur.s) >= 7 || cur.t.length >= 140){ out.push(cur); cur = null; }
+  });
+  if(cur) out.push(cur);
+  return out;
+}
+function dlParseJson3(d){
+  var evs = (d && d.events) || [], cues = [];
+  for(var i=0;i<evs.length;i++){
+    var ev = evs[i];
+    if(!ev.segs) continue;
+    var t = "";
+    for(var j=0;j<ev.segs.length;j++) t += ev.segs[j].utf8 || "";
+    t = t.replace(/\s+/g, " ").trim();
+    if(!t) continue;
+    var s = (ev.tStartMs||0)/1000;
+    cues.push({ s:s, e:s + (ev.dDurationMs||2400)/1000, t:t });
+  }
+  return dlGroupCues(cues);
+}
+function dlFetchText(url, opts){
+  if(!window.fetch) return Promise.resolve(null);
+  var ctrl = window.AbortController? new AbortController() : null;
+  var to = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 9000);
+  var o = opts || {};
+  if(ctrl) o.signal = ctrl.signal;
+  return fetch(url, o).then(function(r){ clearTimeout(to); return r && r.ok? r.text() : null; })
+    .catch(function(){ clearTimeout(to); return null; });
+}
+function dlTryJson3(url){
+  return dlFetchText(url).then(function(txt){
+    if(!txt) return null;
+    try{ var list = dlParseJson3(JSON.parse(txt)); return list.length? list : null; }
+    catch(e){ return null; }
+  });
+}
+/* Every route is best-effort: YouTube's caption endpoints are not a
+   public API and a browser fetch may be refused (CORS / sign-in walls).
+   Order: the plain en track, the en auto track, the track list (any
+   language, English first), then the innertube player response's track
+   list. Resolves a sentence list, or null when nothing worked. */
+function dlFetchCaptions(vid){
+  var base = "https://www.youtube.com/api/timedtext?v=" + encodeURIComponent(vid);
+  return dlTryJson3(base + "&lang=en&fmt=json3")
+    .then(function(r){ return r || dlTryJson3(base + "&lang=en&kind=asr&fmt=json3"); })
+    .then(function(r){ return r || dlFetchText(base + "&type=list").then(function(xml){
+      if(!xml) return null;
+      var tracks = [];
+      try{
+        var doc = new DOMParser().parseFromString(xml, "text/xml");
+        var ns = doc.getElementsByTagName("track");
+        for(var i=0;i<ns.length;i++) tracks.push({ lang:ns[i].getAttribute("lang_code")||"", kind:ns[i].getAttribute("kind")||"", name:ns[i].getAttribute("name")||"" });
+      }catch(e){}
+      var score = function(tr){ return (tr.lang.indexOf("en")===0? 0 : 2) + (tr.kind==="asr"? 1 : 0); };
+      tracks.sort(function(a, b){ return score(a) - score(b); });
+      var step = function(k){
+        if(k >= tracks.length) return null;
+        var tr = tracks[k];
+        var u = base + "&lang=" + encodeURIComponent(tr.lang) + "&fmt=json3"
+          + (tr.kind? "&kind=" + encodeURIComponent(tr.kind) : "")
+          + (tr.name? "&name=" + encodeURIComponent(tr.name) : "");
+        return dlTryJson3(u).then(function(r2){ return r2 || step(k+1); });
+      };
+      return step(0);
+    }); })
+    .then(function(r){ return r || dlFetchText("https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8", {
+        method:"POST", headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ context:{ client:{ clientName:"WEB", clientVersion:"2.20240111.09.00" } }, videoId:vid, contentCheckOk:true, racyCheckOk:true })
+      }).then(function(txt){
+        if(!txt) return null;
+        var data = null;
+        try{ data = JSON.parse(txt); }catch(e){ return null; }
+        var tracks = (((data || {}).captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks || [];
+        if(!tracks.length) return null;
+        var score2 = function(tr){ return ((tr.languageCode||"").indexOf("en")===0? 0 : 2) + (tr.kind==="asr"? 1 : 0); };
+        tracks.sort(function(a, b){ return score2(a) - score2(b); });
+        var step2 = function(k){
+          if(k >= tracks.length) return null;
+          if(!tracks[k].baseUrl) return step2(k+1);
+          return dlTryJson3(tracks[k].baseUrl + "&fmt=json3").then(function(r2){ return r2 || step2(k+1); });
+        };
+        return step2(0);
+      }); });
+}
+function dlParseTimeStr(s){
+  var p = String(s).replace(",", ".").split(":"), v = 0;
+  for(var i=0;i<p.length;i++) v = v*60 + (parseFloat(p[i])||0);
+  return v;
+}
+/* Paste fallback parser: SRT/VTT cue ranges win; then lines carrying a
+   leading timestamp; otherwise plain sentences spread evenly over the
+   video duration (dur<=0 → a nominal 5s per sentence; the user advances
+   by hand either way). */
+function dlParsePasted(text, dur){
+  text = String(text || "");
+  var re = /((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?)\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?)/g, m, matches = [];
+  while((m = re.exec(text))) matches.push({ s:dlParseTimeStr(m[1]), e:dlParseTimeStr(m[2]), from:re.lastIndex, to:m.index });
+  if(matches.length){
+    var cues = [];
+    matches.forEach(function(mm, i){
+      var end = i+1 < matches.length? matches[i+1].to : text.length;
+      /* the slice runs into the NEXT cue's block: drop its bare index
+         line (and a WEBVTT header) before joining the cue's own lines */
+      var t = text.slice(mm.from, end).split(/\r?\n/).filter(function(ln){
+        var s = ln.trim();
+        return s && !/^\d+$/.test(s) && s !== "WEBVTT";
+      }).join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if(t) cues.push({ s:mm.s, e:mm.e, t:t });
+    });
+    if(cues.length) return dlGroupCues(cues);
+  }
+  var lines = text.split(/\r?\n/), timed = [], plain = [];
+  lines.forEach(function(ln){
+    var mm2 = /^\s*\[?((?:\d{1,2}:)?\d{1,2}:\d{2})\]?\s*(.+)$/.exec(ln);
+    if(mm2) timed.push({ s:dlParseTimeStr(mm2[1]), t:mm2[2].trim() });
+    else if(ln.trim()) plain.push(ln.trim());
+  });
+  if(timed.length >= 2){
+    timed.forEach(function(c, i){ c.e = i+1 < timed.length? timed[i+1].s : c.s + 4; });
+    return dlGroupCues(timed);
+  }
+  var joined = timed.length? timed.map(function(c){ return c.t; }).join(" ") : plain.join(" ");
+  var parts = joined.match(/[^.!?…]+[.!?…]*["'”’)]?\s*/g) || [];
+  var sents = parts.map(function(x){ return x.trim(); }).filter(Boolean);
+  if(!sents.length && joined.trim()) sents = [joined.trim()];
+  var total = dur && dur > 10? dur : sents.length * 5;
+  var each = total / Math.max(1, sents.length);
+  return sents.map(function(t, i){ return { s:i*each, e:(i+1)*each, t:t }; });
+}
+
+/* ---- session ---- */
+function dlUseSentences(list){
+  DL.sentences = list;
+  if(DL.idx >= list.length) DL.idx = 0;
+  $("dlPaste").style.display = "none";
+  $("dlMain").style.display = "";
+  $("dlCapMeta").textContent = DL.capNote + " · 共 " + list.length + " 句";
+  dlRenderSentence();
+  dlSetStatus(DL.capNote + "，共 " + list.length + " 句。从第 " + (DL.idx+1) + " 句接着听：先听，用自己的话复述，再看原句对照。");
+  if(DL.playerReady) dlPlaySentence(false);
+}
+function dlFetchAndUse(){
+  var id = DL.vidId, v = DL.video;
+  if(!v) return;
+  dlSetStatus("正在自动抓取这个视频的英文字幕…");
+  dlFetchCaptions(v.vid).then(function(list){
+    if(!DL.open || DL.vidId !== id) return;
+    if(list && list.length){
+      if(!state.vidSubs) state.vidSubs = {};
+      state.vidSubs[id] = { src:"auto", at:new Date().toISOString(), list:list };
+      saveProgress();
+      DL.capNote = "字幕是自动从 YouTube 抓取的";
+      dlUseSentences(list);
+    } else {
+      dlSetStatus("自动抓字幕没成功（可能被 YouTube 拦住，或者这个视频没有英文字幕）。播放器可以照常看；要逐句精听，请用下面的粘贴字幕兜底——在 YouTube 打开这个视频的文字稿，复制全文粘进来就行。");
+      $("dlPaste").style.display = "";
+    }
+  });
+}
+function openDeepListen(id){
+  var v = vidById(id);
+  if(!v) return;
+  dlTeardown();
+  var st = dlStudyRec(id);
+  DL.open = true; DL.vidId = id; DL.video = v;
+  DL.player = null; DL.playerReady = false; DL.mountTries = 0;
+  DL.sentences = null; DL.showText = false; DL.playing = false; DL.wantLoop = false; DL.loops = 0;
+  DL.mode = st.mode === "seq"? "seq" : "repeat";
+  DL.idx = Math.max(0, st.pos || 0);
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
+  $("dlView").style.display = "";
+  $("dlTitle").textContent = v.title;
+  $("dlMain").style.display = "none";
+  $("dlPaste").style.display = "none";
+  $("dlPasteText").value = "";
+  $("dlProg").textContent = "";
+  $("dlRate").value = String(DL.rate || 1);
+  dlSetStatus("正在准备播放器…");
+  $("dlWrap").innerHTML = '<div class="dlslot" id="dlYtSlot" data-video-id="' + v.vid + '"></div>';
+  clearInterval(DL.watch);
+  DL.watch = setInterval(dlWatchTick, 150);
+  if(ytApiState === "failed") ytApiState = "idle";
+  ensureYTApi(); dlMountPlayer();
+  var dv = $("dlView");
+  if(dv && dv.scrollIntoView) dv.scrollIntoView({ behavior:"smooth", block:"start" });
+  var cached = state.vidSubs && state.vidSubs[id];
+  if(cached && cached.list && cached.list.length){
+    DL.capNote = cached.src === "paste"? "字幕是你粘贴的那份（已缓存）" : "字幕来自上次抓取的缓存";
+    dlUseSentences(cached.list);
+  } else {
+    dlFetchAndUse();
+  }
+}
+function dlMountPlayer(){
+  if(!DL.open) return;
+  if(!(window.YT && YT.Player)){
+    DL.mountTries++;
+    if(DL.mountTries <= 25) setTimeout(dlMountPlayer, 400);
+    return;
+  }
+  var el = $("dlYtSlot");
+  if(!el || el.dataset.ytInit) return;
+  el.dataset.ytInit = "1";
+  try{
+    createBoardPlayer(el, {
+      onReady: function(ev){
+        DL.player = ev.target; DL.playerReady = true;
+        try{ ev.target.setPlaybackRate(DL.rate || 1); }catch(e){}
+        if(DL.sentences) dlPlaySentence(false);
+        else dlSetStatus("播放器好了，正在等字幕…");
+      },
+      /* register with the video board's playing set, so the shared 1s
+         ticker books 精听 playback seconds to today's video minutes,
+         exactly like normal card playback */
+      onStateChange: function(ev){
+        if(!window.YT) return;
+        if(ev.data === YT.PlayerState.PLAYING){ vidPlaying[DL.vidId] = true; }
+        else { delete vidPlaying[DL.vidId]; }
+      },
+      onError: function(ev){
+        dlSetStatus("这个视频没能在页面里播起来" + (ev && ev.data? "（YouTube 错误 " + ev.data + "）" : "") + "。先返回列表看其他视频吧，这个下次打开再试。");
+      }
+    });
+  }catch(e){ dlSetStatus("播放器没加载成功，返回列表下次再试。"); }
+}
+/* Leaving （返回列表 / switching boards via teardownVid) stops everything:
+   the loop watcher, any pending replay, any recording, and the player
+   itself; the list UI is restored. */
+function dlTeardown(){
+  var dv = $("dlView");
+  if(!DL.open){ if(dv) dv.style.display = "none"; return; }
+  DL.open = false;
+  clearInterval(DL.watch); DL.watch = null;
+  clearTimeout(DL.loopTimer);
+  dlStopRecording(false);
+  if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} try{ DL.player.destroy(); }catch(e){} DL.player = null; }
+  delete vidPlaying[DL.vidId];
+  DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.sentences = null;
+  if(dlRec.url){ URL.revokeObjectURL(dlRec.url); dlRec.url = ""; }
+  var au = $("dlAudio"); if(au){ au.removeAttribute("src"); au.style.display = "none"; }
+  if(dv) dv.style.display = "none";
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = ""; });
+}
+function dlRenderSentence(){
+  var list = DL.sentences || [], cur = list[DL.idx], st = dlStudyRec(DL.vidId);
+  var doneN = Object.keys(st.done || {}).length;
+  $("dlProg").innerHTML = "精听进度：<b>第 " + (DL.idx+1) + " / " + list.length + " 句</b> · 已完成 <b>" + doneN + "</b> 句 · 完整精听 <b>" + (st.passes||0) + "</b> 遍";
+  $("dlIdxLabel").textContent = "第 " + (DL.idx+1) + " 句" + (st.done[DL.idx]? " · 这句已完成" : "");
+  $("dlTimeLabel").textContent = cur? (fmtClock(cur.s) + " – " + fmtClock(cur.e)) : "";
+  var tx = $("dlText");
+  if(DL.showText && cur){ tx.textContent = cur.t; tx.className = "dltext"; }
+  else { tx.textContent = "先听这一句：听清每个词，特别留意连读和弱读的地方；然后用自己的话把意思说出来。"; tx.className = "dltext hidden-text"; }
+  $("dlShow").textContent = DL.showText? "藏起原句" : "看原句";
+  $("dlModeRepeat").classList.toggle("on", DL.mode === "repeat");
+  $("dlModeSeq").classList.toggle("on", DL.mode === "seq");
+  $("dlModeNote").textContent = DL.mode === "repeat"
+    ? "重复一句：这一句会循环重播，听够了点「暂停」停下来复述，或者直接点「录音复述」；点「下一句」才换句。"
+    : "顺序播放：一句只播一遍，播完自动停下等你复述；说完点「下一句」继续往下。";
+  $("dlPrev").disabled = DL.idx <= 0;
+  $("dlNext").textContent = DL.idx >= list.length - 1? "这一句练完了 · 完成" : "这一句练完了 · 下一句 →";
+  dlRefreshRecUI();
+}
+function dlPlaySentence(isLoop){
+  var cur = (DL.sentences || [])[DL.idx];
+  if(!cur || !DL.player) return;
+  if(!isLoop) DL.loops = 0;
+  DL.wantLoop = DL.mode === "repeat";
+  try{
+    DL.player.seekTo(Math.max(0, cur.s + 0.01), true);
+    DL.player.setPlaybackRate(DL.rate || 1);
+    DL.player.playVideo();
+  }catch(e){}
+  DL.playing = true;
+}
+function dlWatchTick(){
+  if(!DL.open || !DL.playing || !DL.player || !DL.sentences) return;
+  var cur = DL.sentences[DL.idx];
+  if(!cur) return;
+  var t;
+  try{ t = DL.player.getCurrentTime(); }catch(e){ return; }
+  if(typeof t === "number" && t >= cur.e - 0.05) dlSentenceEnd();
+}
+function dlSentenceEnd(){
+  DL.playing = false;
+  if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} }
+  if(DL.mode === "repeat" && DL.wantLoop){
+    DL.loops++;
+    dlSetStatus("这一句播完了，马上第 " + (DL.loops+1) + " 次重播…想停下来复述，点「暂停」或直接点「录音复述」。");
+    clearTimeout(DL.loopTimer);
+    DL.loopTimer = setTimeout(function(){ if(DL.open && DL.wantLoop && DL.mode === "repeat") dlPlaySentence(true); }, 1000);
+  } else {
+    dlSetStatus("这一句播完了。用自己的话把意思说出来（点「录音复述」录下来），再点「看原句」对照，看自己漏了什么。");
+  }
+}
+function dlPause(){
+  DL.wantLoop = false; DL.playing = false;
+  clearTimeout(DL.loopTimer);
+  if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} }
+}
+function dlGoTo(i){
+  var list = DL.sentences || [];
+  if(i < 0 || i >= list.length) return;
+  dlStopRecording(false);
+  DL.idx = i; DL.showText = false; DL.loops = 0;
+  dlPause();
+  dlSaveStudy();
+  dlRenderSentence();
+  dlPlaySentence(false);
+}
+function dlNext(){
+  var list = DL.sentences || [];
+  if(!list.length) return;
+  var st = dlStudyRec(DL.vidId);
+  st.done[DL.idx] = 1;
+  if(Object.keys(st.done).length >= list.length){
+    st.passes = (st.passes || 0) + 1;
+    st.done = {};
+    DL.idx = 0;
+    dlSaveStudy();
+    dlRenderSentence();
+    toast("这个视频完整精听完一遍了（共 " + st.passes + " 遍）");
+    dlSetStatus("全部 " + list.length + " 句都练完了——这是完整精听的第 " + st.passes + " 遍。可以返回列表，或者从第 1 句再听一遍。");
+    return;
+  }
+  dlSaveStudy();
+  if(DL.idx >= list.length - 1){ dlRenderSentence(); dlSetStatus("这是最后一句，已经记为完成。还有没练完的句子可以用「上一句」回去补。"); return; }
+  dlGoTo(DL.idx + 1);
+}
+
+/* ---- retelling recordings (this device only) ---- */
+function dlRecKey(){ return DL.vidId + ":" + DL.idx; }
+function dlRefreshRecUI(){
+  var audio = $("dlAudio"), del = $("dlRecDel"), stateEl = $("dlRecState");
+  if(!audio) return;
+  if(dlRec.url){ URL.revokeObjectURL(dlRec.url); dlRec.url = ""; }
+  audio.removeAttribute("src"); audio.style.display = "none";
+  del.style.display = "none";
+  if(!dlRec.recording) stateEl.textContent = "";
+  var key = dlRecKey();
+  recGet(key).then(function(blob){
+    if(!DL.open || dlRecKey() !== key) return;
+    if(blob){
+      dlRec.url = URL.createObjectURL(blob);
+      audio.src = dlRec.url; audio.style.display = "";
+      del.style.display = "";
+      if(!dlRec.recording) stateEl.textContent = "这一句有你的录音，点播放回听";
+    }
+  });
+}
+function dlStartRecording(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){
+    dlSetStatus("这个浏览器不支持录音。可以照样精听：听完一句，自己出声用自己的话复述，再点「看原句」对照。");
+    return;
+  }
+  dlPause();
+  navigator.mediaDevices.getUserMedia({ audio:true }).then(function(stream){
+    if(!DL.open){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    dlRec.stream = stream; dlRec.chunks = []; dlRec.discard = false; dlRec.key = dlRecKey();
+    var mt = "";
+    ["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg"].forEach(function(c){
+      if(!mt && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c)) mt = c;
+    });
+    try{ dlRec.mr = mt? new MediaRecorder(stream, { mimeType:mt }) : new MediaRecorder(stream); }
+    catch(e){ try{ dlRec.mr = new MediaRecorder(stream); }catch(e2){ stream.getTracks().forEach(function(t){ t.stop(); }); dlSetStatus("录音没能启动，可以照样精听：出声复述，再看原句对照。"); return; } }
+    dlRec.mr.ondataavailable = function(ev){ if(ev.data && ev.data.size) dlRec.chunks.push(ev.data); };
+    dlRec.mr.onstop = function(){
+      var blob = new Blob(dlRec.chunks, { type:(dlRec.mr && dlRec.mr.mimeType) || "audio/mp4" });
+      dlRec.chunks = [];
+      if(dlRec.stream){ dlRec.stream.getTracks().forEach(function(t){ t.stop(); }); dlRec.stream = null; }
+      if(dlRec.discard || !blob.size) return;
+      var key = dlRec.key;
+      recPut(key, blob).then(function(){
+        if(DL.open && dlRecKey() === key){ dlSetStatus("录音存好了，点下面的播放条回听自己的复述。"); dlRefreshRecUI(); }
+        else if(DL.open){ dlSetStatus("录音存好了。"); }
+      }).catch(function(){ dlSetStatus("录音没存下（这个浏览器存不了录音），这次就当练了一遍，继续下一句吧。"); });
+    };
+    dlRec.mr.start();
+    dlRec.recording = true; dlRec.startedAt = Date.now();
+    $("dlRecBtn").innerHTML = '<span class="dlrecdot on"></span>结束录音';
+    var stateEl = $("dlRecState");
+    stateEl.textContent = "录音中…用自己的话把这一句的意思说出来";
+    clearInterval(dlRec.tick);
+    dlRec.tick = setInterval(function(){
+      var s = Math.floor((Date.now() - dlRec.startedAt)/1000);
+      stateEl.textContent = "录音中 " + fmtClock(s) + " · 用自己的话把这一句的意思说出来";
+    }, 500);
+  }).catch(function(){
+    dlSetStatus("麦克风没打开：请在浏览器弹出的提示里允许使用麦克风。不录音也可以继续精听——听完出声复述，再看原句对照就行。");
+  });
+}
+function dlStopRecording(save){
+  if(!dlRec.recording) return;
+  dlRec.recording = false;
+  dlRec.discard = !save;
+  clearInterval(dlRec.tick);
+  var btn = $("dlRecBtn");
+  if(btn) btn.innerHTML = '<span class="dlrecdot"></span>录音复述';
+  if(dlRec.mr && dlRec.mr.state !== "inactive"){ try{ dlRec.mr.stop(); }catch(e){} }
+  else if(dlRec.stream){ dlRec.stream.getTracks().forEach(function(t){ t.stop(); }); dlRec.stream = null; }
+}
+
+/* ---- panel controls ---- */
+$("dlBack").addEventListener("click", function(){
+  dlTeardown();
+  renderVidGoal(); renderVidStats(); renderVidFilters(); renderVidList(); updateVidTab();
+});
+$("dlPlay").addEventListener("click", function(){ dlPlaySentence(false); });
+$("dlPause").addEventListener("click", function(){ dlPause(); dlSetStatus("已暂停。用自己的话复述这一句，或者点「播放这一句」再听。"); });
+$("dlShow").addEventListener("click", function(){ DL.showText = !DL.showText; dlRenderSentence(); });
+$("dlPrev").addEventListener("click", function(){ dlGoTo(DL.idx - 1); });
+$("dlNext").addEventListener("click", function(){ dlNext(); });
+$("dlModeRepeat").addEventListener("click", function(){ if(DL.mode !== "repeat"){ DL.mode = "repeat"; dlSaveStudy(); dlRenderSentence(); } });
+$("dlModeSeq").addEventListener("click", function(){ if(DL.mode !== "seq"){ DL.mode = "seq"; DL.wantLoop = false; clearTimeout(DL.loopTimer); dlSaveStudy(); dlRenderSentence(); } });
+$("dlRate").addEventListener("change", function(){
+  DL.rate = parseFloat($("dlRate").value) || 1;
+  if(DL.player){ try{ DL.player.setPlaybackRate(DL.rate); }catch(e){} }
+});
+$("dlRecBtn").addEventListener("click", function(){ if(dlRec.recording) dlStopRecording(true); else dlStartRecording(); });
+$("dlRecDel").addEventListener("click", function(){
+  recDel(dlRecKey()).then(function(){ dlRefreshRecUI(); dlSetStatus("这一句的录音已删除。"); });
+});
+$("dlPasteGo").addEventListener("click", function(){
+  var text = $("dlPasteText").value.trim();
+  if(!text){ dlSetStatus("先把英文字幕全文粘贴到上面的框里，再点这个按钮。"); return; }
+  var dur = 0;
+  try{ dur = DL.player? DL.player.getDuration() : 0; }catch(e){}
+  var list = dlParsePasted(text, dur);
+  if(!list.length){ dlSetStatus("这份内容没切出句子来，检查一下粘贴的是不是英文字幕全文。"); return; }
+  if(!state.vidSubs) state.vidSubs = {};
+  state.vidSubs[DL.vidId] = { src:"paste", at:new Date().toISOString(), list:list };
+  DL.idx = 0;
+  saveProgress();
+  DL.capNote = "字幕是你粘贴的那份";
+  dlUseSentences(list);
+});
+$("dlRetryCap").addEventListener("click", function(){ $("dlPaste").style.display = "none"; dlFetchAndUse(); });
+$("dlRefetch").addEventListener("click", function(){
+  if(state.vidSubs) delete state.vidSubs[DL.vidId];
+  saveProgress();
+  dlFetchAndUse();
+});
+$("dlPasteOpen").addEventListener("click", function(){
+  $("dlPaste").style.display = "";
+  $("dlPaste").scrollIntoView({ behavior:"smooth", block:"nearest" });
+});
 
 /* ============================== PER-SONG TODO CHECKLIST ============================== */
 /* Each song card carries its own checklist under the video: tick items off,
@@ -3617,10 +4296,32 @@ function renderMyWords(){
   });
   $("myWordsList").innerHTML = html;
 }
+/* Duplicate guard shared by the manual add form and 拍照加词： a word
+   that is already in the scheduled 100 (WORDS) or in 我添加的单词 must
+   never be added twice. Matching is normalized — trimmed, lowercased,
+   inner whitespace collapsed — so "Clothes  Hanger" still matches
+   "clothes hanger". Returns the existing word's photo key ("p"+idx for
+   a scheduled word, the word's own id for a custom word) so the camera
+   flow can refresh that word's photo instead of duplicating the word. */
+function normWordEn(en){ return String(en||"").trim().toLowerCase().replace(/\s+/g," "); }
+function findExistingWord(en){
+  var n = normWordEn(en);
+  if(!n) return null;
+  for(var i=0;i<WORDS.length;i++){
+    if(normWordEn(WORDS[i][0])===n) return { kind:"point", idx:i, key:"p"+i, en:WORDS[i][0] };
+  }
+  var list = state.myWords||[];
+  for(var j=0;j<list.length;j++){
+    if(normWordEn(list[j].en)===n) return { kind:"mine", id:list[j].id, key:list[j].id, en:list[j].en };
+  }
+  return null;
+}
 function addMyWord(){
   var en=$("mwEn").value.trim(), cn=$("mwCn").value.trim(), ipa=$("mwIpa").value.trim(), note=$("mwNote").value.trim();
   if(!en){ toast("先填英文单词"); $("mwEn").focus(); return; }
   if(!cn){ toast("再填中文意思"); $("mwCn").focus(); return; }
+  var dupW = findExistingWord(en);
+  if(dupW){ toast(dupW.en+" 已经在词表里了，没有重复添加"); return; }
   if(!Array.isArray(state.myWords)) state.myWords=[];
   state.myWords.push({ id:"w"+Date.now().toString(36)+Math.floor(Math.random()*100000), en:en, cn:cn, ipa:ipa, note:note, learned:false });
   $("mwEn").value=""; $("mwCn").value=""; $("mwIpa").value=""; $("mwNote").value="";
@@ -4340,6 +5041,32 @@ function camConfirmAdd(){
   var en=$("camEn").value.trim(), cn=$("camCn").value.trim(), ipa=$("camIpa").value.trim();
   if(!en){ toast("先填英文单词"); $("camEn").focus(); return; }
   if(!cn){ toast("再填中文意思"); $("camCn").focus(); return; }
+  /* Already in the word list (a scheduled word or one of her own)? Never
+     add a duplicate: the photo she just shot becomes that existing
+     word's uploaded photo instead — same wimgPut / customWordImgs /
+     sync-note path as any photo upload — and its learned / review
+     state stays exactly as it was. */
+  var dupC = findExistingWord(en);
+  if(dupC){
+    var dupBlob = CAM.stickerBlob || CAM.photoBlob;
+    if(dupBlob){
+      var dupKey = dupC.key, dupName = dupC.en;
+      wimgPut(dupKey, dupBlob).then(function(){
+        if(customWordImgs[dupKey]) URL.revokeObjectURL(customWordImgs[dupKey]);
+        customWordImgs[dupKey] = URL.createObjectURL(dupBlob);
+        if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
+        camClose(); render();
+        toast(dupName+" 已经在词表里了，已把它的图片换成你拍的贴纸");
+      }).catch(function(){
+        camClose(); render();
+        toast(dupName+" 已经在词表里了（这张图没存下，可以用「换我的图片」补上）");
+      });
+    } else {
+      camClose(); render();
+      toast(dupC.en+" 已经在词表里了，没有重复添加");
+    }
+    return;
+  }
   if(!Array.isArray(state.myWords)) state.myWords=[];
   var id="w"+Date.now().toString(36)+Math.floor(Math.random()*100000);
   state.myWords.push({ id:id, en:en, cn:cn, ipa:ipa, note:"拍照添加", learned:false });
@@ -4483,6 +5210,8 @@ document.addEventListener("click", function(e){
   if(vidCancelBtn){ vidEditId = null; renderVidList(); return; }
   var vidDelBtn = e.target.closest("[data-viddel]");
   if(vidDelBtn){ deleteVid(vidDelBtn.dataset.viddel); return; }
+  var vidListenBtn = e.target.closest("[data-vidlisten]");
+  if(vidListenBtn){ openDeepListen(vidListenBtn.dataset.vidlisten); return; }
   var playBtn = e.target.closest("[data-listen],[data-sing]");
   if(playBtn){
     var isListen = playBtn.dataset.listen!=null;
