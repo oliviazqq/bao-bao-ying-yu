@@ -396,6 +396,28 @@
   .mwedit .mw-note{grid-column:1/-1}
   .mwedit .mw-btns{grid-column:1/-1;display:flex;gap:8px}
 
+  /* ---------- photo-to-word (point board): shoot, auto-cutout with a
+     thick white outline, on-device recognition, add as my word ---------- */
+  .camadd{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--paper2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+  .camadd .camhint{flex:1;min-width:220px;font-size:13px;color:var(--ink2);line-height:1.55}
+  .campanel{border:1px solid var(--line2);border-radius:14px;background:var(--paper2);padding:14px;margin-bottom:16px}
+  .camstatus{font-size:14px;color:var(--ink2);line-height:1.6;min-height:22px}
+  .camstatus b{color:var(--ink)}
+  .camprog{height:10px;background:var(--paper);border:1px solid var(--line);border-radius:99px;overflow:hidden;margin:8px 0 4px}
+  .camprog i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .3s}
+  .campreview{display:flex;justify-content:center;padding:10px 0 4px}
+  .campreview .camframe{width:190px;height:190px;border-radius:18px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;background-color:var(--gold-soft);background-image:linear-gradient(45deg,rgba(0,0,0,.05) 25%,transparent 25%,transparent 75%,rgba(0,0,0,.05) 75%),linear-gradient(45deg,rgba(0,0,0,.05) 25%,transparent 25%,transparent 75%,rgba(0,0,0,.05) 75%);background-size:22px 22px;background-position:0 0,11px 11px;overflow:hidden}
+  .campreview img{max-width:100%;max-height:100%;display:block}
+  .camcands{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
+  .camcand{border:1px solid var(--line2);background:var(--paper);border-radius:999px;padding:8px 16px;font-size:15px;color:var(--ink);min-height:40px;cursor:pointer}
+  .camcand.sel{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  .camcand small{opacity:.75;font-size:12px;margin-left:4px}
+  .camcandlabel{font-size:13px;color:var(--ink2);width:100%}
+  .camform{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px;margin-top:10px}
+  .camform input{padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;width:100%;min-width:0}
+  .cambtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  @media (max-width:620px){.camform{grid-template-columns:1fr}}
+
   /* ---------- dashboard board ---------- */
   .dashtotal{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow);display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
   .dashtotal .dt-big{font-family:"Noto Serif SC",serif;font-size:40px;font-weight:900;line-height:1.15}
@@ -795,6 +817,29 @@
        separate from the scheduled 100 words -->
   <div class="card" id="myWordsCard" style="display:none">
     <h2 class="sec">我添加的单词<span class="right" id="myWordsStat" style="color:var(--ink2)">自加共 0 个 · 已学会 0 个</span></h2>
+    <div class="camadd">
+      <button class="mini-btn accent" id="camAddBtn" style="min-height:46px;padding:10px 24px;font-size:16px">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>拍照加词
+      </button>
+      <span class="camhint">拍下家里的物品：自动抠出物品、描一圈粗白边做成贴纸，再认出它是什么，给你 3 个候选词点选，确认后加入词表。抠图和识别都在你的手机上完成；<b>第一次使用要下载模型（约 150MB），请在 WiFi 下打开</b>，下完会缓存，之后不用再下。</span>
+    </div>
+    <div class="campanel" id="camPanel" style="display:none">
+      <div class="camstatus" id="camStatus">正在准备…</div>
+      <div class="camprog" id="camProgWrap" style="display:none"><i id="camProgBar"></i></div>
+      <div class="campreview" id="camPreview" style="display:none"><span class="camframe"><img id="camImg" alt="拍到的物品" /></span></div>
+      <div class="camcands" id="camCands" style="display:none"></div>
+      <div class="camform" id="camForm" style="display:none">
+        <input type="text" id="camEn" placeholder="英文单词（必填）" autocomplete="off" />
+        <input type="text" id="camCn" placeholder="中文意思（必填）" autocomplete="off" />
+        <input type="text" id="camIpa" placeholder="音标（选填）" autocomplete="off" />
+      </div>
+      <div class="cambtns">
+        <button class="mini-btn accent" id="camConfirm" style="min-height:42px;padding:8px 22px;font-size:15px" disabled>加入词表</button>
+        <button class="mini-btn" id="camRetake" style="min-height:42px">重拍一张</button>
+        <button class="mini-btn" id="camCancel" style="min-height:42px">取消</button>
+      </div>
+    </div>
+    <input type="file" id="camFile" accept="image/*,.heic,.heif,image/heic,image/heif" style="display:none" />
     <div class="mwform">
       <input type="text" id="mwEn" placeholder="英文单词（必填），如 stroller" autocomplete="off" />
       <input type="text" id="mwCn" placeholder="中文意思（必填），如 婴儿车" autocomplete="off" />
@@ -3763,6 +3808,321 @@ document.addEventListener("error", function(e){
   var t = e.target;
   if(t && t.tagName==="IMG" && t.classList && t.classList.contains("wimg")) t.remove();
 }, true);
+
+/* ============================== PHOTO-TO-WORD （拍照加词） ==============================
+   Shoot a household object -> on-device background removal (@imgly) ->
+   canvas sticker with a thick white outline -> on-device zero-shot
+   recognition (transformers.js CLIP) limited to the user's own word
+   list plus common household words -> pick one of the top 3 candidates
+   (or type it) -> the word joins 我添加的单词 and the sticker is stored
+   as its photo in the same IndexedDB as uploaded photos, so it rides
+   along in backups and cloud sync like any other word photo.
+   Both models are lazy-loaded from CDN only when the feature is first
+   used; every failure path falls back to the plain photo + manual
+   entry, so the flow never dead-ends. */
+var CAM = { busy:false, runId:0, stickerBlob:null, photoBlob:null, previewUrl:"", cands:[] };
+function camAlive(run){ return run===CAM.runId; }
+function camSetStatus(html){ $("camStatus").innerHTML = html; }
+function camSetProg(pct){
+  var w=$("camProgWrap"), b=$("camProgBar");
+  if(pct==null){ w.style.display="none"; b.style.width="0"; return; }
+  w.style.display=""; b.style.width=Math.max(2, Math.min(100, Math.round(pct)))+"%";
+}
+function camShowPreview(url){
+  if(CAM.previewUrl) URL.revokeObjectURL(CAM.previewUrl);
+  CAM.previewUrl=url;
+  $("camImg").src=url;
+  $("camPreview").style.display="";
+}
+function camShowForm(){
+  $("camForm").style.display="";
+  $("camConfirm").disabled=false;
+}
+
+/* ---- lazy model loaders (dynamic import of CDN ES modules) ---- */
+var imglyLoadP=null;
+function loadImgly(){
+  if(window.__imglyBG) return Promise.resolve(window.__imglyBG);
+  if(imglyLoadP) return imglyLoadP;
+  imglyLoadP = import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/dist/index.mjs")
+    .then(function(m){ window.__imglyBG=m; return m; })
+    .catch(function(e){ imglyLoadP=null; throw e; });
+  return imglyLoadP;
+}
+var tfLoadP=null, clipLoadP=null;
+function loadTransformers(){
+  if(window.__tfjs) return Promise.resolve(window.__tfjs);
+  if(tfLoadP) return tfLoadP;
+  tfLoadP = import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3/dist/transformers.min.js")
+    .then(function(m){
+      try{
+        m.env.allowLocalModels=false;
+        if(m.env.backends && m.env.backends.onnx && m.env.backends.onnx.wasm){
+          m.env.backends.onnx.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3/dist/";
+          m.env.backends.onnx.wasm.numThreads=1;
+        }
+      }catch(e){}
+      window.__tfjs=m; return m;
+    })
+    .catch(function(e){ tfLoadP=null; throw e; });
+  return tfLoadP;
+}
+function loadClip(){
+  if(clipLoadP) return clipLoadP;
+  clipLoadP = loadTransformers().then(function(m){
+    return m.pipeline("zero-shot-image-classification", "Xenova/clip-vit-base-patch32", {
+      progress_callback:function(p){ if(p && p.status==="progress" && p.progress!=null) camSetProg(62 + p.progress*0.25); }
+    });
+  }).catch(function(e){ clipLoadP=null; throw e; });
+  return clipLoadP;
+}
+
+/* ---- recognition vocabulary: the 100 scheduled words + seeded words +
+   the user's own words + common household objects (deduped) ---- */
+var CAM_EXTRA = [
+["remote control","遥控器"],["keys","钥匙"],["wallet","钱包"],["umbrella","雨伞"],["backpack","背包"],["handbag","手提包"],["glasses","眼镜"],["watch","手表"],["slippers","拖鞋"],["towel","毛巾"],["toothbrush","牙刷"],["toothpaste","牙膏"],["soap","香皂"],["tissue","纸巾"],["diaper","尿布"],["stroller","婴儿车"],["crib","婴儿床"],["pillow","枕头"],["teddy bear","泰迪熊"],["ball","球"],["blocks","积木"],["picture book","绘本"],["crayon","蜡笔"],["spoon","勺子"],["fork","叉子"],["chopsticks","筷子"],["plate","盘子"],["pot","锅"],["frying pan","平底锅"],["kettle","水壶"],["microwave","微波炉"],["refrigerator","冰箱"],["washing machine","洗衣机"],["air conditioner","空调"],["electric fan","电风扇"],["lamp","台灯"],["clock","时钟"],["mirror","镜子"],["comb","梳子"],["nail clippers","指甲钳"],["thermometer","体温计"],["medicine","药"],["wet wipes","湿巾"],["trash can","垃圾桶"],["broom","扫把"],["mop","拖把"],["vacuum cleaner","吸尘器"],["iron","熨斗"],["apple","苹果"],["banana","香蕉"],["orange","橙子"],["grapes","葡萄"],["watermelon","西瓜"],["strawberry","草莓"],["egg","鸡蛋"],["bread","面包"],["cheese","奶酪"],["yogurt","酸奶"],["cookie","饼干"],["candy","糖果"],["juice","果汁"],["tea","茶"],["coffee","咖啡"],["rice","米饭"],["noodles","面条"],["carrot","胡萝卜"],["tomato","番茄"],["potato","土豆"],["corn","玉米"],["pumpkin","南瓜"],["broccoli","西兰花"],["cucumber","黄瓜"],["onion","洋葱"],["garlic","大蒜"],["ginger","生姜"],["salt","盐"],["sugar","糖"],["soy sauce","酱油"],["vinegar","醋"],["knife","刀"],["cutting board","砧板"],["oven","烤箱"],["rice cooker","电饭锅"],["dining table","餐桌"],["chair","椅子"],["sofa","沙发"],["bed","床"],["wardrobe","衣柜"],["curtain","窗帘"],["door","门"],["window","窗户"],["television","电视"],["computer","电脑"],["laptop","笔记本电脑"],["phone","手机"],["tablet","平板"],["camera","相机"],["headphones","耳机"],["charger","充电器"],["power bank","充电宝"],["mouse","鼠标"],["keyboard","键盘"],["book","书"],["pen","笔"],["pencil","铅笔"],["paper","纸"],["envelope","信封"],["stamp","邮票"],["calendar","日历"],["map","地图"],["toy car","玩具车"],["doll","娃娃"],["kite","风筝"],["balloon","气球"],["flower","花"],["plant","植物"],["tree","树"],["leaf","叶子"],["stone","石头"],["shell","贝壳"],["dog","狗"],["cat","猫"],["bird","鸟"],["fish","鱼"],["duck","鸭子"],["chicken","鸡"],["pig","猪"],["cow","牛"],["sheep","羊"],["horse","马"],["rabbit","兔子"],["bear","熊"],["elephant","大象"],["lion","狮子"],["tiger","老虎"],["monkey","猴子"],["panda","熊猫"],["car","汽车"],["bus","公交车"],["bicycle","自行车"],["train","火车"],["airplane","飞机"],["boat","船"],["sun","太阳"],["moon","月亮"],["star","星星"],["rain","雨"],["snow","雪"]
+];
+function camVocab(){
+  var map={}, out=[];
+  function add(en, cn, ipa){
+    var k=(en||"").trim().toLowerCase();
+    if(!k || map[k]) return;
+    map[k]=1; out.push({ en:(en||"").trim(), cn:cn||"", ipa:ipa||"" });
+  }
+  WORDS.forEach(function(w){ add(w[0], w[1], w[2]); });
+  if(typeof SEED_WORDS!=="undefined") SEED_WORDS.forEach(function(s){ add(s[0], s[1], s[2]); });
+  if(typeof SEED_WORDS_2!=="undefined") SEED_WORDS_2.forEach(function(s){ add(s[0], s[1], s[2]); });
+  (state.myWords||[]).forEach(function(w){ add(w.en, w.cn, w.ipa); });
+  CAM_EXTRA.forEach(function(s){ add(s[0], s[1], ""); });
+  return out;
+}
+
+/* ---- photo normalisation: HEIC -> JPEG via the existing lazy
+   converter, then downscale so the models get a manageable image ---- */
+function camFileToJpegBlob(file, maxEdge){
+  var start = isHeicFile(file)
+    ? loadHeic2any().then(function(h2a){ return h2a({ blob:file, toType:"image/jpeg", quality:0.92 }); })
+        .then(function(o){ var b=Array.isArray(o)? o[0] : o; if(!b) throw new Error("heic empty"); return b; })
+    : Promise.resolve(file);
+  return start.then(function(blob){
+    return new Promise(function(res, rej){
+      var url=URL.createObjectURL(blob), img=new Image();
+      img.onload=function(){
+        var w=img.naturalWidth||1, h=img.naturalHeight||1, sc=Math.min(1, maxEdge/Math.max(w, h));
+        if(sc>=1){ URL.revokeObjectURL(url); res(blob); return; }
+        var cv=document.createElement("canvas");
+        cv.width=Math.max(1, Math.round(w*sc)); cv.height=Math.max(1, Math.round(h*sc));
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        if(cv.toBlob) cv.toBlob(function(b){ b? res(b) : res(blob); }, "image/jpeg", 0.88);
+        else res(blob);
+      };
+      img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error("decode")); };
+      img.src=url;
+    });
+  });
+}
+
+/* ---- sticker: crop to the subject's alpha bounding box, stamp a white
+   silhouette of it in a ring so the subject gets a thick white outline,
+   cap the long edge at 640px, export a transparent PNG ---- */
+function camMakeSticker(cutBlob){
+  return new Promise(function(res, rej){
+    var url=URL.createObjectURL(cutBlob), img=new Image();
+    img.onload=function(){
+      try{
+        var W=img.naturalWidth||1, H=img.naturalHeight||1;
+        var sc=Math.min(1, 900/Math.max(W, H));
+        var w=Math.max(1, Math.round(W*sc)), h=Math.max(1, Math.round(H*sc));
+        var base=document.createElement("canvas"); base.width=w; base.height=h;
+        var bx=base.getContext("2d"); bx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        var data=bx.getImageData(0, 0, w, h).data;
+        var minX=w, minY=h, maxX=-1, maxY=-1, x, y;
+        for(y=0; y<h; y++) for(x=0; x<w; x++){
+          if(data[(y*w+x)*4+3]>12){ if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
+        }
+        if(maxX<0){ rej(new Error("empty cutout")); return; }
+        var cw=maxX-minX+1, ch=maxY-minY+1, out=Math.max(cw, ch);
+        var edge=Math.max(8, Math.round(out*0.045));
+        var pad=edge+Math.round(out*0.03);
+        var fit=Math.min(1, 640/(out+pad*2));
+        var ow=Math.round((cw+pad*2)*fit), oh=Math.round((ch+pad*2)*fit), r=edge*fit;
+        var subj=document.createElement("canvas"); subj.width=cw; subj.height=ch;
+        subj.getContext("2d").drawImage(base, minX, minY, cw, ch, 0, 0, cw, ch);
+        var sil=document.createElement("canvas"); sil.width=cw; sil.height=ch;
+        var sx=sil.getContext("2d"); sx.drawImage(subj, 0, 0);
+        sx.globalCompositeOperation="source-in"; sx.fillStyle="#ffffff"; sx.fillRect(0, 0, cw, ch);
+        var cv=document.createElement("canvas"); cv.width=ow; cv.height=oh;
+        var cx=cv.getContext("2d");
+        var dw=cw*fit, dh=ch*fit, ox=(ow-dw)/2, oy=(oh-dh)/2, i;
+        for(i=0; i<20; i++){
+          var a=(i/20)*Math.PI*2;
+          cx.drawImage(sil, ox+Math.cos(a)*r, oy+Math.sin(a)*r, dw, dh);
+        }
+        cx.drawImage(sil, ox, oy, dw, dh);
+        cx.drawImage(subj, 0, 0, cw, ch, ox, oy, dw, dh);
+        if(cv.toBlob) cv.toBlob(function(b){ b? res(b) : rej(new Error("blob")); }, "image/png");
+        else rej(new Error("no toBlob"));
+      }catch(e){ rej(e); }
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); rej(new Error("cutout decode")); };
+    img.src=url;
+  });
+}
+
+function camCutout(jpeg, run){
+  camSetStatus("正在抠图…<br>第一次使用要先下载抠图模型（几十 MB），请在 WiFi 下等它下完，之后就不用再下了。");
+  camSetProg(12);
+  return loadImgly().then(function(m){
+    return m.removeBackground(jpeg, {
+      output:{ format:"image/png", type:"foreground" },
+      progress:function(key, current, total){ if(camAlive(run) && total>0) camSetProg(12 + 40*(current/total)); }
+    });
+  }).then(function(cutBlob){
+    if(!camAlive(run)) return;
+    camSetStatus("抠好了，正在描白边做贴纸…");
+    camSetProg(56);
+    return camMakeSticker(cutBlob).then(function(st){
+      if(!camAlive(run)) return;
+      CAM.stickerBlob=st;
+      camShowPreview(URL.createObjectURL(st));
+    });
+  }).catch(function(){
+    if(!camAlive(run)) return;
+    CAM.stickerBlob=null;
+    camShowPreview(URL.createObjectURL(jpeg));
+    camSetStatus("抠图这一步没成功（模型没下好，或者这张图抠不出来），先用原图。");
+  });
+}
+
+function camShowCands(list){
+  CAM.cands=list;
+  var box=$("camCands");
+  if(!list.length){ box.style.display="none"; box.innerHTML=""; return; }
+  var html='<span class="camcandlabel">它最像这几个，点一个选它（不对可以在下面直接改）：</span>';
+  list.forEach(function(v, i){
+    html+='<button type="button" class="camcand" data-camcand="'+i+'">'+esc(v.en)+'<small>'+esc(v.cn)+(v.score? " · "+Math.round(v.score*100)+"%" : "")+'</small></button>';
+  });
+  box.innerHTML=html; box.style.display="";
+}
+
+function camRecognize(run){
+  if(!camAlive(run)) return Promise.resolve();
+  camSetStatus((CAM.stickerBlob? "<b>贴纸做好了。</b>" : "")+"正在识别这是什么…<br>第一次使用要先下载识别模型（约 100MB），请在 WiFi 下等它下完。");
+  camSetProg(62);
+  return loadClip().then(function(clip){
+    if(!camAlive(run)) return;
+    camSetProg(88);
+    camSetStatus("识别模型就绪，正在认…");
+    var vocab=camVocab();
+    var labels=vocab.map(function(v){ return v.en; });
+    var url=URL.createObjectURL(CAM.photoBlob);
+    return clip(url, labels).then(function(out){
+      URL.revokeObjectURL(url);
+      if(!camAlive(run)) return;
+      var byEn={};
+      vocab.forEach(function(v){ byEn[v.en.toLowerCase()]=v; });
+      var top=[];
+      (out||[]).forEach(function(o){
+        if(top.length>=3) return;
+        var v=byEn[String(o.label||"").toLowerCase()];
+        if(v) top.push({ en:v.en, cn:v.cn, ipa:v.ipa, score:o.score });
+      });
+      camSetProg(null);
+      if(top.length){
+        camShowCands(top);
+        camSetStatus("<b>认出来了。</b>点一个候选，或者在下面改好英文和中文，再点「加入词表」。");
+      } else {
+        camSetStatus("识别没有给出结果，在下面手动填英文和中文就行，图片照样会存好。");
+      }
+      camShowForm();
+    }, function(e){ URL.revokeObjectURL(url); throw e; });
+  }).catch(function(){
+    if(!camAlive(run)) return;
+    camSetProg(null);
+    camSetStatus("自动识别没成功（模型没下好或网络问题）。在下面手动填英文和中文就行，图片照样会存好。");
+    camShowForm();
+  });
+}
+
+function camProcess(file){
+  CAM.runId++;
+  var run=CAM.runId;
+  CAM.busy=true; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[];
+  if(CAM.previewUrl){ URL.revokeObjectURL(CAM.previewUrl); CAM.previewUrl=""; }
+  $("camPanel").style.display="";
+  $("camPreview").style.display="none"; $("camCands").style.display="none"; $("camCands").innerHTML=""; $("camForm").style.display="none";
+  $("camConfirm").disabled=true;
+  $("camEn").value=""; $("camCn").value=""; $("camIpa").value="";
+  $("camPanel").scrollIntoView({ behavior:"smooth", block:"nearest" });
+  camSetStatus("正在读取照片…");
+  camSetProg(5);
+  camFileToJpegBlob(file, 1024).then(function(jpeg){
+    if(!camAlive(run)) return;
+    CAM.photoBlob=jpeg;
+    return camCutout(jpeg, run).then(function(){ return camRecognize(run); });
+  }).then(function(){
+    if(camAlive(run)) CAM.busy=false;
+  }).catch(function(){
+    if(!camAlive(run)) return;
+    CAM.busy=false; camSetProg(null);
+    camSetStatus("这张照片读不出来，换一张试试；或者点「取消」，用下面的手动添加。");
+  });
+}
+
+function camClose(){
+  CAM.runId++;
+  CAM.busy=false; CAM.stickerBlob=null; CAM.photoBlob=null; CAM.cands=[];
+  if(CAM.previewUrl){ URL.revokeObjectURL(CAM.previewUrl); CAM.previewUrl=""; }
+  $("camPanel").style.display="none";
+  $("camEn").value=""; $("camCn").value=""; $("camIpa").value="";
+  camSetProg(null);
+}
+
+function camConfirmAdd(){
+  var en=$("camEn").value.trim(), cn=$("camCn").value.trim(), ipa=$("camIpa").value.trim();
+  if(!en){ toast("先填英文单词"); $("camEn").focus(); return; }
+  if(!cn){ toast("再填中文意思"); $("camCn").focus(); return; }
+  if(!Array.isArray(state.myWords)) state.myWords=[];
+  var id="w"+Date.now().toString(36)+Math.floor(Math.random()*100000);
+  state.myWords.push({ id:id, en:en, cn:cn, ipa:ipa, note:"拍照添加", learned:false });
+  saveProgress();
+  var blob=CAM.stickerBlob || CAM.photoBlob;
+  var finish=function(msg){ camClose(); render(); toast(msg); };
+  if(blob){
+    wimgPut(id, blob).then(function(){
+      if(customWordImgs[id]) URL.revokeObjectURL(customWordImgs[id]);
+      customWordImgs[id]=URL.createObjectURL(blob);
+      if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
+      finish("已添加："+en+"（已排进今天的新词和全部词表）");
+    }).catch(function(){
+      finish("已添加："+en+"，但这张图没存下（存储空间不足），之后可以用「换我的图片」补上");
+    });
+  } else {
+    finish("已添加："+en+"（已排进今天的新词和全部词表）");
+  }
+}
+
+$("camAddBtn").addEventListener("click", function(){ if(!CAM.busy) $("camFile").click(); });
+$("camFile").addEventListener("change", function(){
+  var f=this.files && this.files[0]; this.value="";
+  if(f) camProcess(f);
+});
+$("camCancel").addEventListener("click", function(){ camClose(); });
+$("camRetake").addEventListener("click", function(){ camClose(); $("camFile").click(); });
+$("camConfirm").addEventListener("click", camConfirmAdd);
+$("camCands").addEventListener("click", function(e){
+  if(!e.target.closest) return;
+  var b=e.target.closest("[data-camcand]");
+  if(!b) return;
+  var v=CAM.cands[+b.dataset.camcand];
+  if(!v) return;
+  $("camEn").value=v.en; $("camCn").value=v.cn; $("camIpa").value=v.ipa||"";
+  var all=$("camCands").querySelectorAll(".camcand");
+  for(var i=0; i<all.length; i++) all[i].classList.remove("sel");
+  b.classList.add("sel");
+});
 
 /* ============================== EVENTS ============================== */
 /* Board switching, shared by the tab buttons' own listeners and the
