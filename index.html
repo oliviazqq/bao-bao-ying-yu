@@ -3849,7 +3849,19 @@ var imglyLoadP=null;
 function loadImgly(){
   if(window.__imglyBG) return Promise.resolve(window.__imglyBG);
   if(imglyLoadP) return imglyLoadP;
-  imglyLoadP = import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/dist/index.mjs")
+  /* Load jsdelivr's bundled "+esm" build, NOT dist/index.mjs: the raw
+     dist file keeps onnxruntime-web as an external peer dependency and
+     calls import("onnxruntime-web") with a bare module name, which no
+     browser can resolve without an import map — on the user's iPhone
+     that failed verbatim with "Module name, 'onnxruntime-web' does not
+     resolve to a valid URL", so the module loaded but every cutout
+     died at session creation. The +esm build rewrites that dynamic
+     import to jsdelivr's own bundled onnxruntime-web@1.21.0 — exactly
+     the peer version this library pins — whose module exposes the ort
+     object as its default export, just as the library expects. The
+     model/wasm resources still come from the library's own default
+     publicPath (staticimgly.com), unchanged. */
+  imglyLoadP = import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm")
     .then(function(m){ window.__imglyBG=m; return m; })
     .catch(function(e){ imglyLoadP=null; throw e; });
   return imglyLoadP;
