@@ -493,6 +493,7 @@
   .dlmode-note{font-size:13px;color:var(--muted);margin-top:6px}
   .dlcur{margin-top:14px;background:var(--paper2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
   .dlcur-head{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+  .dlplaycount{color:var(--accent);font-weight:700}
   .dltext{font-size:19px;line-height:1.65;margin-top:8px;min-height:32px}
   .dltext.hidden-text{color:var(--muted);font-size:16px}
   .dlnote{font-size:13px;color:var(--muted);margin:14px 0 0;line-height:1.7}
@@ -771,7 +772,7 @@
           </div>
           <div class="dlmode-note" id="dlModeNote"></div>
           <div class="dlcur">
-            <div class="dlcur-head"><span id="dlIdxLabel"></span><span id="dlTimeLabel"></span><span id="dlRecState" style="color:var(--accent);font-weight:700"></span></div>
+            <div class="dlcur-head"><span id="dlIdxLabel"></span><span id="dlTimeLabel"></span><span class="dlplaycount" id="dlPlayCount"></span><span id="dlRecState" style="color:var(--accent);font-weight:700"></span></div>
             <div class="dltext hidden-text" id="dlText"></div>
           </div>
           <div class="dlrow">
@@ -1421,7 +1422,7 @@ var state = {
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
-  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
+  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
@@ -1503,6 +1504,8 @@ function ensureReadDefaults(){
     dsy.done = (dsy.done && typeof dsy.done==="object")? dsy.done : {};
     dsy.doneCount = Object.keys(dsy.done).length;
     dsy.passes = Math.max(0, +dsy.passes||0);
+    dsy.plays = (dsy.plays && typeof dsy.plays==="object")? dsy.plays : {};
+    for(var dpk in dsy.plays){ var dpv = Math.max(0, Math.floor(+dsy.plays[dpk]||0)); if(dpv) dsy.plays[dpk] = dpv; else delete dsy.plays[dpk]; }
     dsy.mode = dsy.mode==="seq"? "seq" : "repeat";
   }
   if(!state.vidSubs || typeof state.vidSubs!=="object") state.vidSubs={};
@@ -3514,7 +3517,14 @@ $("vidAddBtn").addEventListener("click", addVideo);
      on this device (DL_MASK_KEY).
    - Progress: state.vidStudy[videoId] = resume sentence, finished
      sentences, completed full passes, chosen mode — in the snapshot,
-     so it backs up and syncs like all other progress. */
+     so it backs up and syncs like all other progress.
+   - Per-sentence play counts: every actual playback of a sentence
+     (顺序播放 advancing, each 重复一句 loop replay, the 播放这一句
+     button — all funnel through dlPlaySentence) bumps
+     plays[sentenceIdx] on the study record, shown live in the
+     sentence header as 「听了 X 遍」; counts ride the snapshot with
+     the rest of the progress and are carried over by time in
+     dlRemapProgress when sentences are re-split. */
 var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
   sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
   playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null,
@@ -3555,8 +3565,9 @@ function dlSetStatus(html){ var el = $("dlStatus"); if(el) el.innerHTML = html; 
 function dlStudyRec(id){
   if(!state.vidStudy || typeof state.vidStudy!=="object") state.vidStudy = {};
   var st = state.vidStudy[id];
-  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, mode:"repeat" };
+  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, plays:{}, mode:"repeat" };
   if(!st.done || typeof st.done!=="object") st.done = {};
+  if(!st.plays || typeof st.plays!=="object") st.plays = {};
   return st;
 }
 function dlSaveStudy(){
@@ -3864,6 +3875,16 @@ function dlRemapProgress(id, oldList, newList){
     if(o) newDone[dlIdxAtTime(newList, o.s)] = 1;
   });
   st.done = newDone; st.pos = newPos; st.doneCount = Object.keys(newDone).length;
+  /* play counts follow their sentence by time too; when several old
+     sentences merge into one new sentence their counts add up, so no
+     listening is lost from the tally */
+  var newPlays = {};
+  Object.keys(st.plays || {}).forEach(function(k){
+    var o = oldList[+k];
+    var c = Math.max(0, +(st.plays[k]) || 0);
+    if(o && c){ var ni = dlIdxAtTime(newList, o.s); newPlays[ni] = (newPlays[ni] || 0) + c; }
+  });
+  st.plays = newPlays;
   DL.idx = newPos;
   recOpen().then(function(db){
     return new Promise(function(res){
@@ -3990,7 +4011,7 @@ function dlSegDone(){
   if(!newList.length) return;
   var oldList = entry.list;
   var st = dlStudyRec(DL.vidId);
-  var hadProgress = !!(st.pos || Object.keys(st.done || {}).length || st.passes);
+  var hadProgress = !!(st.pos || Object.keys(st.done || {}).length || st.passes || Object.keys(st.plays || {}).length);
   entry.frags = seg.frags;
   entry.marks = dlMarksArr(seg.marks);
   entry.list = newList;
@@ -4176,7 +4197,31 @@ function dlRenderSentence(){
     : "顺序播放：一句只播一遍，播完自动停下等你复述；说完点「下一句」继续往下。";
   $("dlPrev").disabled = DL.idx <= 0;
   $("dlNext").textContent = DL.idx >= list.length - 1? "这一句练完了 · 完成" : "这一句练完了 · 下一句 →";
+  dlRenderPlayCount();
   dlRefreshRecUI();
+}
+/* ---- per-sentence play counts （每句听了几遍） ----
+   Every actual playback of the current sentence funnels through
+   dlPlaySentence — the 播放这一句 button, 顺序播放 advancing to the
+   next sentence, and each 重复一句 loop replay (dlPlaySentence(true))
+   — so the count is bumped there, once per play. Counts live on the
+   study record (plays:{sentenceIdx:n}) inside the snapshot, so they
+   back up and cloud-sync like the rest of the 精听 progress, and
+   dlRemapProgress carries them over by time when sentences are
+   re-split. */
+function dlRenderPlayCount(){
+  var el = $("dlPlayCount");
+  if(!el || !DL.vidId) return;
+  var st = dlStudyRec(DL.vidId);
+  var n = Math.max(0, +((st.plays || {})[DL.idx]) || 0);
+  el.textContent = "听了 " + n + " 遍";
+}
+function dlBumpPlayCount(){
+  if(!DL.vidId) return;
+  var st = dlStudyRec(DL.vidId);
+  st.plays[DL.idx] = Math.max(0, +(st.plays[DL.idx]) || 0) + 1;
+  saveProgress();
+  dlRenderPlayCount();
 }
 function dlPlaySentence(isLoop){
   var cur = (DL.sentences || [])[DL.idx];
@@ -4189,6 +4234,7 @@ function dlPlaySentence(isLoop){
     DL.player.playVideo();
   }catch(e){}
   DL.playing = true;
+  dlBumpPlayCount();
 }
 function dlWatchTick(){
   if(!DL.open || !DL.playing || !DL.player || !DL.sentences) return;
