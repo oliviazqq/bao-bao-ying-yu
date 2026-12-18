@@ -496,6 +496,12 @@
   .dlplaycount{color:var(--accent);font-weight:700}
   .dltext{font-size:19px;line-height:1.65;margin-top:8px;min-height:32px}
   .dltext.hidden-text{color:var(--muted);font-size:16px}
+  .dl-note-wrap{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px}
+  .dl-note-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .dl-note-label{font-size:14px;font-weight:700;color:var(--ink)}
+  .dl-note-hint{font-size:12px;color:var(--muted)}
+  .dl-note-input{width:100%;margin-top:8px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.6;min-height:74px;resize:vertical;font-family:inherit}
+  .dl-note-input::placeholder{color:var(--muted)}
   .dlnote{font-size:13px;color:var(--muted);margin:14px 0 0;line-height:1.7}
   #dlPaste textarea{width:100%;min-height:130px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;font-family:inherit;resize:vertical;margin-top:8px}
   .dlrecdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:7px}
@@ -774,6 +780,10 @@
           <div class="dlcur">
             <div class="dlcur-head"><span id="dlIdxLabel"></span><span id="dlTimeLabel"></span><span class="dlplaycount" id="dlPlayCount"></span><span id="dlRecState" style="color:var(--accent);font-weight:700"></span></div>
             <div class="dltext hidden-text" id="dlText"></div>
+            <div class="dl-note-wrap">
+              <div class="dl-note-head"><label class="dl-note-label" for="dlNoteInput">没听清的地方</label><span class="dl-note-hint" id="dlNoteHint"></span></div>
+              <textarea class="dl-note-input" id="dlNoteInput" rows="3" placeholder="记下没听清的地方…"></textarea>
+            </div>
           </div>
           <div class="dlrow">
             <button class="mini-btn accent" id="dlPlay">▶ 播放这一句</button>
@@ -790,7 +800,7 @@
             <button class="mini-btn" id="dlPrev">← 上一句</button>
             <button class="mini-btn accent" id="dlNext">这一句练完了 · 下一句 →</button>
           </div>
-          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。</p>
+          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。</p>
           <div class="dlrow" style="margin-top:16px">
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
@@ -1422,7 +1432,7 @@ var state = {
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
-  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
+  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
@@ -1506,6 +1516,8 @@ function ensureReadDefaults(){
     dsy.passes = Math.max(0, +dsy.passes||0);
     dsy.plays = (dsy.plays && typeof dsy.plays==="object")? dsy.plays : {};
     for(var dpk in dsy.plays){ var dpv = Math.max(0, Math.floor(+dsy.plays[dpk]||0)); if(dpv) dsy.plays[dpk] = dpv; else delete dsy.plays[dpk]; }
+    dsy.notes = (dsy.notes && typeof dsy.notes==="object")? dsy.notes : {};
+    for(var dnk in dsy.notes){ var dnv = dsy.notes[dnk]; if(typeof dnv==="string" && dnv) dsy.notes[dnk] = dnv; else delete dsy.notes[dnk]; }
     dsy.mode = dsy.mode==="seq"? "seq" : "repeat";
   }
   if(!state.vidSubs || typeof state.vidSubs!=="object") state.vidSubs={};
@@ -3524,7 +3536,13 @@ $("vidAddBtn").addEventListener("click", addVideo);
      plays[sentenceIdx] on the study record, shown live in the
      sentence header as 「听了 X 遍」; counts ride the snapshot with
      the rest of the progress and are carried over by time in
-     dlRemapProgress when sentences are re-split. */
+     dlRemapProgress when sentences are re-split.
+   - Per-sentence notes （没听清的地方）: a multi-line box under the
+     current sentence; typing auto-saves into notes[sentenceIdx] on
+     the same study record (snapshot → backup + cloud sync), the box
+     re-renders from the record on every sentence switch, and
+     dlRemapProgress carries notes over by time on a re-split
+     (merged sentences join their notes with a line break). */
 var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
   sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
   playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null,
@@ -3565,9 +3583,10 @@ function dlSetStatus(html){ var el = $("dlStatus"); if(el) el.innerHTML = html; 
 function dlStudyRec(id){
   if(!state.vidStudy || typeof state.vidStudy!=="object") state.vidStudy = {};
   var st = state.vidStudy[id];
-  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, plays:{}, mode:"repeat" };
+  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, plays:{}, notes:{}, mode:"repeat" };
   if(!st.done || typeof st.done!=="object") st.done = {};
   if(!st.plays || typeof st.plays!=="object") st.plays = {};
+  if(!st.notes || typeof st.notes!=="object") st.notes = {};
   return st;
 }
 function dlSaveStudy(){
@@ -3885,6 +3904,20 @@ function dlRemapProgress(id, oldList, newList){
     if(o && c){ var ni = dlIdxAtTime(newList, o.s); newPlays[ni] = (newPlays[ni] || 0) + c; }
   });
   st.plays = newPlays;
+  /* per-sentence notes （没听清的地方） follow their sentence by time
+     too, in old-sentence order; when several old sentences merge into
+     one new sentence their notes join with a line break, so nothing
+     she wrote is lost in a re-split */
+  var newNotes = {};
+  Object.keys(st.notes || {}).map(Number).sort(function(a, b){ return a - b; }).forEach(function(k){
+    var o = oldList[k];
+    var txt = typeof st.notes[k] === "string"? st.notes[k] : "";
+    if(o && txt){
+      var ni = dlIdxAtTime(newList, o.s);
+      newNotes[ni] = newNotes[ni]? newNotes[ni] + "\n" + txt : txt;
+    }
+  });
+  st.notes = newNotes;
   DL.idx = newPos;
   recOpen().then(function(db){
     return new Promise(function(res){
@@ -4011,7 +4044,7 @@ function dlSegDone(){
   if(!newList.length) return;
   var oldList = entry.list;
   var st = dlStudyRec(DL.vidId);
-  var hadProgress = !!(st.pos || Object.keys(st.done || {}).length || st.passes || Object.keys(st.plays || {}).length);
+  var hadProgress = !!(st.pos || Object.keys(st.done || {}).length || st.passes || Object.keys(st.plays || {}).length || Object.keys(st.notes || {}).length);
   entry.frags = seg.frags;
   entry.marks = dlMarksArr(seg.marks);
   entry.list = newList;
@@ -4166,6 +4199,7 @@ function dlMountPlayer(){
 function dlTeardown(){
   var dv = $("dlView");
   if(!DL.open){ if(dv) dv.style.display = "none"; return; }
+  dlFlushNoteSave();
   DL.open = false;
   clearInterval(DL.watch); DL.watch = null;
   clearTimeout(DL.loopTimer);
@@ -4198,7 +4232,43 @@ function dlRenderSentence(){
   $("dlPrev").disabled = DL.idx <= 0;
   $("dlNext").textContent = DL.idx >= list.length - 1? "这一句练完了 · 完成" : "这一句练完了 · 下一句 →";
   dlRenderPlayCount();
+  dlRenderNote();
   dlRefreshRecUI();
+}
+/* ---- per-sentence notes （没听清的地方） ----
+   A multi-line box under the current sentence where she writes what
+   she didn't catch in THIS sentence. Typing updates the study record
+   in memory at once (keyed by the sentence index current at typing
+   time) and debounce-saves it; the record rides the snapshot, so the
+   notes back up and cloud-sync with the rest of the 精听 progress,
+   and dlRemapProgress carries them over by time when sentences are
+   re-split. Switching sentences re-renders the box from the record,
+   so coming back to a sentence shows what she wrote for it. */
+var dlNoteSaveTimer = null;
+function dlRenderNote(){
+  var el = $("dlNoteInput"), hint = $("dlNoteHint");
+  if(!el || !DL.vidId) return;
+  var st = dlStudyRec(DL.vidId);
+  var v = typeof (st.notes || {})[DL.idx] === "string"? st.notes[DL.idx] : "";
+  if(document.activeElement !== el && el.value !== v) el.value = v;
+  if(hint) hint.textContent = v? "已自动保存" : "输入自动保存 · 跟着这句一起同步";
+}
+function dlFlushNoteSave(){
+  if(!dlNoteSaveTimer) return;
+  clearTimeout(dlNoteSaveTimer); dlNoteSaveTimer = null;
+  saveProgress();
+}
+function dlOnNoteInput(){
+  if(!DL.open || !DL.vidId) return;
+  var el = $("dlNoteInput");
+  if(!el) return;
+  var st = dlStudyRec(DL.vidId);
+  var v = el.value;
+  if(v) st.notes[DL.idx] = v; else delete st.notes[DL.idx];
+  var hint = $("dlNoteHint");
+  if(hint) hint.textContent = v? "已自动保存" : "输入自动保存 · 跟着这句一起同步";
+  if(dlNoteSaveTimer) clearTimeout(dlNoteSaveTimer);
+  dlNoteSaveTimer = setTimeout(function(){ dlNoteSaveTimer = null; saveProgress(); }, 450);
 }
 /* ---- per-sentence play counts （每句听了几遍） ----
    Every actual playback of the current sentence funnels through
@@ -4416,6 +4486,8 @@ $("dlRate").addEventListener("change", function(){
   if(DL.player){ try{ DL.player.setPlaybackRate(DL.rate); }catch(e){} }
 });
 $("dlRecBtn").addEventListener("click", function(){ if(dlRec.recording) dlStopRecording(true); else dlStartRecording(); });
+$("dlNoteInput").addEventListener("input", dlOnNoteInput);
+$("dlNoteInput").addEventListener("blur", dlFlushNoteSave);
 /* per-take delete: each history row's button carries that take's own
    key, so deleting removes exactly one recording and leaves the rest */
 $("dlRecList").addEventListener("click", function(ev){
