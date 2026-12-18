@@ -380,7 +380,7 @@
   .mwform2{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center}
   .mwform input,.mwform2 input,.mwedit input{padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px;width:100%;min-width:0}
   .mwform2 input{flex:1;min-width:200px;width:auto}
-  @media (max-width:620px){.mwform{grid-template-columns:1fr}.mwedit{grid-template-columns:1fr}.mwrow{flex-direction:column;gap:8px}.mw-actions{margin-top:2px}}
+  @media (max-width:620px){.mwform,.mwform.two{grid-template-columns:1fr}.mwedit{grid-template-columns:1fr}.mwrow{flex-direction:column;gap:8px}.mw-actions{margin-top:2px}}
   .mwrow{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-bottom:1px dashed var(--line)}
   .mwrow:last-child{border-bottom:none;padding-bottom:2px}
   .mw-main{flex:1;min-width:0}
@@ -475,6 +475,12 @@
   .vidcardbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
   .vidcardbtns .mini-btn{min-height:36px}
 
+  /* my own songs （儿歌板块 · 我添加的儿歌）: two-field add form and the
+     player slot swapped in when a card's cover is clicked */
+  .mwform.two{grid-template-columns:1.3fr 1fr}
+  .msslot{position:absolute;inset:0}
+  .msslot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+
   /* ---------- deep listening （精听 · 复述）, video board ---------- */
   .dlslot{position:absolute;inset:0}
   .dlslot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
@@ -493,6 +499,23 @@
   #dlPaste textarea{width:100%;min-height:130px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;font-family:inherit;resize:vertical;margin-top:8px}
   .dlrecdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:7px}
   .dlrecdot.on{animation:dlblink 1s infinite}
+  /* recording history: every take kept as its own row, never overwritten */
+  .dlreclist{display:grid;gap:10px;margin-top:10px}
+  .dlreclist:empty{display:none}
+  .dlrecitem{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:10px 12px}
+  .dlrecitem-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--ink2)}
+  .dlrecitem-head .dlreclabel{font-weight:700;color:var(--ink)}
+  .dlrecitem-head .mini-btn{margin-left:auto;min-height:32px;padding:4px 12px;font-size:13px}
+  .dlrecitem audio{width:100%;margin-top:8px;display:block}
+  .dlrecempty{font-size:14px;color:var(--muted);margin-top:10px}
+  /* burned-in subtitle mask: an opaque bar over the player's bottom edge.
+     pointer-events:none — it only covers the picture; taps and clicks fall
+     straight through to the player and its controls underneath. */
+  .dlmask{position:absolute;left:0;right:0;bottom:0;height:15%;background:#16110c;z-index:6;pointer-events:none;display:none}
+  .dlmask.on{display:block}
+  .dlmask.tall{height:25%}
+  .dlmaskbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .dlmaskbar .mini-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
   /* manual segmentation step （手动断句）: fragment rows + live preview */
   .dlseg-count{font-size:14px;color:var(--ink2);margin-top:10px}
   .dlseg-list{margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:50vh;overflow-y:auto}
@@ -723,7 +746,15 @@
           <b id="dlTitle" style="font-size:18px;line-height:1.4"></b>
         </div>
         <div class="dlprog" id="dlProg"></div>
-        <div class="vidwrap" id="dlWrap" style="margin-top:12px"><div class="dlslot" id="dlYtSlot"></div></div>
+        <div class="vidwrap" id="dlWrap" style="margin-top:12px"><div class="dlslot" id="dlYtSlot"></div><div class="dlmask on" id="dlMask" aria-hidden="true"></div></div>
+        <div class="dlmaskbar" id="dlMaskBar">
+          <span class="dllabel">遮挡字幕</span>
+          <button class="mini-btn on" id="dlMaskToggle">开 · 遮住视频自带字幕</button>
+          <span class="dllabel" style="margin-left:6px">高度</span>
+          <button class="mini-btn on" id="dlMaskStd">标准</button>
+          <button class="mini-btn" id="dlMaskTall">加高</button>
+          <span style="font-size:13px;color:var(--muted)">遮挡条只盖画面，不挡播放 / 暂停等操作</span>
+        </div>
         <div class="vidnote" id="dlStatus">正在准备播放器…</div>
         <div id="dlMain" style="display:none">
           <div class="dlrow">
@@ -750,14 +781,15 @@
           </div>
           <div class="dlrow">
             <button class="mini-btn" id="dlRecBtn"><span class="dlrecdot"></span>录音复述</button>
-            <button class="mini-btn" id="dlRecDel" style="display:none">删除这句的录音</button>
+            <span style="font-size:13px;color:var(--muted)">每录一次存一条，不覆盖之前的</span>
           </div>
-          <audio id="dlAudio" controls style="display:none;width:100%;margin-top:10px"></audio>
+          <div class="dlreclist" id="dlRecList"></div>
+          <div class="dlrecempty" id="dlRecEmpty">这一句还没有录音</div>
           <div class="dlrow">
             <button class="mini-btn" id="dlPrev">← 上一句</button>
             <button class="mini-btn accent" id="dlNext">这一句练完了 · 下一句 →</button>
           </div>
-          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。</p>
+          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。</p>
           <div class="dlrow" style="margin-top:16px">
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
@@ -966,6 +998,26 @@
     </div>
     <div id="myWordsList" style="margin-top:6px"></div>
     <p id="myWordsEmpty" style="color:var(--ink2);margin:10px 0 0;display:none">还没有自己添加的单词。加进来的词会和 100 词一样出现在每天的新词里、学会后进复习、也汇总进全部词表；学会数仍单独统计，不占 100 词的进度。</p>
+  </div>
+
+  <!-- my own songs: song board only; songs she adds herself by pasting a
+       YouTube link, in their own area with the same card furniture as the
+       scheduled 40 (in-card player, listen/sing counts, todos, learned
+       mark into the review queue) but never in the 4-week schedule or
+       the X/40 counts -->
+  <div class="card" id="mySongsCard" style="display:none">
+    <h2 class="sec">我添加的儿歌<span class="right" id="mySongsStat" style="color:var(--ink2)"></span></h2>
+    <div class="mwform vidform two">
+      <input type="text" id="msUrl" placeholder="粘贴 YouTube 链接（必填）" autocomplete="off" />
+      <input type="text" id="msTitle" placeholder="标题（选填，不填自动取视频标题）" autocomplete="off" />
+    </div>
+    <div class="mwform2">
+      <span style="font-size:14px;color:var(--ink2)">支持 watch?v=、youtu.be、shorts、live、embed 各种链接格式，粘贴整段分享文字也能认出里面的链接。加进来的儿歌和 40 首一样练：卡里播放、记听 / 跟唱遍数、带三条待办、学会了进复习队列；单独成区，不占 40 首的排期和「已学会 X/40」。</span>
+      <button class="mini-btn accent" id="msAddBtn" style="min-height:42px;padding:8px 22px;font-size:15px">＋ 添加儿歌</button>
+    </div>
+    <p class="vidaddmsg" id="msAddMsg"></p>
+    <div class="items songs" id="mySongsList" style="margin-top:14px"></div>
+    <p id="mySongsEmpty" style="color:var(--ink2);display:none">还没有自己添加的儿歌。在上面粘贴一个 YouTube 链接，点「＋ 添加儿歌」，它就会出现在这里，和 40 首一样练。</p>
   </div>
 
   <!-- library -->
@@ -1377,6 +1429,9 @@ var state = {
   mwLearned:{},                           /* forgetting-curve records for myWords, keyed by word id: id -> {date, stage, due, lapses, mastered, reviews} — same shape as learned.point entries, kept apart so the 100-word counts stay untouched */
   seededWordsV1:false,                    /* true once the 35 mind-map words have been merged into myWords; the seed runs once, so words the user deletes stay deleted */
   seededWordsV2:false,                    /* same one-time merge for the second batch of 16 mind-map words (2026-12-16) */
+  mySongs:[],                             /* song board: songs she adds herself by pasting a YouTube link: [{id, vid, title, listen, sing}] — same card treatment as the scheduled 40 (player, counts, todos, learned mark) but in their own area; never in the 4-week schedule or the X/40 counts */
+  mySongTodos:{},                         /* mySongs id -> [{t, done}] per-song checklist, defaulting to the same three todos as the 40 */
+  mySongLearned:{},                       /* mySongs id -> forgetting-curve record (same shape as learned.song entries); learned my-songs join the song board's review queue as "ms:"+id — kept apart so learnedCount("song") stays X/40 */
   todos:{},                               /* song idx -> [{t, done}] per-song checklist */
   stepDone:{ point:{}, song:{}, read:{} },/* iso -> [bool] */
   tests:{ point:{}, song:{}, read:{} },   /* segmentIdx -> score(number correct) */
@@ -1407,7 +1462,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
@@ -1486,6 +1541,16 @@ function ensureReadDefaults(){
   state.myWords.forEach(function(w){ w.id=String(w.id||""); w.ipa=typeof w.ipa==="string"? w.ipa : ""; w.note=typeof w.note==="string"? w.note : ""; w.learned=!!w.learned; });
   if(!state.mwLearned || typeof state.mwLearned!=="object") state.mwLearned={};
   syncMyWordLearned();
+  if(!Array.isArray(state.mySongs)) state.mySongs=[];
+  state.mySongs = state.mySongs.filter(function(s){ return s && typeof s==="object" && typeof s.vid==="string" && s.vid; });
+  state.mySongs.forEach(function(s){
+    s.id = String(s.id||"");
+    s.title = typeof s.title==="string" && s.title? s.title : "未命名儿歌";
+    s.listen = Math.max(0, +s.listen||0);
+    s.sing = Math.max(0, +s.sing||0);
+  });
+  if(!state.mySongTodos || typeof state.mySongTodos!=="object") state.mySongTodos={};
+  if(!state.mySongLearned || typeof state.mySongLearned!=="object") state.mySongLearned={};
   state.seededWordsV1 = !!state.seededWordsV1;
   state.seededWordsV2 = !!state.seededWordsV2;
   if(!state.reading || typeof state.reading!=="object") state.reading={books:{},highlights:[],view:"shelf",currentBookId:null};
@@ -1513,6 +1578,9 @@ function applySnapshot(d){
   if(d.planTodos) state.planTodos=d.planTodos;
   if(d.myWords) state.myWords=d.myWords;
   if(d.mwLearned) state.mwLearned=d.mwLearned;
+  if(d.mySongs) state.mySongs=d.mySongs;
+  if(d.mySongTodos) state.mySongTodos=d.mySongTodos;
+  if(d.mySongLearned) state.mySongLearned=d.mySongLearned;
   state.seededWordsV1 = !!d.seededWordsV1;
   state.seededWordsV2 = !!d.seededWordsV2;
   if(d.todos) state.todos=d.todos;
@@ -1621,6 +1689,15 @@ function unmarkMyWordLearned(w){
    (point board only) learned my-words by "mw:"+id — merged in due order */
 function allDueList(board, iso){
   var base = dueList(board, iso);
+  if(board==="song"){
+    var sent = base.map(function(i){ return { due:state.learned.song[i].due, key:i, ord:i }; });
+    (state.mySongs||[]).forEach(function(sg, oi){
+      var sr = state.mySongLearned? state.mySongLearned[sg.id] : null;
+      if(sr && !sr.mastered && sr.due<=iso) sent.push({ due:sr.due, key:"ms:"+sg.id, ord:10000+oi });
+    });
+    sent.sort(function(a,b){ return a.due<b.due? -1 : a.due>b.due? 1 : a.ord-b.ord; });
+    return sent.map(function(e){ return e.key; });
+  }
   if(board!=="point") return base;
   var ent = base.map(function(i){ return { due:state.learned.point[i].due, key:i, ord:i }; });
   (state.myWords||[]).forEach(function(w, oi){
@@ -1631,11 +1708,18 @@ function allDueList(board, iso){
   return ent.map(function(e){ return e.key; });
 }
 function revRecord(board, key){
-  if(typeof key==="string") return state.mwLearned? state.mwLearned[key.slice(3)] : null;
+  if(typeof key==="string"){
+    if(key.indexOf("ms:")===0) return state.mySongLearned? state.mySongLearned[key.slice(3)] : null;
+    return state.mwLearned? state.mwLearned[key.slice(3)] : null;
+  }
   return state.learned[board][key];
 }
 function revInfo(board, key){
   if(typeof key==="string"){
+    if(key.indexOf("ms:")===0){
+      var sg = mySongById(key.slice(3)); if(!sg) return null;
+      return { en:sg.title, cn:"我添加的儿歌", sub:"自加儿歌 · 听 "+(sg.listen||0)+" 遍 · 跟唱 "+(sg.sing||0)+" 次", mw:null };
+    }
     var w = myWordById(key.slice(3)); if(!w) return null;
     return { en:w.en, cn:w.cn, sub:(w.ipa||"")+(w.note? " · "+w.note : ""), mw:w };
   }
@@ -1882,6 +1966,8 @@ function renderDashboard(){
 function render(){
   var b=state.board, conf=BOARD_CONF[b], iso=state.sel[b];
   $("myWordsCard").style.display = b==="point"? "" : "none";
+  $("mySongsCard").style.display = b==="song"? "" : "none";
+  if(b!=="song") teardownMySongPlayers();
   var segs = b==="point"? POINT_SEGMENTS : SONG_SEGMENTS;
   var segIdx = segmentOf(b, iso), seg = segs[segIdx];
   var dayNum = diffDays(iso, conf.start)+1, totalDays = diffDays(conf.end, conf.start)+1;
@@ -2051,7 +2137,7 @@ function render(){
   }
   $("dayCells").innerHTML = dc;
 
-  renderTimer(); renderSteps(); renderItems(); renderMoments(); renderReview(); renderStats(); renderWeekOverview(); renderLibrary(); if(b==="point") renderMyWords();
+  renderTimer(); renderSteps(); renderItems(); renderMoments(); renderReview(); renderStats(); renderWeekOverview(); renderLibrary(); if(b==="point") renderMyWords(); if(b==="song") renderMySongs();
   saveProgress();
   $("footNote").textContent = b==="point"
     ? "指物守则：跟着宝宝的目光说 · 物品拿到眼前 20–30 厘米 · 一个词说三遍、中间停顿 · 摸一摸再说一遍 · 宝宝扭头或哭立刻停。生病、闹觉、太累的日子只保留喂奶时那一次，不补课；28 天里允许 4 天完全空白。"
@@ -2245,14 +2331,22 @@ function renderReview(){
   if(b==="point" && state.mwLearned){
     (state.myWords||[]).forEach(function(w){ var mr=state.mwLearned[w.id]; if(mr && !mr.mastered && mr.due>iso) fut.push([mr.due, "mw:"+w.id]); });
   }
+  if(b==="song" && state.mySongLearned){
+    (state.mySongs||[]).forEach(function(sg){ var sr=state.mySongLearned[sg.id]; if(sr && !sr.mastered && sr.due>iso) fut.push([sr.due, "ms:"+sg.id]); });
+  }
   fut.sort(function(a,c){ return a[0]<c[0]? -1 : a[0]>c[0]? 1 : 0; });
   if(fut.length){
     var groups={}, order=[];
     fut.slice(0,12).forEach(function(f){
       if(!groups[f[0]]){ groups[f[0]]=[]; order.push(f[0]); }
       if(typeof f[1]==="string"){
-        var uw = myWordById(f[1].slice(3));
-        groups[f[0]].push(uw? myWordThumbHTML(uw)+" "+esc(uw.en) : "");
+        if(f[1].indexOf("ms:")===0){
+          var usg = mySongById(f[1].slice(3));
+          groups[f[0]].push(usg? esc(usg.title) : "");
+        } else {
+          var uw = myWordById(f[1].slice(3));
+          groups[f[0]].push(uw? myWordThumbHTML(uw)+" "+esc(uw.en) : "");
+        }
       } else {
         groups[f[0]].push((b==="point"? wordThumbHTML(f[1])+" ":"")+esc(itemsOf(b)[f[1]][0]));
       }
@@ -2435,6 +2529,12 @@ function noteApiFailure(){
       setVidLearnNote(vidx, "视频播放器没加载成功（网络原因）。先看其他视频吧，这个下次打开再试；如果在别处看完了，回来点「看完一遍」照常记遍数。");
     }
   }
+  /* And the same for her own added songs on the song board. */
+  if(typeof msPending!=="undefined"){
+    for(var msidx in msPending){
+      setMySongNote(msidx, "视频播放器没加载成功（网络原因）。先听其他歌吧，这首下次打开再试；如果在别处听完了，回来点「听完一遍」照常记遍数。");
+    }
+  }
 }
 function ensureYTApi(){
   if(window.YT && YT.Player){ ytApiState = "ready"; return; }
@@ -2446,7 +2546,7 @@ function ensureYTApi(){
   document.head.appendChild(tag);
   setTimeout(function(){ if(ytApiState !== "ready"){ ytApiState = "failed"; noteApiFailure(); } }, 8000);
 }
-window.onYouTubeIframeAPIReady = function(){ ytApiState = "ready"; mountPlayers(); mountAnimPlayers(); mountVidPlayers(); if(typeof dlMountPlayer==="function") dlMountPlayer(); };
+window.onYouTubeIframeAPIReady = function(){ ytApiState = "ready"; mountPlayers(); mountAnimPlayers(); mountVidPlayers(); mountMySongPlayers(); if(typeof dlMountPlayer==="function") dlMountPlayer(); };
 /* THE one player-mount implementation, shared by every board (songs and
    animation alike): the YouTube IFrame API mounts the player directly on
    the card's slot node, with playerVars carrying origin +
@@ -3402,15 +3502,53 @@ $("vidAddBtn").addEventListener("click", addVideo);
    - Recordings: MediaRecorder per sentence, stored as blobs in their
      own IndexedDB ("baby-english-vid-recs") on THIS device only —
      never in the snapshot, backup or cloud sync (too big), which the
-     panel states plainly. Mic refusal shows a clear message and the
-     flow continues without recording.
+     panel states plainly. EVERY take is kept: each recording saves
+     under its own timestamped key and is listed in that sentence's
+     history (time + playback + per-take delete); a new take never
+     overwrites an earlier one, and the old single-take entries stay
+     as the first history entry. Mic refusal shows a clear message and
+     the flow continues without recording.
+   - Burned-in subtitle mask: an opaque bar (pointer-events:none, two
+     height presets) over the player's bottom edge, toggled from the
+     panel, ON by default; the on/off + height choice is remembered
+     on this device (DL_MASK_KEY).
    - Progress: state.vidStudy[videoId] = resume sentence, finished
      sentences, completed full passes, chosen mode — in the snapshot,
      so it backs up and syncs like all other progress. */
 var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
   sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
-  playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null };
-var dlRec = { mr:null, stream:null, chunks:[], recording:false, discard:false, key:"", startedAt:0, tick:null, url:"" };
+  playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null,
+  maskOn:true, maskTall:false };
+var dlRec = { mr:null, stream:null, chunks:[], recording:false, discard:false, key:"", startedAt:0, tick:null, urls:[], listToken:0 };
+
+/* ---- burned-in subtitle mask preference (this device; remembered) ----
+   Some videos carry subtitles burned into the picture itself — the mask
+   bar covers them so she listens first and reads later. Default ON.
+   Height is one of two presets: standard (15% of the picture) or tall
+   (25%). The choice is kept in its own localStorage key, separate from
+   the progress snapshot, so toggling it never triggers a sync upload. */
+var DL_MASK_KEY = "baby-english-dl-mask-v1";
+(function dlLoadMaskPref(){
+  try{
+    var raw = localStorage.getItem(DL_MASK_KEY);
+    if(raw){ var p = JSON.parse(raw); if(p && typeof p==="object"){ DL.maskOn = p.on !== false; DL.maskTall = !!p.tall; } }
+  }catch(e){}
+})();
+function dlSaveMaskPref(){
+  try{ localStorage.setItem(DL_MASK_KEY, JSON.stringify({ on:DL.maskOn, tall:DL.maskTall })); }catch(e){}
+}
+function dlApplyMask(){
+  var m = $("dlMask");
+  if(m){
+    m.classList.toggle("on", !!DL.maskOn);
+    m.classList.toggle("tall", !!DL.maskTall);
+  }
+  var tg = $("dlMaskToggle");
+  if(tg){ tg.classList.toggle("on", !!DL.maskOn); tg.textContent = DL.maskOn? "开 · 遮住视频自带字幕" : "关 · 显示视频自带字幕"; }
+  var s1 = $("dlMaskStd"), s2 = $("dlMaskTall");
+  if(s1) s1.classList.toggle("on", !!DL.maskOn && !DL.maskTall);
+  if(s2) s2.classList.toggle("on", !!DL.maskOn && !!DL.maskTall);
+}
 
 function fmtClock(sec){ sec = Math.max(0, Math.round(sec||0)); return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); }
 function dlSetStatus(html){ var el = $("dlStatus"); if(el) el.innerHTML = html; }
@@ -3469,6 +3607,57 @@ function recDelVideo(id){
     rq.onsuccess = function(){ (rq.result||[]).forEach(function(k){ if(String(k).indexOf(id+":")===0) store.delete(k); }); };
     tx.oncomplete = function(){ res(); }; tx.onerror = function(){ res(); };
   }); }).catch(function(){});
+}
+/* ---- recording history: one entry per take, never overwritten ----
+   Key formats in the same store:
+   - legacy (pre-history builds): "videoId:sentenceIdx" -> the one blob
+     she had for that sentence. It is KEPT as the first entry of that
+     sentence's history (shown as 之前的录音）, never deleted or
+     overwritten by new takes.
+   - new takes: "videoId:sentenceIdx:timestamp_random" -> one blob per
+     recording, the timestamp segment making every key unique, so
+     recPut always appends instead of replacing. */
+function recAllKeys(){
+  return recOpen().then(function(db){ return new Promise(function(res){
+    var rq = db.transaction("recs", "readonly").objectStore("recs").getAllKeys();
+    rq.onsuccess = function(){ res(rq.result || []); };
+    rq.onerror = function(){ res([]); };
+  }); }).catch(function(){ return []; });
+}
+function recParseKey(k){
+  var parts = String(k).split(":");
+  if(parts.length < 2) return null;
+  var idx = parseInt(parts[1], 10);
+  if(!isFinite(idx)) return null;
+  if(parts.length === 2) return { key:String(k), vidId:parts[0], idx:idx, ts:0, legacy:true, suffix:"" };
+  var ts = parseInt(parts[2], 10);
+  return { key:String(k), vidId:parts[0], idx:idx, ts:isFinite(ts)? ts : 0, legacy:false, suffix:parts.slice(2).join(":") };
+}
+/* all takes for one sentence, oldest first (the legacy take, if any,
+   is the oldest); each entry carries its own key for playback/delete */
+function recListForSentence(vidId, idx){
+  return recAllKeys().then(function(keys){
+    var out = [];
+    keys.forEach(function(k){
+      var p = recParseKey(k);
+      if(p && p.vidId === vidId && p.idx === idx) out.push(p);
+    });
+    out.sort(function(a, b){
+      if(a.legacy !== b.legacy) return a.legacy? -1 : 1;
+      if(a.ts !== b.ts) return a.ts - b.ts;
+      return a.key < b.key? -1 : a.key > b.key? 1 : 0;
+    });
+    return out;
+  });
+}
+function recNewKey(baseKey){
+  return baseKey + ":" + Date.now() + "_" + Math.floor(Math.random()*1e6).toString(36);
+}
+function fmtRecTime(ts){
+  if(!ts) return "之前的录音";
+  var d = new Date(ts);
+  if(isNaN(d.getTime())) return "之前的录音";
+  return (d.getMonth()+1) + "月" + d.getDate() + "日 " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
 }
 
 /* ---- captions: fetch (plan A), parse, cache; paste fallback ---- */
@@ -3683,14 +3872,30 @@ function dlRemapProgress(id, oldList, newList){
       rq.onerror = function(){ res([]); };
     });
   }).then(function(keys){
+    /* every take moves to the new index of its sentence; the timestamp
+       suffix of a history key is preserved, so takes that land on the
+       same new sentence stay separate entries and none overwrites
+       another. Legacy single-take keys keep their plain form unless
+       another take already claimed that destination — then they move
+       as a timestamped history entry instead of overwriting it. */
+    var claimed = {};
     keys.forEach(function(k){
-      var m = /^([\s\S]*):(\d+)$/.exec(String(k));
-      if(!m || m[1] !== id) return;
-      var o = oldList[+m[2]];
+      var p = recParseKey(k);
+      if(!p || p.vidId !== id) return;
+      var o = oldList[p.idx];
       if(!o) return;
-      var nk = id + ":" + dlIdxAtTime(newList, o.s);
-      if(nk === k) return;
-      recGet(k).then(function(blob){ if(blob) recPut(nk, blob).then(function(){ recDel(k); }); });
+      var ni = dlIdxAtTime(newList, o.s);
+      var nk = p.legacy? id + ":" + ni : id + ":" + ni + ":" + p.suffix;
+      if(nk === k) { claimed[nk] = 1; return; }
+      if(claimed[nk]){
+        if(!p.legacy) return;
+        nk = id + ":" + ni + ":0_" + p.idx;
+        if(claimed[nk] || nk === k) return;
+      }
+      claimed[nk] = 1;
+      (function(fromKey, toKey){
+        recGet(fromKey).then(function(blob){ if(blob) recPut(toKey, blob).then(function(){ recDel(fromKey); }); });
+      })(k, nk);
     });
   }).catch(function(){});
 }
@@ -3863,7 +4068,8 @@ function openDeepListen(id){
   $("dlProg").textContent = "";
   $("dlRate").value = String(DL.rate || 1);
   dlSetStatus("正在准备播放器…");
-  $("dlWrap").innerHTML = '<div class="dlslot" id="dlYtSlot" data-video-id="' + v.vid + '"></div>';
+  $("dlWrap").innerHTML = '<div class="dlslot" id="dlYtSlot" data-video-id="' + v.vid + '"></div><div class="dlmask" id="dlMask" aria-hidden="true"></div>';
+  dlApplyMask();
   clearInterval(DL.watch);
   DL.watch = setInterval(dlWatchTick, 150);
   if(ytApiState === "failed") ytApiState = "idle";
@@ -3946,8 +4152,10 @@ function dlTeardown(){
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} try{ DL.player.destroy(); }catch(e){} DL.player = null; }
   delete vidPlaying[DL.vidId];
   DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.sentences = null; DL.seg = null;
-  if(dlRec.url){ URL.revokeObjectURL(dlRec.url); dlRec.url = ""; }
-  var au = $("dlAudio"); if(au){ au.removeAttribute("src"); au.style.display = "none"; }
+  dlRec.listToken++;
+  (dlRec.urls || []).forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} });
+  dlRec.urls = [];
+  var rl = $("dlRecList"); if(rl) rl.innerHTML = "";
   if(dv) dv.style.display = "none";
   ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = ""; });
 }
@@ -4039,22 +4247,55 @@ function dlNext(){
 
 /* ---- retelling recordings (this device only) ---- */
 function dlRecKey(){ return DL.vidId + ":" + DL.idx; }
+/* Render this sentence's WHOLE recording history: every take ever made
+   for it (including the pre-history single take, kept as the first
+   entry), oldest first, each with its time, its own playback bar and
+   its own delete button. Recording again appends a new row — nothing
+   here ever replaces an earlier take. */
 function dlRefreshRecUI(){
-  var audio = $("dlAudio"), del = $("dlRecDel"), stateEl = $("dlRecState");
-  if(!audio) return;
-  if(dlRec.url){ URL.revokeObjectURL(dlRec.url); dlRec.url = ""; }
-  audio.removeAttribute("src"); audio.style.display = "none";
-  del.style.display = "none";
-  if(!dlRec.recording) stateEl.textContent = "";
-  var key = dlRecKey();
-  recGet(key).then(function(blob){
-    if(!DL.open || dlRecKey() !== key) return;
-    if(blob){
-      dlRec.url = URL.createObjectURL(blob);
-      audio.src = dlRec.url; audio.style.display = "";
-      del.style.display = "";
-      if(!dlRec.recording) stateEl.textContent = "这一句有你的录音，点播放回听";
+  var listEl = $("dlRecList"), emptyEl = $("dlRecEmpty"), stateEl = $("dlRecState");
+  if(!listEl) return;
+  (dlRec.urls || []).forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} });
+  dlRec.urls = [];
+  listEl.innerHTML = "";
+  if(emptyEl) emptyEl.style.display = "none";
+  if(!dlRec.recording && stateEl) stateEl.textContent = "";
+  var baseKey = dlRecKey(), vidId = DL.vidId, idx = DL.idx;
+  var token = ++dlRec.listToken;
+  recListForSentence(vidId, idx).then(function(entries){
+    if(!DL.open || dlRec.listToken !== token || dlRecKey() !== baseKey) return;
+    if(!entries.length){
+      if(emptyEl) emptyEl.style.display = "";
+      return;
     }
+    if(!dlRec.recording && stateEl) stateEl.textContent = "这一句已有 " + entries.length + " 条录音";
+    entries.forEach(function(en, n){
+      /* the row is placed synchronously, in history order; its audio
+         source fills in when that take's blob loads */
+      var item = document.createElement("div");
+      item.className = "dlrecitem";
+      var head = document.createElement("div");
+      head.className = "dlrecitem-head";
+      var lab = document.createElement("span");
+      lab.className = "dlreclabel";
+      lab.textContent = "第 " + (n+1) + " 次录音";
+      var when = document.createElement("span");
+      when.textContent = en.legacy? "之前的录音（升级前存的那条）" : fmtRecTime(en.ts);
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "mini-btn"; del.textContent = "删除这一条";
+      del.setAttribute("data-delrec", en.key);
+      head.appendChild(lab); head.appendChild(when); head.appendChild(del);
+      var au = document.createElement("audio");
+      au.controls = true; au.preload = "metadata";
+      item.appendChild(head); item.appendChild(au);
+      listEl.appendChild(item);
+      recGet(en.key).then(function(blob){
+        if(!DL.open || dlRec.listToken !== token || dlRecKey() !== baseKey || !blob) return;
+        var url = URL.createObjectURL(blob);
+        dlRec.urls.push(url);
+        au.src = url;
+      });
+    });
   });
 }
 function dlStartRecording(){
@@ -4078,10 +4319,13 @@ function dlStartRecording(){
       dlRec.chunks = [];
       if(dlRec.stream){ dlRec.stream.getTracks().forEach(function(t){ t.stop(); }); dlRec.stream = null; }
       if(dlRec.discard || !blob.size) return;
-      var key = dlRec.key;
+      var baseKey = dlRec.key;
+      /* save under a fresh timestamped key: this take is ADDED to the
+         sentence's history, the takes already there stay untouched */
+      var key = recNewKey(baseKey);
       recPut(key, blob).then(function(){
-        if(DL.open && dlRecKey() === key){ dlSetStatus("录音存好了，点下面的播放条回听自己的复述。"); dlRefreshRecUI(); }
-        else if(DL.open){ dlSetStatus("录音存好了。"); }
+        if(DL.open && dlRecKey() === baseKey){ dlSetStatus("录音存好了，是新的一条——之前的录音还都在下面，没有被覆盖。点新那条的播放条回听。"); dlRefreshRecUI(); }
+        else if(DL.open){ dlSetStatus("录音存好了（新的一条，没有覆盖之前的）。"); }
       }).catch(function(){ dlSetStatus("录音没存下（这个浏览器存不了录音），这次就当练了一遍，继续下一句吧。"); });
     };
     dlRec.mr.start();
@@ -4126,9 +4370,32 @@ $("dlRate").addEventListener("change", function(){
   if(DL.player){ try{ DL.player.setPlaybackRate(DL.rate); }catch(e){} }
 });
 $("dlRecBtn").addEventListener("click", function(){ if(dlRec.recording) dlStopRecording(true); else dlStartRecording(); });
-$("dlRecDel").addEventListener("click", function(){
-  recDel(dlRecKey()).then(function(){ dlRefreshRecUI(); dlSetStatus("这一句的录音已删除。"); });
+/* per-take delete: each history row's button carries that take's own
+   key, so deleting removes exactly one recording and leaves the rest */
+$("dlRecList").addEventListener("click", function(ev){
+  var btn = ev.target && ev.target.closest? ev.target.closest("[data-delrec]") : null;
+  if(!btn) return;
+  var key = btn.getAttribute("data-delrec");
+  if(!key) return;
+  btn.disabled = true;
+  recDel(key).then(function(){ dlRefreshRecUI(); dlSetStatus("这一条录音已删除，其他录音都还在。"); });
 });
+$("dlMaskToggle").addEventListener("click", function(){
+  DL.maskOn = !DL.maskOn;
+  dlSaveMaskPref(); dlApplyMask();
+  dlSetStatus(DL.maskOn? "遮挡字幕已开：视频自带的字幕被盖住了，先专心听。" : "遮挡字幕已关：视频自带的字幕露出来了。");
+});
+$("dlMaskStd").addEventListener("click", function(){
+  if(!DL.maskTall && DL.maskOn) return;
+  DL.maskTall = false; DL.maskOn = true;
+  dlSaveMaskPref(); dlApplyMask();
+});
+$("dlMaskTall").addEventListener("click", function(){
+  if(DL.maskTall && DL.maskOn) return;
+  DL.maskTall = true; DL.maskOn = true;
+  dlSaveMaskPref(); dlApplyMask();
+});
+dlApplyMask();
 $("dlPasteGo").addEventListener("click", function(){
   var text = $("dlPasteText").value.trim();
   if(!text){ dlSetStatus("先把英文字幕全文粘贴到上面的框里，再点这个按钮。"); return; }
@@ -4230,6 +4497,309 @@ function cancelTodoEdit(idx, pos){
   if(wasNew){ var list = todosFor(idx).slice(); list.splice(pos,1); commitTodos(idx, list); }
   else renderTodos(idx);
 }
+
+/* ============================== MY OWN SONGS （我添加的儿歌） ============================== */
+/* The song board's twin of 我添加的单词 / 视频学习： she pastes a YouTube
+   link and the song appears in its own 「我添加的儿歌」 area with the
+   same card furniture as the scheduled 40 — our own cover + the shared
+   createBoardPlayer in-card playback (no outbound link anywhere),
+   listen / sing-along counts, the same default three todos (tick /
+   edit / delete / add, exactly like the 40's), and a 学会 mark that
+   feeds the song board's review queue on the same forgetting curve
+   (queue keys "ms:"+id, resolved by revRecord / revInfo). Everything
+   lives in state.mySongs / mySongTodos / mySongLearned, apart from
+   SONGS / state.plays / state.learned.song, so the 4-week schedule
+   and the 已学会 X/40 counts never move. Link parsing, dedupe and the
+   oEmbed title fill-in follow the video board's recipe (parseYTId);
+   a link that is already one of the 40 is pointed out, not duplicated.
+   While one of her songs plays, its seconds book into the song board's
+   minutes for the actual today (see the 1s ticker, msPlaying). */
+var MS_NOTE_DEFAULT = "点上面的封面就在卡片里播放，播完会自动记 1 遍，播放的时间也会计入今日练习。";
+var msPlayers = {}, msPlaying = {}, msPending = {}, msTimers = {};
+var msEditId = null;    /* mySongs id whose card is showing the title edit form */
+var msTodoEdit = null;  /* {id, pos, isNew} while a my-song todo row is being edited */
+
+function mySongById(id){
+  var list = state.mySongs||[];
+  for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i];
+  return null;
+}
+function setMySongNote(id, html){
+  var el = document.querySelector('[data-msnote="'+id+'"]');
+  if(el) el.innerHTML = html;
+}
+/* Leaving the song board (or re-rendering the list) destroys these
+   players, so a song never keeps playing inside a hidden view. */
+function teardownMySongPlayers(){
+  for(var k in msPlayers){ try{ msPlayers[k].destroy(); }catch(e){} }
+  msPlayers = {}; msPlaying = {}; msPending = {};
+  for(var t in msTimers){ clearTimeout(msTimers[t]); }
+  msTimers = {};
+}
+function mySongFailSlot(id){
+  var slot = document.getElementById("ytms-"+id);
+  var wrap = slot && slot.closest ? slot.closest(".vidwrap") : null;
+  if(wrap) wrap.innerHTML = '<div class="vidfail">这首歌暂时没法在页面里播放</div>';
+}
+function mySongPlayerError(id, code){
+  delete msPlayers[id]; delete msPlaying[id]; delete msPending[id];
+  clearTimeout(msTimers[id]);
+  mySongFailSlot(id);
+  setMySongNote(id, "这首歌没能在页面里播起来"+(code? "（YouTube 错误 "+code+"）":"")+"。先听其他歌吧，这首下次打开时再试；如果在别处听完了，回来点「听完一遍」照常记遍数。");
+}
+function mountMySongPlayers(){
+  if(!(window.YT && YT.Player)) return;
+  var slots = document.querySelectorAll(".msslot[data-video-id]");
+  for(var i=0;i<slots.length;i++){
+    var el = slots[i];
+    if(el.dataset.ytInit) continue;
+    el.dataset.ytInit = "1";
+    (function(el){
+      var id = el.dataset.mskey;
+      try{
+        createBoardPlayer(el, {
+            onReady: function(ev){
+              msPlayers[id] = ev.target;
+              delete msPending[id];
+              clearTimeout(msTimers[id]);
+              setMySongNote(id, MS_NOTE_DEFAULT);
+              /* The player only exists because the cover was clicked:
+                 start playing right away. */
+              try{ ev.target.playVideo(); }catch(e){}
+            },
+            onStateChange: function(ev){
+              if(ev.data === YT.PlayerState.PLAYING){ msPlaying[id] = true; }
+              else { delete msPlaying[id]; }
+              if(ev.data === YT.PlayerState.ENDED){
+                bumpMySong(id, "listen", 1);
+                var s = mySongById(id);
+                toast("《"+(s? s.title : "儿歌")+"》播完啦，已自动记 1 遍（共 "+(s? s.listen : 0)+" 遍）");
+              }
+            },
+            onError: function(ev){ mySongPlayerError(id, ev && ev.data); }
+        });
+      }catch(e){ mySongPlayerError(id, null); }
+    })(el);
+  }
+}
+/* Clicking a cover swaps it for the real player, in place — the same
+   pattern as the animation and video boards, via createBoardPlayer. */
+function startMySong(id){
+  var wrap = document.getElementById("mswrap-"+id);
+  if(!wrap || wrap.querySelector(".msslot")) return;
+  var s = mySongById(id); if(!s) return;
+  wrap.innerHTML = '<div class="msslot" id="ytms-'+id+'" data-video-id="'+s.vid+'" data-mskey="'+id+'"></div>';
+  msPending[id] = true;
+  clearTimeout(msTimers[id]);
+  msTimers[id] = setTimeout(function(){
+    if(msPending[id]) setMySongNote(id, "视频播放器加载有点慢，还没就绪。等一会儿它自己会出来；一直不出来就先听其他歌，这首下次打开再试。");
+  }, 8000);
+  if(ytApiState==="failed") ytApiState="idle";
+  ensureYTApi(); mountMySongPlayers();
+}
+function refreshMySongCounts(id){
+  var s = mySongById(id); if(!s) return;
+  var els = document.querySelectorAll('[data-cnt-mslisten="'+id+'"]');
+  for(var i=0;i<els.length;i++) els[i].textContent = s.listen||0;
+  var els2 = document.querySelectorAll('[data-cnt-mssing="'+id+'"]');
+  for(var j=0;j<els2.length;j++) els2[j].textContent = s.sing||0;
+}
+function bumpMySong(id, kind, delta){
+  var s = mySongById(id); if(!s) return;
+  if(kind==="listen") s.listen = Math.max(0, (s.listen||0)+delta);
+  else s.sing = Math.max(0, (s.sing||0)+delta);
+  refreshMySongCounts(id);
+  renderMySongsStat();
+  saveProgress();
+}
+
+/* ---- my-song todos: the per-song checklist, keyed by song id ---- */
+function mySongTodosFor(id){
+  var s = state.mySongTodos? state.mySongTodos[id] : null;
+  if(s) return s;
+  return DEFAULT_TODOS.map(function(t){ return {t:t, done:false}; });
+}
+function mySongTodosHTML(id){
+  var list = mySongTodosFor(id), html = "";
+  list.forEach(function(td, pos){
+    if(msTodoEdit && msTodoEdit.id===id && msTodoEdit.pos===pos){
+      html += '<div class="todo"><input class="tinput" data-mstodo-input data-msid="'+id+'" data-pos="'+pos+'" value="'+escA(td.t)+'" placeholder="写一项要做到的事" />'
+        + '<span class="tbtns"><button class="tbtn" data-mstodo-save data-msid="'+id+'" data-pos="'+pos+'">保存</button>'
+        + '<button class="tbtn gray" data-mstodo-cancel data-msid="'+id+'" data-pos="'+pos+'">取消</button></span></div>';
+    } else {
+      html += '<div class="todo'+(td.done?" done":"")+'"><input type="checkbox" class="todobox" data-mstodo-toggle data-msid="'+id+'" data-pos="'+pos+'"'+(td.done?" checked":"")+' aria-label="打勾：'+escA(td.t)+'" />'
+        + '<span class="tt">'+esc(td.t)+'</span>'
+        + '<span class="tbtns"><button class="tbtn" data-mstodo-edit data-msid="'+id+'" data-pos="'+pos+'">改</button>'
+        + '<button class="tbtn" data-mstodo-del data-msid="'+id+'" data-pos="'+pos+'">删除</button></span></div>';
+    }
+  });
+  html += '<button class="todoadd" data-mstodo-add data-msid="'+id+'">增加一项</button>';
+  return html;
+}
+function renderMySongTodos(id){
+  var box = document.querySelector('[data-mstodos="'+id+'"]');
+  if(!box) return;
+  box.innerHTML = mySongTodosHTML(id);
+  if(msTodoEdit && msTodoEdit.id===id){
+    var inp = box.querySelector("input[data-mstodo-input]");
+    if(inp){ inp.focus(); try{ inp.setSelectionRange(inp.value.length, inp.value.length); }catch(e){} }
+  }
+}
+function commitMySongTodos(id, list){
+  if(!state.mySongTodos) state.mySongTodos={};
+  state.mySongTodos[id]=list; saveProgress(); renderMySongTodos(id);
+}
+function saveMySongTodoEdit(id, pos, inputEl){
+  var list = mySongTodosFor(id).slice();
+  var v = (inputEl? inputEl.value : "").trim();
+  var wasNew = msTodoEdit && msTodoEdit.isNew;
+  msTodoEdit = null;
+  if(!v){ if(wasNew) list.splice(pos,1); commitMySongTodos(id, list); return; }
+  if(list[pos]) list[pos] = {t:v, done:list[pos].done};
+  commitMySongTodos(id, list);
+}
+function cancelMySongTodoEdit(id, pos){
+  var wasNew = msTodoEdit && msTodoEdit.isNew;
+  msTodoEdit = null;
+  if(wasNew){ var list = mySongTodosFor(id).slice(); list.splice(pos,1); commitMySongTodos(id, list); }
+  else renderMySongTodos(id);
+}
+
+/* ---- cards ---- */
+function mySongStatusChip(s, iso){
+  var r = state.mySongLearned? state.mySongLearned[s.id] : null;
+  if(!r) return '<span class="chip">未学</span>';
+  if(r.mastered) return '<span class="chip mastered">已掌握</span>';
+  if(r.due<=iso) return '<span class="chip due">待复习 · 第'+(r.stage+1)+'档</span>';
+  return '<span class="chip learned">已学会 · '+r.due.slice(5).replace("-","/")+' 复习</span>';
+}
+function mySongCardHTML(s){
+  var iso = state.sel.song;
+  var r = state.mySongLearned? state.mySongLearned[s.id] : null;
+  var html = '<div class="item'+(r?" learned":"")+'" data-mscard="'+s.id+'">'
+    + '<div class="songno">我添加的儿歌</div>'
+    + '<div class="en" style="font-size:20px"><span data-mstitle="'+s.id+'">'+esc(s.title)+'</span><span class="selftag">自加</span></div>'
+    + '<div class="vidwrap" id="mswrap-'+s.id+'"><div class="animcover" data-mscover="'+s.id+'" role="button" tabindex="0" aria-label="播放这首儿歌" style="background-image:url(\'https://i.ytimg.com/vi/'+s.vid+'/hqdefault.jpg\')"><span class="animplay" aria-hidden="true"></span></div></div>'
+    + '<div class="vidnote" data-msnote="'+s.id+'">'+MS_NOTE_DEFAULT+'</div>'
+    + '<div class="counts">'
+    + '<div class="cnt"><span>听了 <b data-cnt-mslisten="'+s.id+'">'+(s.listen||0)+'</b> 遍</span><span class="cntbtns"><button class="mini-btn accent" data-mslisten="1" data-msid="'+s.id+'">听完一遍</button><button class="mini-btn" data-mslisten="-1" data-msid="'+s.id+'">−1</button></span></div>'
+    + '<div class="cnt"><span>跟唱 <b data-cnt-mssing="'+s.id+'">'+(s.sing||0)+'</b> 次</span><span class="cntbtns"><button class="mini-btn" data-mssing="1" data-msid="'+s.id+'">跟唱一次</button><button class="mini-btn" data-mssing="-1" data-msid="'+s.id+'">−1</button></span></div>'
+    + '</div>'
+    + '<div class="todos" data-mstodos="'+s.id+'">'+mySongTodosHTML(s.id)+'</div>'
+    + '<div class="st-row">'+mySongStatusChip(s, iso)+'<span class="toggle"><button class="mini-btn'+(r?" done":"")+'" data-msitem="'+s.id+'">'+(r?"已学会 ✓":"记为学会")+'</button></span></div>'
+    + '<div class="vidcardbtns"><button class="mini-btn" data-msedit="'+s.id+'">编辑标题</button><button class="mini-btn" data-msdel="'+s.id+'">删除</button></div>';
+  if(msEditId===s.id){
+    html += '<div class="editbox open"><label>标题</label><input type="text" id="msed-title-'+s.id+'" value="'+escA(s.title)+'" />'
+      + '<div class="btnrow"><button class="mini-btn accent" data-mssave="'+s.id+'">保存</button><button class="mini-btn" data-mscancel="1">取消</button></div></div>';
+  }
+  return html + '</div>';
+}
+function renderMySongsStat(){
+  var stat = $("mySongsStat"); if(!stat) return;
+  var list = state.mySongs||[], learned=0, listen=0, sing=0;
+  list.forEach(function(s){ if(state.mySongLearned && state.mySongLearned[s.id]) learned++; listen += s.listen||0; sing += s.sing||0; });
+  stat.textContent = list.length? ("自加共 "+list.length+" 首 · 已学会 "+learned+" 首 · 听 "+listen+" 遍 · 跟唱 "+sing+" 次") : "";
+}
+function renderMySongs(){
+  var box = $("mySongsList"); if(!box) return;
+  teardownMySongPlayers();
+  var list = state.mySongs||[];
+  box.innerHTML = list.map(mySongCardHTML).join("");
+  var empty = $("mySongsEmpty");
+  if(empty) empty.style.display = list.length? "none" : "block";
+  renderMySongsStat();
+  /* No player is mounted yet — every card shows our own cover first.
+     Preload the IFrame API so a cover click starts as fast as possible. */
+  if(ytApiState==="failed") ytApiState="idle";
+  ensureYTApi();
+}
+
+/* ---- learned mark / add / edit / delete ---- */
+function toggleMySongLearned(id){
+  var s = mySongById(id); if(!s) return;
+  var iso = state.sel.song;
+  if(!state.mySongLearned) state.mySongLearned={};
+  if(state.mySongLearned[id]){
+    delete state.mySongLearned[id];
+    if(review.queue) review.queue = review.queue.filter(function(x){ return x!=="ms:"+id; });
+    toast("已取消《"+s.title+"》的学会标记");
+  } else {
+    state.mySongLearned[id] = { date:iso, stage:0, due:addDays(iso, INTERVALS[0]), lapses:0, mastered:false, reviews:0 };
+    toast("已记为学会：《"+s.title+"》 · 第一次复习排在 "+addDays(iso,1).slice(5).replace("-","月")+"日");
+  }
+  review.forDate=""; render();
+}
+function addMySong(){
+  var msg = $("msAddMsg");
+  var raw = $("msUrl").value.trim();
+  var vid = parseYTId(raw);
+  if(!raw){ msg.textContent = "先粘贴一个 YouTube 链接，再点添加。"; return; }
+  if(!vid){ msg.textContent = "这个链接认不出来：请粘贴 YouTube 视频链接（watch、youtu.be、shorts、live、embed 都可以）。"; return; }
+  if((state.mySongs||[]).some(function(s){ return s.vid===vid; })){
+    msg.textContent = "这首歌已经添加过了，没有重复添加。";
+    toast("这首歌已经在「我添加的儿歌」里了");
+    return;
+  }
+  for(var si=0; si<SONGS.length; si++){
+    if(SONGS[si][4] && ytId(SONGS[si][4])===vid){
+      msg.textContent = "这首是 40 首歌单里的第 "+(si+1)+" 首《"+SONGS[si][0]+"》，已经在排期里，不用重复添加。";
+      return;
+    }
+  }
+  var title = $("msTitle").value.trim();
+  var item = { id:"s"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名儿歌", listen:0, sing:0 };
+  state.mySongs.unshift(item);
+  $("msUrl").value = ""; $("msTitle").value = "";
+  msg.textContent = "";
+  saveProgress();
+  renderMySongs();
+  toast("已添加《"+item.title+"》");
+  /* No title given: ask YouTube's oEmbed for the song's real title and
+     fill it in when it arrives (same as the video board); the title is
+     updated in place, never by re-render, so a song playing elsewhere
+     on the board is untouched. */
+  if(!title && window.fetch){
+    try{
+      fetch("https://www.youtube.com/oembed?url="+encodeURIComponent("https://www.youtube.com/watch?v="+vid)+"&format=json")
+        .then(function(r){ return r && r.ok? r.json() : null; })
+        .then(function(d){
+          if(d && d.title){
+            item.title = d.title;
+            saveProgress();
+            var els = document.querySelectorAll('[data-mstitle="'+item.id+'"]');
+            for(var i=0;i<els.length;i++) els[i].textContent = d.title;
+          }
+        }).catch(function(){});
+    }catch(e){}
+  }
+}
+function saveMySongEdit(id){
+  var s = mySongById(id); if(!s) return;
+  var tEl = $("msed-title-"+id);
+  var t = tEl? tEl.value.trim() : "";
+  s.title = t || "未命名儿歌";
+  msEditId = null;
+  saveProgress();
+  renderMySongs();
+  toast("已保存修改");
+}
+function deleteMySong(id){
+  var s = mySongById(id);
+  if(msPlayers[id]){ try{ msPlayers[id].destroy(); }catch(e){} }
+  delete msPlayers[id]; delete msPlaying[id]; delete msPending[id];
+  clearTimeout(msTimers[id]); delete msTimers[id];
+  /* its todos and learned record go with it */
+  if(state.mySongTodos) delete state.mySongTodos[id];
+  if(state.mySongLearned) delete state.mySongLearned[id];
+  if(review.queue) review.queue = review.queue.filter(function(x){ return x!=="ms:"+id; });
+  state.mySongs = (state.mySongs||[]).filter(function(x){ return x.id!==id; });
+  if(msEditId===id) msEditId = null;
+  if(msTodoEdit && msTodoEdit.id===id) msTodoEdit = null;
+  saveProgress();
+  renderMySongs();
+  toast("已删除《"+(s? s.title : "儿歌")+"》");
+}
+$("msAddBtn").addEventListener("click", addMySong);
 
 /* ============================== PER-EPISODE TODO CHECKLIST (animation board) ============================== */
 /* Same behaviour as the per-song checklist above, one list per episode
@@ -5522,6 +6092,36 @@ document.addEventListener("click", function(e){
   if(vidDelBtn){ deleteVid(vidDelBtn.dataset.viddel); return; }
   var vidListenBtn = e.target.closest("[data-vidlisten]");
   if(vidListenBtn){ openDeepListen(vidListenBtn.dataset.vidlisten); return; }
+  var msCover = e.target.closest("[data-mscover]");
+  if(msCover){ startMySong(msCover.dataset.mscover); return; }
+  var msPlayBtn = e.target.closest("[data-mslisten],[data-mssing]");
+  if(msPlayBtn){
+    var msIsListen = msPlayBtn.dataset.mslisten!=null;
+    bumpMySong(msPlayBtn.dataset.msid, msIsListen? "listen" : "sing", +(msIsListen? msPlayBtn.dataset.mslisten : msPlayBtn.dataset.mssing));
+    return;
+  }
+  var msItemBtn = e.target.closest("[data-msitem]");
+  if(msItemBtn){ toggleMySongLearned(msItemBtn.dataset.msitem); return; }
+  var msEditBtn = e.target.closest("[data-msedit]");
+  if(msEditBtn){ msEditId = msEditBtn.dataset.msedit; renderMySongs(); return; }
+  var msSaveBtn = e.target.closest("[data-mssave]");
+  if(msSaveBtn){ saveMySongEdit(msSaveBtn.dataset.mssave); return; }
+  var msCancelBtn = e.target.closest("[data-mscancel]");
+  if(msCancelBtn){ msEditId = null; renderMySongs(); return; }
+  var msDelBtn = e.target.closest("[data-msdel]");
+  if(msDelBtn){ deleteMySong(msDelBtn.dataset.msdel); return; }
+  var msTodoToggle = e.target.closest("[data-mstodo-toggle]");
+  if(msTodoToggle){ var mti=msTodoToggle.dataset.msid, mtp=+msTodoToggle.dataset.pos; var mtl=mySongTodosFor(mti).slice(); if(mtl[mtp]){ mtl[mtp]={t:mtl[mtp].t, done:!mtl[mtp].done}; commitMySongTodos(mti, mtl); } return; }
+  var msTodoEditBtn = e.target.closest("[data-mstodo-edit]");
+  if(msTodoEditBtn){ msTodoEdit={id:msTodoEditBtn.dataset.msid, pos:+msTodoEditBtn.dataset.pos, isNew:false}; renderMySongTodos(msTodoEdit.id); return; }
+  var msTodoSaveBtn = e.target.closest("[data-mstodo-save]");
+  if(msTodoSaveBtn){ var msrow=msTodoSaveBtn.closest(".todo"); saveMySongTodoEdit(msTodoSaveBtn.dataset.msid, +msTodoSaveBtn.dataset.pos, msrow? msrow.querySelector("input[data-mstodo-input]") : null); return; }
+  var msTodoCancelBtn = e.target.closest("[data-mstodo-cancel]");
+  if(msTodoCancelBtn){ cancelMySongTodoEdit(msTodoCancelBtn.dataset.msid, +msTodoCancelBtn.dataset.pos); return; }
+  var msTodoDelBtn = e.target.closest("[data-mstodo-del]");
+  if(msTodoDelBtn){ var mdi=msTodoDelBtn.dataset.msid, mdp=+msTodoDelBtn.dataset.pos; var mdl=mySongTodosFor(mdi).slice(); var mremoved=mdl.splice(mdp,1)[0]; msTodoEdit=null; commitMySongTodos(mdi, mdl); if(mremoved) toast("已删除待办："+mremoved.t); return; }
+  var msTodoAddBtn = e.target.closest("[data-mstodo-add]");
+  if(msTodoAddBtn){ var mai=msTodoAddBtn.dataset.msid; var mal=mySongTodosFor(mai).slice(); mal.push({t:"", done:false}); if(!state.mySongTodos) state.mySongTodos={}; state.mySongTodos[mai]=mal; msTodoEdit={id:mai, pos:mal.length-1, isNew:true}; renderMySongTodos(mai); return; }
   var playBtn = e.target.closest("[data-listen],[data-sing]");
   if(playBtn){
     var isListen = playBtn.dataset.listen!=null;
@@ -5539,10 +6139,18 @@ document.addEventListener("keydown", function(e){
   if(cover && (e.key==="Enter" || e.key===" ")){ e.preventDefault(); startAnimEpisode(cover.dataset.animcover); return; }
   var vcover = e.target.closest && e.target.closest("[data-vidcover]");
   if(vcover && (e.key==="Enter" || e.key===" ")){ e.preventDefault(); startVidVideo(vcover.dataset.vidcover); return; }
+  var mscover = e.target.closest && e.target.closest("[data-mscover]");
+  if(mscover && (e.key==="Enter" || e.key===" ")){ e.preventDefault(); startMySong(mscover.dataset.mscover); return; }
   var ainp = e.target.closest && e.target.closest("input[data-atodo-input]");
   if(ainp){
     if(e.key==="Enter"){ e.preventDefault(); saveAnimTodoEdit(+ainp.dataset.idx, +ainp.dataset.pos, ainp); }
     else if(e.key==="Escape"){ cancelAnimTodoEdit(+ainp.dataset.idx, +ainp.dataset.pos); }
+    return;
+  }
+  var msinp = e.target.closest && e.target.closest("input[data-mstodo-input]");
+  if(msinp){
+    if(e.key==="Enter"){ e.preventDefault(); saveMySongTodoEdit(msinp.dataset.msid, +msinp.dataset.pos, msinp); }
+    else if(e.key==="Escape"){ cancelMySongTodoEdit(msinp.dataset.msid, +msinp.dataset.pos); }
     return;
   }
   var inp = e.target.closest && e.target.closest("input[data-todo-input]");
@@ -5633,6 +6241,17 @@ setInterval(function(){
        practice total. Per-song listen/sing counts are unaffected. */
     var tiso = todayISO();
     state.minutes.song[tiso] = (state.minutes.song[tiso]||0) + 1;
+    renderTimer();
+    if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
+  }
+  /* same for her own added songs: they play through the msPlaying
+     registry (string ids), and their seconds join the song board's
+     minutes for the actual today, exactly like the scheduled songs */
+  var anyMsPlaying=false;
+  for(var k4 in msPlaying){ if(msPlaying[k4]){ anyMsPlaying=true; break; } }
+  if(anyMsPlaying){
+    var miso = todayISO();
+    state.minutes.song[miso] = (state.minutes.song[miso]||0) + 1;
     renderTimer();
     if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
   }
