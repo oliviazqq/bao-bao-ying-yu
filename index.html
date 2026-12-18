@@ -486,6 +486,8 @@
   .dlslot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
   .dlprog{font-size:14px;color:var(--ink2);margin-top:10px}
   .dlprog b{color:var(--ink)}
+  .dltotal{font-size:14px;color:var(--ink2);margin-top:6px}
+  .dltotal b{color:var(--accent)}
   .dlrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
   .dllabel{font-size:14px;color:var(--ink2)}
   .dlrow select{padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;min-height:40px}
@@ -752,6 +754,7 @@
           <button class="mini-btn" id="dlBack">← 返回视频列表</button>
           <b id="dlTitle" style="font-size:18px;line-height:1.4"></b>
         </div>
+        <div class="dltotal" id="dlTotal"></div>
         <div class="dlprog" id="dlProg"></div>
         <div class="vidwrap" id="dlWrap" style="margin-top:12px"><div class="dlslot" id="dlYtSlot"></div><div class="dlmask on" id="dlMask" aria-hidden="true"></div></div>
         <div class="dlmaskbar" id="dlMaskBar">
@@ -800,7 +803,7 @@
             <button class="mini-btn" id="dlPrev">← 上一句</button>
             <button class="mini-btn accent" id="dlNext">这一句练完了 · 下一句 →</button>
           </div>
-          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。</p>
+          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。面板打开期间的时长计入上方「精听累计」（播放、复述、录音都算，关掉面板就停），视频卡片上也能看到这个视频一共精听了多久。</p>
           <div class="dlrow" style="margin-top:16px">
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
@@ -1432,7 +1435,7 @@ var state = {
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
-  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
+  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
@@ -3332,8 +3335,8 @@ function vidCardHTML(v){
     + '<span class="cntbtns"><button class="mini-btn accent" data-vid="1" data-vidid="'+v.id+'">看完一遍</button><button class="mini-btn" data-vid="-1" data-vidid="'+v.id+'">−1</button></span></div></div>'
     + '<div data-vidlearnrow="'+v.id+'">'+vidLearnRowInner(v)+'</div>';
   var dst = (state.vidStudy||{})[v.id];
-  if(dst && (dst.doneCount>0 || dst.pos>0 || dst.passes>0)){
-    html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">精听：进行到第 '+(dst.pos+1)+' 句 · 已完成 '+dst.doneCount+' 句'+(dst.passes? ' · 完整精听 '+dst.passes+' 遍' : '')+'</div>';
+  if(dst && (dst.doneCount>0 || dst.pos>0 || dst.passes>0 || (dst.totalSec||0)>0)){
+    html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">精听：进行到第 '+(dst.pos+1)+' 句 · 已完成 '+dst.doneCount+' 句'+(dst.passes? ' · 完整精听 '+dst.passes+' 遍' : '')+((dst.totalSec||0)>0? ' · 精听累计 '+fmtDlTotal(dst.totalSec) : '')+'</div>';
   }
   html += '<div class="vidcardbtns"><button class="mini-btn accent" data-vidlisten="'+v.id+'">精听</button><button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
   if(vidEditId===v.id){
@@ -3542,11 +3545,19 @@ $("vidAddBtn").addEventListener("click", addVideo);
      the same study record (snapshot → backup + cloud sync), the box
      re-renders from the record on every sentence switch, and
      dlRemapProgress carries notes over by time on a re-split
-     (merged sentences join their notes with a line break). */
+     (merged sentences join their notes with a line break).
+   - Whole-video listening time （精听累计）: while the panel is open,
+     a 1s ticker accrues the session's seconds (playing, retelling
+     and recording all count; time with the page hidden does not)
+     into totalSec on the same study record — flushed to the
+     snapshot every 15s and once more when the panel closes, so it
+     backs up and cloud-syncs like the rest. The panel header shows
+     「精听累计 X」live and the video card shows it too. */
 var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
   sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
   playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null,
-  maskOn:true, maskTall:false };
+  maskOn:true, maskTall:false,
+  timeBase:0, sessSec:0, timeSaved:0, timeLast:0, timeTick:null };
 var dlRec = { mr:null, stream:null, chunks:[], recording:false, discard:false, key:"", startedAt:0, tick:null, urls:[], listToken:0 };
 
 /* ---- burned-in subtitle mask preference (this device; remembered) ----
@@ -3583,9 +3594,10 @@ function dlSetStatus(html){ var el = $("dlStatus"); if(el) el.innerHTML = html; 
 function dlStudyRec(id){
   if(!state.vidStudy || typeof state.vidStudy!=="object") state.vidStudy = {};
   var st = state.vidStudy[id];
-  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, plays:{}, notes:{}, mode:"repeat" };
+  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, plays:{}, notes:{}, totalSec:0, mode:"repeat" };
   if(!st.done || typeof st.done!=="object") st.done = {};
   if(!st.plays || typeof st.plays!=="object") st.plays = {};
+  if(!(+(st.totalSec) >= 0)) st.totalSec = 0;
   if(!st.notes || typeof st.notes!=="object") st.notes = {};
   return st;
 }
@@ -3594,6 +3606,61 @@ function dlSaveStudy(){
   var st = dlStudyRec(DL.vidId);
   st.pos = DL.idx; st.mode = DL.mode; st.doneCount = Object.keys(st.done).length;
   saveProgress();
+}
+
+/* ---- whole-video deep-listening time （精听累计） ----
+   The total time she has spent in THIS video's 精听 panel, across all
+   sessions. While the panel is open a 1s ticker accrues session
+   seconds — playing, pausing to retell, and recording all count,
+   because all of it is the practice; time with the page hidden does
+   not (a backgrounded tab is not listening practice). The running
+   total lives in memory and is written into totalSec on the study
+   record every tick, flushed to the snapshot every 15s and once
+   more when the panel closes (dlTeardown), so it backs up and
+   cloud-syncs with the rest of the 精听 progress. Shown live at the
+   top of the panel and on the video's card. */
+function fmtDlTotal(sec){
+  sec = Math.max(0, Math.round(sec || 0));
+  if(sec < 60) return sec + " 秒";
+  var m = Math.floor(sec / 60), s = sec % 60;
+  if(m < 60) return s? (m + " 分 " + s + " 秒") : (m + " 分钟");
+  var h = Math.floor(m / 60); m = m % 60;
+  return h + " 小时" + (m? " " + m + " 分" : "");
+}
+function dlRenderTotalTime(){
+  var el = $("dlTotal");
+  if(!el) return;
+  el.innerHTML = "精听累计 <b>" + fmtDlTotal(DL.timeBase + DL.sessSec) + "</b><span style=\"color:var(--muted)\"> · 这个视频在精听里练的总时长</span>";
+}
+function dlTimeStart(){
+  dlTimeStop();
+  if(!DL.vidId) return;
+  var st = dlStudyRec(DL.vidId);
+  DL.timeBase = Math.max(0, +(st.totalSec) || 0);
+  DL.sessSec = 0; DL.timeSaved = 0; DL.timeLast = Date.now();
+  DL.timeTick = setInterval(dlTimeTick, 1000);
+  dlRenderTotalTime();
+}
+function dlTimeTick(){
+  if(!DL.open){ dlTimeStop(); return; }
+  var now = Date.now();
+  var dt = (now - DL.timeLast) / 1000;
+  DL.timeLast = now;
+  if(document.visibilityState === "visible" && dt > 0 && dt < 10) DL.sessSec += dt;
+  if(DL.vidId) dlStudyRec(DL.vidId).totalSec = Math.round(DL.timeBase + DL.sessSec);
+  if(DL.sessSec - DL.timeSaved >= 15) dlTimeFlush();
+  dlRenderTotalTime();
+}
+function dlTimeFlush(){
+  if(!DL.vidId) return;
+  dlStudyRec(DL.vidId).totalSec = Math.round(DL.timeBase + DL.sessSec);
+  DL.timeSaved = DL.sessSec;
+  saveProgress();
+}
+function dlTimeStop(){
+  if(DL.timeTick){ clearInterval(DL.timeTick); DL.timeTick = null; }
+  if(DL.open && DL.vidId && DL.sessSec > 0) dlTimeFlush();
+  DL.sessSec = 0; DL.timeSaved = 0;
 }
 
 /* ---- recordings: their own IndexedDB, this device only ---- */
@@ -4126,6 +4193,7 @@ function openDeepListen(id){
   dlApplyMask();
   clearInterval(DL.watch);
   DL.watch = setInterval(dlWatchTick, 150);
+  dlTimeStart();
   if(ytApiState === "failed") ytApiState = "idle";
   ensureYTApi(); dlMountPlayer();
   var dv = $("dlView");
@@ -4200,6 +4268,7 @@ function dlTeardown(){
   var dv = $("dlView");
   if(!DL.open){ if(dv) dv.style.display = "none"; return; }
   dlFlushNoteSave();
+  dlTimeStop();
   DL.open = false;
   clearInterval(DL.watch); DL.watch = null;
   clearTimeout(DL.loopTimer);
