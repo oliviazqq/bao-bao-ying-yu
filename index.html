@@ -504,6 +504,15 @@
   .dl-note-hint{font-size:12px;color:var(--muted)}
   .dl-note-input{width:100%;margin-top:8px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.6;min-height:74px;resize:vertical;font-family:inherit}
   .dl-note-input::placeholder{color:var(--muted)}
+  /* add-to-pointing form under the current sentence: a word or sentence
+     heard while listening goes straight into 我添加的单词 */
+  .dl-add-form{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .dl-add-form input{padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;min-width:0}
+  .dl-add-form input::placeholder{color:var(--muted)}
+  .dl-add-en{flex:1.6 1 200px}
+  .dl-add-cn{flex:1 1 140px}
+  .dl-add-msg{color:var(--accent);font-weight:700;font-size:14px;margin:8px 0 0}
+  .dl-add-msg:empty{display:none}
   .dlnote{font-size:13px;color:var(--muted);margin:14px 0 0;line-height:1.7}
   #dlPaste textarea{width:100%;min-height:130px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px;font-family:inherit;resize:vertical;margin-top:8px}
   .dlrecdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--accent);margin-right:7px}
@@ -787,6 +796,15 @@
               <div class="dl-note-head"><label class="dl-note-label" for="dlNoteInput">没听清的地方</label><span class="dl-note-hint" id="dlNoteHint"></span></div>
               <textarea class="dl-note-input" id="dlNoteInput" rows="3" placeholder="记下没听清的地方…"></textarea>
             </div>
+            <div class="dl-note-wrap">
+              <div class="dl-note-head"><label class="dl-note-label" for="dlAddEn">加入指物</label><span class="dl-note-hint">听到想对宝宝说的词或句子，填在这里加入指物板块「我添加的单词」</span></div>
+              <div class="dl-add-form">
+                <input type="text" id="dlAddEn" class="dl-add-en" placeholder="英文单词或句子，如 Time for milk." autocomplete="off" />
+                <input type="text" id="dlAddCn" class="dl-add-cn" placeholder="中文意思（选填）" autocomplete="off" />
+                <button class="mini-btn accent" id="dlAddBtn" style="min-height:42px;padding:8px 20px;font-size:15px">＋ 加入指物</button>
+              </div>
+              <p class="dl-add-msg" id="dlAddMsg"></p>
+            </div>
           </div>
           <div class="dlrow">
             <button class="mini-btn accent" id="dlPlay">▶ 播放这一句</button>
@@ -803,7 +821,7 @@
             <button class="mini-btn" id="dlPrev">← 上一句</button>
             <button class="mini-btn accent" id="dlNext">这一句练完了 · 下一句 →</button>
           </div>
-          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。面板打开期间的时长计入上方「精听累计」（播放、复述、录音都算，关掉面板就停），视频卡片上也能看到这个视频一共精听了多久。</p>
+          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。面板打开期间的时长计入上方「精听累计」（播放、复述、录音都算，关掉面板就停），视频卡片上也能看到这个视频一共精听了多久。听到想对宝宝说的词或句子，在当前句下面的「加入指物」框里填好（中文意思可填可不填），点按钮就进指物板块的「我添加的单词」，和自己加的词一样排进今天的新词和全部词表，学会后进复习；已经在词表里的不会重复添加。</p>
           <div class="dlrow" style="margin-top:16px">
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
@@ -4186,6 +4204,7 @@ function openDeepListen(id){
   $("dlSeg").style.display = "none";
   DL.seg = null;
   $("dlPasteText").value = "";
+  $("dlAddEn").value = ""; $("dlAddCn").value = ""; $("dlAddMsg").textContent = "";
   $("dlProg").textContent = "";
   $("dlRate").value = String(DL.rate || 1);
   dlSetStatus("正在准备播放器…");
@@ -4557,6 +4576,28 @@ $("dlRate").addEventListener("change", function(){
 $("dlRecBtn").addEventListener("click", function(){ if(dlRec.recording) dlStopRecording(true); else dlStartRecording(); });
 $("dlNoteInput").addEventListener("input", dlOnNoteInput);
 $("dlNoteInput").addEventListener("blur", dlFlushNoteSave);
+/* 加入指物： a word or sentence heard while listening joins the point
+   board's 我添加的单词 through the same core (and duplicate guard) as
+   the manual form there; the Chinese meaning is optional here. No full
+   render() — on the video board that rebuilds the hidden list and wipes
+   the playing set the 精听 session books its minutes through. The point
+   board re-renders its day items and library when she opens it, and
+   renderMyWords() keeps the (hidden) 我添加的单词 card itself current. */
+function dlAddToPoint(){
+  var en = $("dlAddEn").value.trim(), cn = $("dlAddCn").value.trim(), msg = $("dlAddMsg");
+  if(!en){ msg.textContent = "先填英文单词或句子"; $("dlAddEn").focus(); return; }
+  var res = addMyWordCore(en, cn, "", "精听添加");
+  if(!res.ok){ msg.textContent = res.dup.en + " 已经在词表里了，没有重复添加"; return; }
+  $("dlAddEn").value = ""; $("dlAddCn").value = "";
+  saveProgress(); renderMyWords();
+  msg.textContent = "已加入指物：" + en + "（已排进今天的新词和全部词表）";
+  toast("已加入指物：" + en);
+  $("dlAddEn").focus();
+}
+$("dlAddBtn").addEventListener("click", dlAddToPoint);
+["dlAddEn", "dlAddCn"].forEach(function(id){
+  $(id).addEventListener("keydown", function(e){ if(e.key === "Enter"){ e.preventDefault(); dlAddToPoint(); } });
+});
 /* per-take delete: each history row's button carries that take's own
    key, so deleting removes exactly one recording and leaves the rest */
 $("dlRecList").addEventListener("click", function(ev){
@@ -5383,14 +5424,24 @@ function findExistingWord(en){
   }
   return null;
 }
+/* Shared core for every way a word joins 我添加的单词 (the point board's
+   manual form, and the 精听 panel's 加入指物 box): the duplicate guard
+   runs here so no entry point can add the same word twice. Returns
+   {ok:true} or {ok:false, dup:<existing word>}; callers own their own
+   validation, messages and re-rendering. */
+function addMyWordCore(en, cn, ipa, note){
+  var dupW = findExistingWord(en);
+  if(dupW) return { ok:false, dup:dupW };
+  if(!Array.isArray(state.myWords)) state.myWords=[];
+  state.myWords.push({ id:"w"+Date.now().toString(36)+Math.floor(Math.random()*100000), en:en, cn:cn, ipa:ipa, note:note, learned:false });
+  return { ok:true };
+}
 function addMyWord(){
   var en=$("mwEn").value.trim(), cn=$("mwCn").value.trim(), ipa=$("mwIpa").value.trim(), note=$("mwNote").value.trim();
   if(!en){ toast("先填英文单词"); $("mwEn").focus(); return; }
   if(!cn){ toast("再填中文意思"); $("mwCn").focus(); return; }
-  var dupW = findExistingWord(en);
-  if(dupW){ toast(dupW.en+" 已经在词表里了，没有重复添加"); return; }
-  if(!Array.isArray(state.myWords)) state.myWords=[];
-  state.myWords.push({ id:"w"+Date.now().toString(36)+Math.floor(Math.random()*100000), en:en, cn:cn, ipa:ipa, note:note, learned:false });
+  var res = addMyWordCore(en, cn, ipa, note);
+  if(!res.ok){ toast(res.dup.en+" 已经在词表里了，没有重复添加"); return; }
   $("mwEn").value=""; $("mwCn").value=""; $("mwIpa").value=""; $("mwNote").value="";
   saveProgress(); render();
   toast("已添加："+en+"（已排进今天的新词和全部词表）");
