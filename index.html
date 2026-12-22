@@ -201,6 +201,12 @@
   .vidfail{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;font-size:14px;line-height:1.6;color:var(--ink2);background:var(--paper)}
   .vidnote{font-size:13px;color:var(--muted);margin-top:8px}
   .vidnote a{color:var(--accent);font-weight:700}
+  /* change-a-song's-video row + paste form on song cards （换视频 / 恢复默认） */
+  .vidsrcrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .vidsrcrow .mini-btn{min-height:36px}
+  .vidsrcnote{font-size:13px;color:var(--green);font-weight:700}
+  .vidsrcmsg{color:var(--accent);font-weight:700;font-size:14px;margin:8px 0 0}
+  .vidsrcmsg:empty{display:none}
   .novideo{margin-top:10px;font-size:13px;color:var(--muted);background:var(--paper);border:1px dashed var(--line2);border-radius:10px;padding:8px 12px}
   .counts{margin-top:12px;display:grid;gap:8px}
   .cnt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
@@ -1464,6 +1470,7 @@ var state = {
   mySongs:[],                             /* song board: songs she adds herself by pasting a YouTube link: [{id, vid, title, listen, sing}] — same card treatment as the scheduled 40 (player, counts, todos, learned mark) but in their own area; never in the 4-week schedule or the X/40 counts */
   mySongTodos:{},                         /* mySongs id -> [{t, done}] per-song checklist, defaulting to the same three todos as the 40 */
   mySongLearned:{},                       /* mySongs id -> forgetting-curve record (same shape as learned.song entries); learned my-songs join the song board's review queue as "ms:"+id — kept apart so learnedCount("song") stays X/40 */
+  songVid:{},                             /* song board: her own replacement YouTube video per scheduled song, idx -> video id — set from a card's 「换视频」, cleared by 「恢复默认」; absent = the built-in SONGS video. Counts/todos/learned are keyed by idx and never move when the source changes. (Her added songs carry the same idea on the item itself: vid = current, origVid = the link she first added.) */
   todos:{},                               /* song idx -> [{t, done}] per-song checklist */
   stepDone:{ point:{}, song:{}, read:{} },/* iso -> [bool] */
   tests:{ point:{}, song:{}, read:{} },   /* segmentIdx -> score(number correct) */
@@ -1494,7 +1501,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
@@ -1584,7 +1591,17 @@ function ensureReadDefaults(){
     s.title = typeof s.title==="string" && s.title? s.title : "未命名儿歌";
     s.listen = Math.max(0, +s.listen||0);
     s.sing = Math.max(0, +s.sing||0);
+    /* origVid = the link she first added, kept so 「恢复默认」 can undo a
+       「换视频」; older saves predate it, so their current vid is the default */
+    s.origVid = (typeof s.origVid==="string" && /^[A-Za-z0-9_-]{11}$/.test(s.origVid))? s.origVid : s.vid;
   });
+  /* replacement videos for the scheduled 40: keep only well-formed ids
+     for real song indices, and drop any that just repeat the default */
+  if(!state.songVid || typeof state.songVid!=="object") state.songVid={};
+  for(var svk in state.songVid){
+    var svIdx = +svk, svVid = state.songVid[svk];
+    if(!(svIdx>=0 && svIdx<SONGS.length) || typeof svVid!=="string" || !/^[A-Za-z0-9_-]{11}$/.test(svVid) || svVid===ytId(SONGS[svIdx][4])) delete state.songVid[svk];
+  }
   if(!state.mySongTodos || typeof state.mySongTodos!=="object") state.mySongTodos={};
   if(!state.mySongLearned || typeof state.mySongLearned!=="object") state.mySongLearned={};
   state.seededWordsV1 = !!state.seededWordsV1;
@@ -1617,6 +1634,7 @@ function applySnapshot(d){
   if(d.mySongs) state.mySongs=d.mySongs;
   if(d.mySongTodos) state.mySongTodos=d.mySongTodos;
   if(d.mySongLearned) state.mySongLearned=d.mySongLearned;
+  if(d.songVid) state.songVid=d.songVid;
   state.seededWordsV1 = !!d.seededWordsV1;
   state.seededWordsV2 = !!d.seededWordsV2;
   if(d.todos) state.todos=d.todos;
@@ -1631,7 +1649,7 @@ function applySnapshot(d){
        so song-board progress is reset; pointing-board progress is kept. */
     state.learned.song={}; state.minutes.song={}; state.revLog.song={};
     state.stepDone.song={}; state.tests.song={}; state.notes.song={}; state.focusEdit.song={};
-    state.plays={listen:{},sing:{}}; state.todos={}; state.goals.song=120;
+    state.plays={listen:{},sing:{}}; state.todos={}; state.songVid={}; state.goals.song=120;
     var sc=BOARD_CONF.song, tt=todayISO();
     state.sel.song = tt<sc.start? sc.start : tt>sc.end? sc.end : tt;
   }
@@ -2177,7 +2195,7 @@ function render(){
   saveProgress();
   $("footNote").textContent = b==="point"
     ? "指物守则：跟着宝宝的目光说 · 物品拿到眼前 20–30 厘米 · 一个词说三遍、中间停顿 · 摸一摸再说一遍 · 宝宝扭头或哭立刻停。生病、闹觉、太累的日子只保留喂奶时那一次，不补课；28 天里允许 4 天完全空白。"
-    : "儿歌练习守则：每天 2 首新歌，周五周六休息，落下不补；先听熟再跟唱，每首定一个固定动作；视频直接在页面里播放，播完会自动记一遍，也可以点「听完一遍 / 跟唱一次」手动记，卡片上随时能看到每首学了多少遍。学会的歌会按遗忘曲线排进复习队列，隔几天自己回来。唱给宝宝听时单次 1–3 分钟、宝宝扭头就停，真人唱 > 播放器。";
+    : "儿歌练习守则：每天 2 首新歌，周五周六休息，落下不补；先听熟再跟唱，每首定一个固定动作；视频直接在页面里播放，播完会自动记一遍，也可以点「听完一遍 / 跟唱一次」手动记，卡片上随时能看到每首学了多少遍。不喜欢某首歌的视频，点歌卡上的「换视频」粘贴新的 YouTube 链接即可（「我添加的儿歌」也能换），换了不影响遍数和学会记录，随时能「恢复默认」。学会的歌会按遗忘曲线排进复习队列，隔几天自己回来。唱给宝宝听时单次 1–3 分钟、宝宝扭头就停，真人唱 > 播放器。";
 }
 
 function renderTimer(){
@@ -2287,11 +2305,13 @@ function renderItems(){
     } else {
       var s=SONGS[idx];
       var listen=(state.plays.listen[idx]||0), sing=(state.plays.sing[idx]||0);
+      var curVid = songVidId(idx); /* her replacement video if she swapped one in, else the built-in */
       html += '<div class="item'+(r?" learned":"")+'"><div class="songno">第 '+(idx+1)+' 首 · 今天新歌</div>'
         + '<div class="en" style="font-size:20px">'+esc(s[0])+'</div><div class="cn">'+esc(s[1])+' · '+esc(s[2])+'</div><div class="scene">固定动作：'+esc(s[3])+'</div>'
-        + (s[4]? '<div class="vidwrap"><div class="vidslot" id="ytplayer-'+idx+'" data-video-id="'+ytId(s[4])+'" data-idx="'+idx+'"></div></div>'
+        + (curVid? '<div class="vidwrap"><div class="vidslot" id="ytplayer-'+idx+'" data-video-id="'+curVid+'" data-idx="'+idx+'"></div></div>'
                + '<div class="vidnote" data-vidnote="'+idx+'">'+VID_NOTE_DEFAULT+'</div>'
-               : '<div class="novideo">这首暂时没有核实到的官方视频链接，可以先用音频版学唱，听 / 唱进度照常统计。</div>')
+               : '<div class="novideo">这首暂时没有核实到的官方视频链接，可以先用音频版学唱，听 / 唱进度照常统计；也可以点下面「换视频」粘贴一个你找到的链接。</div>')
+        + songSrcRowHTML(idx)
         + '<div class="counts">'
         + '<div class="cnt"><span>听了 <b data-cnt-listen="'+idx+'">'+listen+'</b> 遍</span><span class="cntbtns"><button class="mini-btn accent" data-listen="1" data-idx="'+idx+'">听完一遍</button><button class="mini-btn" data-listen="-1" data-idx="'+idx+'">−1</button></span></div>'
         + '<div class="cnt"><span>跟唱 <b data-cnt-sing="'+idx+'">'+sing+'</b> 次</span><span class="cntbtns"><button class="mini-btn" data-sing="1" data-idx="'+idx+'">跟唱一次</button><button class="mini-btn" data-sing="-1" data-idx="'+idx+'">−1</button></span></div>'
@@ -2496,9 +2516,9 @@ function renderLibrary(){
       var r=state.learned[b][i], it=itemsOf(b)[i];
       var cls = r? (r.mastered? "mastered":"learned") : "";
       var tail = r? (r.mastered? "已掌握" : "下次 "+r.due.slice(5).replace("-","/")) : "";
-      var libBtn = '<button class="libitem '+cls+'" data-item="'+i+'">'+(b==="point"? wordThumbHTML(i)+" ":"")+esc(it[0])+'<small>'+esc(it[1])+(tail? " · "+tail:"")+'</small></button>';
+      var libBtn = '<button class="libitem '+cls+'" data-item="'+i+'">'+(b==="point"? wordThumbHTML(i)+" ":"")+esc(it[0])+'<small>'+esc(it[1])+(tail? " · "+tail:"")+(b==="song" && songVidCustom(i)? " · 已换视频" : "")+'</small></button>';
       if(b==="point") libBtn = '<span class="libwrap">'+libBtn+wordImgBtnsHTML("p"+i)+'</span>';
-      if(b==="song" && it[4]) libBtn = '<span class="libwrap">'+libBtn+'<button class="libplaybtn" data-libplay="'+i+'">▶ 播放</button></span><div class="libplayer" data-libplayer="'+i+'" hidden></div>';
+      if(b==="song" && songVidId(i)) libBtn = '<span class="libwrap">'+libBtn+'<button class="libplaybtn" data-libplay="'+i+'">▶ 播放</button></span><div class="libplayer" data-libplayer="'+i+'" hidden></div>';
       html += libBtn;
     });
     html += "</div></div>";
@@ -2533,6 +2553,106 @@ function range(a,z){ var out=[]; for(var i=a;i<=z;i++) out.push(i); return out; 
    out to the same video on YouTube. */
 function ytId(url){ var m=/[?&]v=([\w-]{6,})/.exec(url||""); return m? m[1] : ""; }
 var VID_NOTE_DEFAULT = "视频直接在卡片里播放，播完会自动记一遍，播放的时间也会计入今日练习。";
+/* ---- change a song's YouTube source （换视频 / 恢复默认） ----
+   Every song card — the scheduled 40 and 「我添加的儿歌」 alike — can
+   swap its video: paste a new YouTube link (parsed by the video
+   board's parseYTId, so share text works too) and the card plays
+   that video instead, through the same createBoardPlayer mount.
+   For the 40 the replacement lives in state.songVid[idx]; for her
+   own songs the item's vid changes and origVid keeps the first-added
+   link. Either way it rides the snapshot, so it persists in
+   localStorage and travels with the JSON backup and cloud sync.
+   Listen/sing counts, todos and the learned mark are keyed by song,
+   not by video, so they are untouched by a source change.
+   「恢复默认」 clears the replacement and the original video returns. */
+function songVidId(idx){
+  var custom = state.songVid? state.songVid[idx] : "";
+  return custom || ytId(SONGS[idx][4]);
+}
+function songVidCustom(idx){ return !!(state.songVid && state.songVid[idx]); }
+function songSrcRowHTML(idx){
+  var custom = songVidCustom(idx);
+  return '<div class="vidsrcrow"><button class="mini-btn" data-songsrc="'+idx+'">换视频</button>'
+    + (custom? '<span class="vidsrcnote">已换成你选的视频</span><button class="mini-btn" data-songsrc-reset="'+idx+'">恢复默认</button>' : '')
+    + '</div>'
+    + '<div class="editbox" data-songsrc-form="'+idx+'"><label>粘贴新的 YouTube 链接，这首歌以后就播这个视频</label>'
+    + '<input type="text" data-songsrc-input="'+idx+'" placeholder="粘贴 YouTube 链接（整段分享文字也可以）" autocomplete="off" />'
+    + '<p class="vidsrcmsg" data-songsrc-msg="'+idx+'"></p>'
+    + '<div class="btnrow"><button class="mini-btn accent" data-songsrc-save="'+idx+'">保存新视频</button>'
+    + '<button class="mini-btn" data-songsrc-cancel="'+idx+'">取消</button></div></div>';
+}
+function toggleSongSrcForm(idx){
+  var form = document.querySelector('[data-songsrc-form="'+idx+'"]');
+  if(!form) return;
+  form.classList.toggle("open");
+  if(form.classList.contains("open")){
+    var inp = form.querySelector("input[data-songsrc-input]");
+    if(inp) inp.focus();
+  }
+}
+function saveSongSrc(idx){
+  var inp = document.querySelector('[data-songsrc-input="'+idx+'"]');
+  var msg = document.querySelector('[data-songsrc-msg="'+idx+'"]');
+  var raw = inp? inp.value.trim() : "";
+  var vid = parseYTId(raw);
+  if(!raw){ if(msg) msg.textContent = "先粘贴一个 YouTube 链接，再点保存。"; return; }
+  if(!vid){ if(msg) msg.textContent = "这个链接认不出来：请粘贴 YouTube 视频链接（watch、youtu.be、shorts、live、embed 都可以）。"; return; }
+  if(vid===songVidId(idx)){ if(msg) msg.textContent = "这就是现在在播的视频，不用换。"; return; }
+  if(!state.songVid) state.songVid={};
+  if(vid===ytId(SONGS[idx][4])) delete state.songVid[idx];
+  else state.songVid[idx] = vid;
+  saveProgress();
+  /* re-render the day cards so the player remounts on the new video,
+     and the library so its 播放 rows follow; counts/todos/learned
+     come straight back from state, unchanged */
+  renderItems(); renderLibrary();
+  toast("已换成新视频：《"+SONGS[idx][0]+"》现在播你选的这个");
+}
+function resetSongSrc(idx){
+  if(state.songVid) delete state.songVid[idx];
+  saveProgress();
+  renderItems(); renderLibrary();
+  toast("已恢复默认视频：《"+SONGS[idx][0]+"》");
+}
+/* the same swap for one of her own added songs */
+function mySongSrcFormHTML(s){
+  return '<div class="editbox" data-mssrc-form="'+s.id+'"><label>粘贴新的 YouTube 链接，这首歌以后就播这个视频</label>'
+    + '<input type="text" data-mssrc-input="'+s.id+'" placeholder="粘贴 YouTube 链接（整段分享文字也可以）" autocomplete="off" />'
+    + '<p class="vidsrcmsg" data-mssrc-msg="'+s.id+'"></p>'
+    + '<div class="btnrow"><button class="mini-btn accent" data-mssrc-save="'+s.id+'">保存新视频</button>'
+    + '<button class="mini-btn" data-mssrc-cancel="'+s.id+'">取消</button></div></div>';
+}
+function toggleMySongSrcForm(id){
+  var form = document.querySelector('[data-mssrc-form="'+id+'"]');
+  if(!form) return;
+  form.classList.toggle("open");
+  if(form.classList.contains("open")){
+    var inp = form.querySelector("input[data-mssrc-input]");
+    if(inp) inp.focus();
+  }
+}
+function saveMySongSrc(id){
+  var s = mySongById(id); if(!s) return;
+  var inp = document.querySelector('[data-mssrc-input="'+id+'"]');
+  var msg = document.querySelector('[data-mssrc-msg="'+id+'"]');
+  var raw = inp? inp.value.trim() : "";
+  var vid = parseYTId(raw);
+  if(!raw){ if(msg) msg.textContent = "先粘贴一个 YouTube 链接，再点保存。"; return; }
+  if(!vid){ if(msg) msg.textContent = "这个链接认不出来：请粘贴 YouTube 视频链接（watch、youtu.be、shorts、live、embed 都可以）。"; return; }
+  if(vid===s.vid){ if(msg) msg.textContent = "这就是现在在播的视频，不用换。"; return; }
+  if(!s.origVid) s.origVid = s.vid;
+  s.vid = vid;
+  saveProgress();
+  renderMySongs(); /* cover thumbnail + player now use the new video */
+  toast("已换成新视频：《"+s.title+"》现在播你选的这个");
+}
+function resetMySongSrc(id){
+  var s = mySongById(id); if(!s) return;
+  if(s.origVid) s.vid = s.origVid;
+  saveProgress();
+  renderMySongs();
+  toast("已恢复默认视频：《"+s.title+"》");
+}
 var ytApiState = "idle"; /* idle | loading | ready | failed */
 var ytPlaying = {}, ytPlayers = {}, ytPending = {}, ytTimers = {};
 function setVidNote(idx, html){
@@ -2540,7 +2660,9 @@ function setVidNote(idx, html){
   if(el) el.innerHTML = html;
 }
 function ytOpenLink(idx){
-  return '<a href="'+SONGS[+idx][4]+'" target="_blank" rel="noopener">在 YouTube 打开</a>';
+  /* the error-fallback link follows the card's current source, so a
+     swapped video is the one that opens */
+  return '<a href="https://www.youtube.com/watch?v='+songVidId(+idx)+'" target="_blank" rel="noopener">在 YouTube 打开</a>';
 }
 function resetYT(){
   ytPlaying = {}; ytPlayers = {}; ytPending = {};
@@ -2676,7 +2798,7 @@ function armPlayerWatchdogs(){
 function openLibPlayer(idx){
   var box = document.querySelector('[data-libplayer="'+idx+'"]');
   if(!box) return;
-  box.innerHTML = '<div class="vidwrap"><div class="vidslot" id="ytlib-'+idx+'" data-video-id="'+ytId(SONGS[idx][4])+'" data-idx="'+idx+'"></div></div>'
+  box.innerHTML = '<div class="vidwrap"><div class="vidslot" id="ytlib-'+idx+'" data-video-id="'+songVidId(idx)+'" data-idx="'+idx+'"></div></div>'
     + '<div class="vidnote" data-libnote="'+idx+'">视频直接在这里播放，播完会自动记一遍，播放的时间也会计入今日练习。</div>';
   box.hidden = false;
   var btn = document.querySelector('[data-libplay="'+idx+'"]');
@@ -4915,7 +5037,10 @@ function mySongCardHTML(s){
     + '</div>'
     + '<div class="todos" data-mstodos="'+s.id+'">'+mySongTodosHTML(s.id)+'</div>'
     + '<div class="st-row">'+mySongStatusChip(s, iso)+'<span class="toggle"><button class="mini-btn'+(r?" done":"")+'" data-msitem="'+s.id+'">'+(r?"已学会 ✓":"记为学会")+'</button></span></div>'
-    + '<div class="vidcardbtns"><button class="mini-btn" data-msedit="'+s.id+'">编辑标题</button><button class="mini-btn" data-msdel="'+s.id+'">删除</button></div>';
+    + '<div class="vidcardbtns"><button class="mini-btn" data-mssrc="'+s.id+'">换视频</button>'
+    + (s.origVid && s.vid!==s.origVid? '<span class="vidsrcnote">已换成你选的视频</span><button class="mini-btn" data-mssrc-reset="'+s.id+'">恢复默认</button>' : '')
+    + '<button class="mini-btn" data-msedit="'+s.id+'">编辑标题</button><button class="mini-btn" data-msdel="'+s.id+'">删除</button></div>'
+    + mySongSrcFormHTML(s);
   if(msEditId===s.id){
     html += '<div class="editbox open"><label>标题</label><input type="text" id="msed-title-'+s.id+'" value="'+escA(s.title)+'" />'
       + '<div class="btnrow"><button class="mini-btn accent" data-mssave="'+s.id+'">保存</button><button class="mini-btn" data-mscancel="1">取消</button></div></div>';
@@ -4975,7 +5100,7 @@ function addMySong(){
     }
   }
   var title = $("msTitle").value.trim();
-  var item = { id:"s"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名儿歌", listen:0, sing:0 };
+  var item = { id:"s"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, origVid:vid, title:title||"未命名儿歌", listen:0, sing:0 };
   state.mySongs.unshift(item);
   $("msUrl").value = ""; $("msTitle").value = "";
   msg.textContent = "";
@@ -6302,6 +6427,14 @@ document.addEventListener("click", function(e){
   if(aTodoAddBtn){ var aai=+aTodoAddBtn.dataset.idx; var aal=animTodosFor(aai).slice(); aal.push({t:"", done:false}); state.animTodos[aai]=aal; animTodoEdit={idx:aai, pos:aal.length-1, isNew:true, box:aTodoAddBtn.closest("[data-atodos]")}; renderAnimTodos(aai); return; }
   var libPlayBtn = e.target.closest("[data-libplay]");
   if(libPlayBtn){ toggleLibPlayer(+libPlayBtn.dataset.libplay); return; }
+  var songSrcBtn = e.target.closest("[data-songsrc]");
+  if(songSrcBtn){ toggleSongSrcForm(+songSrcBtn.dataset.songsrc); return; }
+  var songSrcSaveBtn = e.target.closest("[data-songsrc-save]");
+  if(songSrcSaveBtn){ saveSongSrc(+songSrcSaveBtn.dataset.songsrcSave); return; }
+  var songSrcCancelBtn = e.target.closest("[data-songsrc-cancel]");
+  if(songSrcCancelBtn){ toggleSongSrcForm(+songSrcCancelBtn.dataset.songsrcCancel); return; }
+  var songSrcResetBtn = e.target.closest("[data-songsrc-reset]");
+  if(songSrcResetBtn){ resetSongSrc(+songSrcResetBtn.dataset.songsrcReset); return; }
   var animAllPlayBtn = e.target.closest("[data-animall-play]");
   if(animAllPlayBtn){ toggleAnimAll(+animAllPlayBtn.dataset.animallPlay); return; }
   var animWeekBtn = e.target.closest("[data-animweek]");
@@ -6348,6 +6481,14 @@ document.addEventListener("click", function(e){
   if(msCancelBtn){ msEditId = null; renderMySongs(); return; }
   var msDelBtn = e.target.closest("[data-msdel]");
   if(msDelBtn){ deleteMySong(msDelBtn.dataset.msdel); return; }
+  var msSrcBtn = e.target.closest("[data-mssrc]");
+  if(msSrcBtn){ toggleMySongSrcForm(msSrcBtn.dataset.mssrc); return; }
+  var msSrcSaveBtn = e.target.closest("[data-mssrc-save]");
+  if(msSrcSaveBtn){ saveMySongSrc(msSrcSaveBtn.dataset.mssrcSave); return; }
+  var msSrcCancelBtn = e.target.closest("[data-mssrc-cancel]");
+  if(msSrcCancelBtn){ toggleMySongSrcForm(msSrcCancelBtn.dataset.mssrcCancel); return; }
+  var msSrcResetBtn = e.target.closest("[data-mssrc-reset]");
+  if(msSrcResetBtn){ resetMySongSrc(msSrcResetBtn.dataset.mssrcReset); return; }
   var msTodoToggle = e.target.closest("[data-mstodo-toggle]");
   if(msTodoToggle){ var mti=msTodoToggle.dataset.msid, mtp=+msTodoToggle.dataset.pos; var mtl=mySongTodosFor(mti).slice(); if(mtl[mtp]){ mtl[mtp]={t:mtl[mtp].t, done:!mtl[mtp].done}; commitMySongTodos(mti, mtl); } return; }
   var msTodoEditBtn = e.target.closest("[data-mstodo-edit]");
@@ -6383,6 +6524,18 @@ document.addEventListener("keydown", function(e){
   if(ainp){
     if(e.key==="Enter"){ e.preventDefault(); saveAnimTodoEdit(+ainp.dataset.idx, +ainp.dataset.pos, ainp); }
     else if(e.key==="Escape"){ cancelAnimTodoEdit(+ainp.dataset.idx, +ainp.dataset.pos); }
+    return;
+  }
+  var srcInp = e.target.closest && e.target.closest("input[data-songsrc-input]");
+  if(srcInp){
+    if(e.key==="Enter"){ e.preventDefault(); saveSongSrc(+srcInp.dataset.songsrcInput); }
+    else if(e.key==="Escape"){ toggleSongSrcForm(+srcInp.dataset.songsrcInput); }
+    return;
+  }
+  var mssrcInp = e.target.closest && e.target.closest("input[data-mssrc-input]");
+  if(mssrcInp){
+    if(e.key==="Enter"){ e.preventDefault(); saveMySongSrc(mssrcInp.dataset.mssrcInput); }
+    else if(e.key==="Escape"){ toggleMySongSrcForm(mssrcInp.dataset.mssrcInput); }
     return;
   }
   var msinp = e.target.closest && e.target.closest("input[data-mstodo-input]");
