@@ -307,6 +307,21 @@
   .libitem.mastered{border-color:var(--green);background:var(--green);color:#fff}
   .libitem.mastered small{color:#cfe8d8}
   details.lib>summary{cursor:pointer;font-size:20px;font-weight:700;padding:6px 0;min-height:44px}
+  /* 我添加的单词 folds away like 全部词表： the title row is the
+     summary, clicking it expands / collapses the whole card (add form,
+     photo add and the list); the chevron shows which way it will go */
+  details.mwcard>summary{cursor:pointer;font-size:22px;font-weight:700;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-height:44px;padding:2px 0;list-style:none;user-select:none;-webkit-user-select:none}
+  details.mwcard>summary::-webkit-details-marker{display:none}
+  details.mwcard>summary::before{content:"";width:11px;height:11px;background:var(--accent);display:inline-block;align-self:center;flex:none}
+  details.mwcard>summary .right{margin-left:auto;font-size:14px;font-weight:400}
+  details.mwcard>summary::after{content:"▾";font-size:18px;color:var(--ink2);align-self:center;transition:transform .15s}
+  details.mwcard:not([open])>summary::after{transform:rotate(-90deg)}
+  details.mwcard[open]>summary{margin-bottom:14px}
+  details.mwcard>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  /* long spoken sentences now live in the word list too: their pills
+     wrap inside the card instead of pushing past a phone screen */
+  .libitem{max-width:100%;text-align:left;overflow-wrap:anywhere}
+  .libwrap .libitem{min-width:0}
   .foot{color:var(--muted);font-size:13px;margin-top:34px;line-height:1.8}
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);
     padding:10px 22px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:90vw;text-align:center}
@@ -1003,9 +1018,11 @@
 
   <!-- my own words: point board only; they join the day's new words, the
        review queue and the full word list, but their learned count stays
-       separate from the scheduled 100 words -->
-  <div class="card" id="myWordsCard" style="display:none">
-    <h2 class="sec">我添加的单词<span class="right" id="myWordsStat" style="color:var(--ink2)">自加共 0 个 · 已学会 0 个</span></h2>
+       separate from the scheduled 100 words. The card folds away like
+       全部词表 below (a <details> whose summary is the title row); the
+       open / closed choice is remembered in state.myWordsOpen. -->
+  <details class="card mwcard" id="myWordsCard" style="display:none" open>
+    <summary id="myWordsSummary">我添加的单词<span class="right" id="myWordsStat" style="color:var(--ink2)">自加共 0 个 · 已学会 0 个</span></summary>
     <div class="camadd">
       <button class="mini-btn accent" id="camAddBtn" style="min-height:46px;padding:10px 24px;font-size:16px">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>拍照加词
@@ -1040,7 +1057,7 @@
     </div>
     <div id="myWordsList" style="margin-top:6px"></div>
     <p id="myWordsEmpty" style="color:var(--ink2);margin:10px 0 0;display:none">还没有自己添加的单词。加进来的词会和 100 词一样出现在每天的新词里、学会后进复习、也汇总进全部词表；学会数仍单独统计，不占 100 词的进度。</p>
-  </div>
+  </details>
 
   <!-- my own songs: song board only; songs she adds herself by pasting a
        YouTube link, in their own area with the same card furniture as the
@@ -1471,6 +1488,8 @@ var state = {
   mwLearned:{},                           /* forgetting-curve records for myWords, keyed by word id: id -> {date, stage, due, lapses, mastered, reviews} — same shape as learned.point entries, kept apart so the 100-word counts stay untouched */
   seededWordsV1:false,                    /* true once the 35 mind-map words have been merged into myWords; the seed runs once, so words the user deletes stay deleted */
   seededWordsV2:false,                    /* same one-time merge for the second batch of 16 mind-map words (2026-12-16) */
+  seededWordsV3:false,                    /* same one-time merge for the daily spoken sentences practiced by voice on 2026-12-20 / 12-22 (see SEED_SENTENCES) */
+  myWordsOpen:true,                       /* whether the 我添加的单词 card is expanded; toggled by clicking its title row, remembered across opens like 全部词表 folds */
   mySongs:[],                             /* song board: songs she adds herself by pasting a YouTube link: [{id, vid, title, listen, sing}] — same card treatment as the scheduled 40 (player, counts, todos, learned mark) but in their own area; never in the 4-week schedule or the X/40 counts */
   mySongTodos:{},                         /* mySongs id -> [{t, done}] per-song checklist, defaulting to the same three todos as the 40 */
   mySongLearned:{},                       /* mySongs id -> forgetting-curve record (same shape as learned.song entries); learned my-songs join the song board's review queue as "ms:"+id — kept apart so learnedCount("song") stays X/40 */
@@ -1505,7 +1524,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
@@ -1610,6 +1629,8 @@ function ensureReadDefaults(){
   if(!state.mySongLearned || typeof state.mySongLearned!=="object") state.mySongLearned={};
   state.seededWordsV1 = !!state.seededWordsV1;
   state.seededWordsV2 = !!state.seededWordsV2;
+  state.seededWordsV3 = !!state.seededWordsV3;
+  state.myWordsOpen = state.myWordsOpen!==false; /* older saves predate the fold: default expanded, as the card always was */
   if(!state.reading || typeof state.reading!=="object") state.reading={books:{},highlights:[],view:"shelf",currentBookId:null};
   if(!state.reading.books) state.reading.books={};
   if(!state.reading.highlights) state.reading.highlights=[];
@@ -1641,6 +1662,8 @@ function applySnapshot(d){
   if(d.songVid) state.songVid=d.songVid;
   state.seededWordsV1 = !!d.seededWordsV1;
   state.seededWordsV2 = !!d.seededWordsV2;
+  state.seededWordsV3 = !!d.seededWordsV3;
+  state.myWordsOpen = d.myWordsOpen!==false;
   if(d.todos) state.todos=d.todos;
   if(d.stepDone) state.stepDone=d.stepDone;
   if(d.tests) state.tests=d.tests;
@@ -2024,6 +2047,9 @@ function renderDashboard(){
 function render(){
   var b=state.board, conf=BOARD_CONF[b], iso=state.sel[b];
   $("myWordsCard").style.display = b==="point"? "" : "none";
+  /* restore the remembered fold state (the toggle listener below keeps
+     state.myWordsOpen in step when she clicks the title row) */
+  if($("myWordsCard").open !== (state.myWordsOpen!==false)) $("myWordsCard").open = state.myWordsOpen!==false;
   $("mySongsCard").style.display = b==="song"? "" : "none";
   if(b!=="song") teardownMySongPlayers();
   var segs = b==="point"? POINT_SEGMENTS : SONG_SEGMENTS;
@@ -5522,6 +5548,136 @@ function seedMyWordsV2(){
   state.seededWordsV2 = true;
   saveProgress();
 }
+/* The third batch: the daily spoken sentences she practiced by voice
+   (2026-12-20 morning / afternoon, 2026-12-22 morning), in the
+   corrected wording, second person to the baby wherever it could be.
+   One entry per numbered sentence; slash-separated variants each get
+   their own entry (sharing the Chinese, or taking their own where the
+   list gave both), and the "also practiced" alternatives are entries
+   too. [en, cn, date + scene note]; no IPA, every sentence starts as
+   还在学, and — like every my-word — each one goes straight into the
+   day's new words and the full word list, joins the review queue once
+   learned, and never touches the X/100 counts. "Your diaper is
+   dirty." was practiced on both 12-20 and 12-22; it is listed once
+   here (under its first scene) and the merge below also dedupes
+   against the scheduled 100 and whatever she has already added
+   herself, so it can never land twice. No default photos for
+   sentences: the letter placeholder shows until she uploads her own. */
+var SEED_SENTENCES = [
+/* 12月20日上午 · 换尿布 */
+["Your diaper is dirty.","你的尿布脏了。","12月20日上午·换尿布"],
+["Your diaper is stinky.","你的尿布臭臭的。","12月20日上午·换尿布"],
+["Time to change your diaper.","该换尿布了。","12月20日上午·换尿布"],
+["Let's get you a fresh one.","我们给你换个新的。","12月20日上午·换尿布"],
+["Up we go.","起来喽。","12月20日上午·换尿布"],
+["Take off your pants.","脱掉你的裤子。","12月20日上午·换尿布"],
+["Pull your legs up.","把腿抬起来。","12月20日上午·换尿布"],
+["Lift your legs.","把腿抬起来。","12月20日上午·换尿布"],
+["Hold still, sweetie.","别动，宝贝。","12月20日上午·换尿布"],
+["Unsnap your onesie.","解开你连体衣的按扣。","12月20日上午·换尿布"],
+["I peel the tabs on both sides.","我把两边的粘扣撕开。","12月20日上午·换尿布"],
+["Now the wipe.","现在用湿巾擦。","12月20日上午·换尿布"],
+["Let's wipe you clean.","现在用湿巾擦。","12月20日上午·换尿布"],
+["I took out a new diaper.","我拿出一片新尿布。","12月20日上午·换尿布"],
+["I slide it smoothly under your bottom.","我把尿布平平地垫到你屁股下面。","12月20日上午·换尿布"],
+["I slide it through under your bottom.","我把尿布从你屁股下面穿过去。","12月20日上午·换尿布"],
+["I stick the tabs on both sides.","我把两边的粘扣粘上。","12月20日上午·换尿布"],
+["All clean.","干净啦。","12月20日上午·换尿布"],
+["I put your pants back on.","我给你把裤子穿回去。","12月20日上午·换尿布"],
+["I just put your pants back on.","我刚刚给你把裤子穿回去了。","12月20日上午·换尿布"],
+/* 12月20日下午 · 手抓球和流口水 */
+["Here's your ball.","给你球球。","12月20日下午·手抓球和流口水"],
+["No biting.","不要咬。","12月20日下午·手抓球和流口水"],
+["Don't bite the ball.","不要咬球。","12月20日下午·手抓球和流口水"],
+["Baby, you are drooling.","宝宝，你流口水了。","12月20日下午·手抓球和流口水"],
+["You're drooling, baby.","宝宝，你流口水了。","12月20日下午·手抓球和流口水"],
+["Don't drool, baby. Mommy will wipe it for you.","宝宝别流口水了，妈咪帮你擦。","12月20日下午·手抓球和流口水"],
+["Let me wipe your drool.","让我擦擦你的口水。","12月20日下午·手抓球和流口水"],
+["Let's wipe your drool.","让我擦擦你的口水。","12月20日下午·手抓球和流口水"],
+["Are you looking around?","你在到处看吗？","12月20日下午·手抓球和流口水"],
+["What do you see?","你看到了什么？","12月20日下午·手抓球和流口水"],
+["Relax, baby.","放松，宝宝。","12月20日下午·手抓球和流口水"],
+["The ball fell down.","球掉了。","12月20日下午·手抓球和流口水"],
+["The ball dropped.","球掉了。","12月20日下午·手抓球和流口水"],
+["I'll pick it up for you.","我帮你捡起来。","12月20日下午·手抓球和流口水"],
+["Where's your ball?","你的球在哪里？","12月20日下午·手抓球和流口水"],
+["Here you go.","给你。","12月20日下午·手抓球和流口水"],
+["Give it to mommy.","给妈咪。","12月20日下午·手抓球和流口水"],
+["This ball is soft.","这个球软软的。","12月20日下午·手抓球和流口水"],
+["You can squeeze it.","你可以捏它。","12月20日下午·手抓球和流口水"],
+["It has little bumps to grab.","它上面有小凸起，可以抓。","12月20日下午·手抓球和流口水"],
+["It has yellow, red, orange, blue, and purple.","它有黄色、红色、橙色、蓝色和紫色。","12月20日下午·手抓球和流口水"],
+["Look at the colors.","看看这些颜色。","12月20日下午·手抓球和流口水"],
+["Let's roll it.","我们来滚一滚。","12月20日下午·手抓球和流口水"],
+["This is a Love Every ball.","这是一个 Love Every 的球。","12月20日下午·手抓球和流口水"],
+["It's round.","它是圆的。","12月20日下午·手抓球和流口水"],
+["He's giving a big yawn.","他打了一个大哈欠。","12月20日下午·手抓球和流口水"],
+/* 12月22日早上 · 起床、冲奶、换尿布、喂奶
+   ("Your diaper is dirty." again here — already seeded above) */
+["Did you sleep well last night, Nian Nian?","念念，你昨晚睡得好吗？","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["It's time for milk.","该喝奶了。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I'm pouring water into the bottle, then add six scoops of formula.","我先往奶瓶里倒水，再加六勺奶粉。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Screw on the lid.","把瓶盖拧上。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Tighten the lid.","拧紧。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Tighten and shake the bottle.","拧紧，再摇一摇奶瓶。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I pick you up and feed you milk.","我把你抱起来喂奶。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Unfasten the diaper.","把尿布解开。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I'm fastening your diaper.","我在给你扣尿布。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I'm sliding the dirty diaper out from under you and putting a new one underneath.","我把脏尿布从你身下抽出来，再把新尿布垫进去。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I'm pressing the tabs on both sides.","我把两边的粘扣按好。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I hold you up and feed you milk.","我抱着你喂奶。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Don't cry so loud.","别哭那么大声。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Here I come, here I come.","我来了，我来了。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["You're such a good drinker.","你喝奶真棒。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Milk is dribbling down your chin.","奶顺着你的下巴流下来了。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I'm wiping the milk off your chin.","我把你下巴上的奶擦掉。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Your eyes are so big. Drink a little slower.","你眼睛睁得好大。喝慢一点。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Drink slowly.","喝慢一点。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Don't squirm.","别扭来扭去。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["What is the baby doing?","宝宝在干什么？","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["He's drinking milk.","他在喝奶。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["He's having his milk.","他在喝奶。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["You finished your milk. Rest for a bit while I wash your bottle.","你喝完奶了。休息一会儿，我去洗你的奶瓶。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I pick you up and pat your back.","我把你抱起来，拍拍你的背。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["I lay you down, then go wash your bottle.","我把你放下，然后去洗你的奶瓶。","12月22日早上·起床、冲奶、换尿布、喂奶"],
+["Wait for mommy. Can you wait a few minutes?","等一下妈妈。你能等几分钟吗？","12月22日早上·起床、冲奶、换尿布、喂奶"],
+/* 12月22日早上 · 洗脸和擦宝宝霜 */
+["It's time to wash your face.","该洗脸了。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm going to grab some wipes. One sec.","我去拿湿巾，稍等。","12月22日早上·洗脸和擦宝宝霜"],
+["Baby, wash your forehead.","宝宝，洗额头。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm washing your eyes.","我在给你洗眼睛。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm washing your nose.","我在给你洗鼻子。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm washing your chin.","我在给你洗下巴。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm going to wash your hands.","我要给你洗手。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm washing your left hand.","我在给你洗左手。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm washing your right hand.","我在给你洗右手。","12月22日早上·洗脸和擦宝宝霜"],
+["Now wash your right hand.","现在洗右手。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm going to get the baby cream.","我去拿宝宝霜。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm going to put some baby cream on you.","我要给你擦点宝宝霜。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm putting some baby cream on you now.","我现在给你擦宝宝霜。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm going to rub it on your head, on your face, and on your forehead.","我要把它擦在你的头上、脸上和额头上。","12月22日早上·洗脸和擦宝宝霜"],
+["I'm going to rub it on your nose, on your mouth, on your chin.","我要把它擦在你的鼻子、嘴巴和下巴上。","12月22日早上·洗脸和擦宝宝霜"],
+["Your skin is so good.","你的皮肤真好。","12月22日早上·洗脸和擦宝宝霜"],
+["Your skin feels so soft.","你的皮肤好软。","12月22日早上·洗脸和擦宝宝霜"],
+["You're laughing.","你在笑。","12月22日早上·洗脸和擦宝宝霜"]
+];
+/* One-time merge, same rules as batches 1 and 2, except the duplicate
+   guard is the shared findExistingWord: a sentence already in the
+   scheduled 100 or in 我添加的单词 (normalized match, so case and
+   spacing don't matter) is skipped, and because each push joins
+   myWords before the next check, a repeat inside the batch itself is
+   skipped too. The flag is set either way, so a sentence she later
+   deletes is never re-added. */
+function seedMyWordsV3(){
+  if(state.seededWordsV3) return;
+  if(!Array.isArray(state.myWords)) state.myWords=[];
+  SEED_SENTENCES.forEach(function(s, i){
+    if(findExistingWord(s[0])) return;
+    state.myWords.push({ id:"seed3-"+(i+1), en:s[0], cn:s[1], ipa:"", note:s[2], learned:false });
+  });
+  state.seededWordsV3 = true;
+  saveProgress();
+}
 var mwEditId = null;
 function myWordById(id){ var list=state.myWords||[]; for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i]; return null; }
 function renderMyWords(){
@@ -5605,6 +5761,17 @@ function addMyWord(){
   $("mwEn").focus();
 }
 $("mwAdd").addEventListener("click", addMyWord);
+/* 我添加的单词 folds like 全部词表： clicking the title row (the
+   <summary>) expands / collapses the card, and the choice is
+   remembered in state.myWordsOpen so it survives re-renders, board
+   switches and reopening the page. render() setting .open from state
+   fires this too; the guard makes that a no-op. */
+$("myWordsCard").addEventListener("toggle", function(){
+  var open = $("myWordsCard").open;
+  if((state.myWordsOpen!==false)===open) return;
+  state.myWordsOpen = open;
+  saveProgress();
+});
 $("myWordsCard").addEventListener("keydown", function(e){
   if(e.key!=="Enter") return;
   var t=e.target;
@@ -5892,7 +6059,10 @@ function camVocab(){
   WORDS.forEach(function(w){ add(w[0], w[1], w[2]); });
   if(typeof SEED_WORDS!=="undefined") SEED_WORDS.forEach(function(s){ add(s[0], s[1], s[2]); });
   if(typeof SEED_WORDS_2!=="undefined") SEED_WORDS_2.forEach(function(s){ add(s[0], s[1], s[2]); });
-  (state.myWords||[]).forEach(function(w){ add(w.en, w.cn, w.ipa); });
+  /* spoken sentences she added for talking to the baby (they end in
+     . ? or !) are not objects a photo can be of, so they stay out of
+     the recognition vocabulary — only words and short phrases go in */
+  (state.myWords||[]).forEach(function(w){ if(!/[.!?]/.test(w.en||"")) add(w.en, w.cn, w.ipa); });
   CAM_EXTRA.forEach(function(s){ add(s[0], s[1], ""); });
   return out;
 }
@@ -6762,6 +6932,7 @@ $("importFile").addEventListener("change", function(){
       if(!applySnapshot(d)) throw new Error("bad file");
       seedMyWordsV1();
       seedMyWordsV2();
+      seedMyWordsV3();
       review.forDate=""; saveProgress(); render();
       if(d.wordPhotos && typeof d.wordPhotos==="object"){
         restoreWordPhotos(d.wordPhotos, false).then(function(){
@@ -7616,6 +7787,7 @@ function syncApplyRow(row, pwd){
     if(!applySnapshot(obj.snapshot)){ syncApplying = false; throw new Error("decrypt"); }
     seedMyWordsV1();
     seedMyWordsV2();
+    seedMyWordsV3();
     review.forDate = "";
     saveProgress();
     syncLastHash = syncSnapshotHash();
@@ -7755,6 +7927,7 @@ function syncInit(){
 
 seedMyWordsV1();
 seedMyWordsV2();
+seedMyWordsV3();
 syncMyWordLearned();
 render();
 loadCustomWordImgs();
