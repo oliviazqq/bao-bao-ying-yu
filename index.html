@@ -846,7 +846,7 @@
             <button class="mini-btn" id="dlPrev">← 上一句</button>
             <button class="mini-btn accent" id="dlNext">这一句练完了 · 下一句 →</button>
           </div>
-          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。面板打开期间的时长计入上方「精听累计」（播放、复述、录音都算，关掉面板就停），视频卡片上也能看到这个视频一共精听了多久。听到想对宝宝说的词或句子，在当前句下面的「加入指物」框里填好（中文意思可填可不填），点按钮就进指物板块的「我添加的单词」，和自己加的词一样排进今天的新词和全部词表，学会后进复习；已经在词表里的不会重复添加。</p>
+          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。面板打开期间的时长计入上方「精听累计」（播放、复述、录音都算，关掉面板就停），视频卡片上也能看到这个视频一共精听了多久。听到想对宝宝说的词或句子，在当前句下面的「加入指物」框里填好（中文意思可填可不填），点按钮就进指物板块的「我添加的单词」，和自己加的词一样只出现在添加当天的「今天的新词」里，之后留在这里和全部词表里，学会后进复习；已经在词表里的不会重复添加。</p>
           <div class="dlrow" style="margin-top:16px">
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
@@ -1016,8 +1016,9 @@
     </div>
   </div>
 
-  <!-- my own words: point board only; they join the day's new words, the
-       review queue and the full word list, but their learned count stays
+  <!-- my own words: point board only; they join the new words of the
+       day they were added only, plus the review queue and the full word
+       list for good, but their learned count stays
        separate from the scheduled 100 words. The card folds away like
        全部词表 below (a <details> whose summary is the title row); the
        open / closed choice is remembered in state.myWordsOpen. -->
@@ -1056,7 +1057,7 @@
       <button class="mini-btn accent" id="mwAdd" style="min-height:42px;padding:8px 22px;font-size:15px">＋ 添加</button>
     </div>
     <div id="myWordsList" style="margin-top:6px"></div>
-    <p id="myWordsEmpty" style="color:var(--ink2);margin:10px 0 0;display:none">还没有自己添加的单词。加进来的词会和 100 词一样出现在每天的新词里、学会后进复习、也汇总进全部词表；学会数仍单独统计，不占 100 词的进度。</p>
+    <p id="myWordsEmpty" style="color:var(--ink2);margin:10px 0 0;display:none">还没有自己添加的单词。加进来的词只出现在添加当天的「今天的新词」里，之后一直留在这里和全部词表里、学会后进复习；学会数仍单独统计，不占 100 词的进度。</p>
   </details>
 
   <!-- my own songs: song board only; songs she adds herself by pasting a
@@ -1102,6 +1103,47 @@ function addDays(s,n){ var d=parseISO(s); d.setDate(d.getDate()+n); return dISO(
 function diffDays(a,b){ return Math.round((parseISO(a)-parseISO(b))/86400000); }
 function fmtDate(s){ var d=parseISO(s); return d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日 星期"+WD[d.getDay()]; }
 function todayISO(){ var d=new Date(); return dISO(d.getFullYear(), d.getMonth()+1, d.getDate()); }
+/* ---- my-words added date ----
+   A word she adds herself (手动 / 拍照 / 精听 / 种子) shows in
+   「今天的新词」 only on the day it was added; after that it lives on
+   in 「我添加的单词」 and 全部词表， and joins the review queue once
+   learned. addedDate (ISO day) on each myWords entry is what decides.
+   Entries saved before addedDate existed: recover the day from a
+   stored timestamp if there is one, else from the creation time
+   embedded in a manual/photo id ("w" + Date.now().toString(36) +
+   random digits — the base-36 timestamp is 8 chars in this era).
+   Anything else (the seeded batches) has no known added day and is
+   treated as added in the past: addedDate "" never matches a day, so
+   it does not surface in 今天的新词 again just because of this rule. */
+function validISODate(v){
+  if(typeof v!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  var d=parseISO(v);
+  return dISO(d.getFullYear(), d.getMonth()+1, d.getDate())===v;
+}
+function isoFromTimestamp(ts){
+  var n=+ts;
+  if(!isFinite(n) || n<=0) return "";
+  if(n<10000000000) n*=1000; /* seconds -> ms */
+  var d=new Date(n);
+  if(isNaN(d.getTime())) return "";
+  return dISO(d.getFullYear(), d.getMonth()+1, d.getDate());
+}
+function myWordAddedDateOf(w){
+  if(validISODate(w.addedDate)) return w.addedDate;
+  var fromTs = isoFromTimestamp(w.addedAt) || isoFromTimestamp(w.createdAt);
+  if(fromTs) return fromTs;
+  var m = /^w([0-9a-z]{8})\d+$/.exec(String(w.id||""));
+  if(m){
+    var ts = parseInt(m[1], 36);
+    if(ts>=1577836800000 && ts<=Date.now()+86400000) return isoFromTimestamp(ts);
+  }
+  return "";
+}
+/* the my-words that belong in a given day's 「今天的新词」: only the
+   ones added that very day */
+function myWordsAddedOn(iso){
+  return (state.myWords||[]).filter(function(w){ return w.addedDate===iso; });
+}
 function fmtMin(sec){ var m=Math.floor(sec/60); if(m<60) return m+"分"; var h=Math.floor(m/60); var r=m%60; return h+"小时"+(r? r+"分":""); }
 
 /* ---- pointing words: introduction order, 100 ---- */
@@ -1484,7 +1526,7 @@ var state = {
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
-  myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned}] — shown in every day's new words, the review queue and the full word list, but never in the 100-word schedule or its X/100 counts */
+  myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned,addedDate}] — shown in 今天的新词 only on addedDate (the day added; "" = added in the past, never in the day's new words), always in 我添加的单词 / the full word list, and in the review queue once learned; never in the 100-word schedule or its X/100 counts. addedDate rides the snapshot, so it backs up and syncs with the word */
   mwLearned:{},                           /* forgetting-curve records for myWords, keyed by word id: id -> {date, stage, due, lapses, mastered, reviews} — same shape as learned.point entries, kept apart so the 100-word counts stay untouched */
   seededWordsV1:false,                    /* true once the 35 mind-map words have been merged into myWords; the seed runs once, so words the user deletes stay deleted */
   seededWordsV2:false,                    /* same one-time merge for the second batch of 16 mind-map words (2026-12-16) */
@@ -1604,7 +1646,7 @@ function ensureReadDefaults(){
   }
   if(!Array.isArray(state.myWords)) state.myWords=[];
   state.myWords = state.myWords.filter(function(w){ return w && typeof w==="object" && typeof w.en==="string" && typeof w.cn==="string"; });
-  state.myWords.forEach(function(w){ w.id=String(w.id||""); w.ipa=typeof w.ipa==="string"? w.ipa : ""; w.note=typeof w.note==="string"? w.note : ""; w.learned=!!w.learned; });
+  state.myWords.forEach(function(w){ w.id=String(w.id||""); w.ipa=typeof w.ipa==="string"? w.ipa : ""; w.note=typeof w.note==="string"? w.note : ""; w.learned=!!w.learned; w.addedDate=myWordAddedDateOf(w); });
   if(!state.mwLearned || typeof state.mwLearned!=="object") state.mwLearned={};
   syncMyWordLearned();
   if(!Array.isArray(state.mySongs)) state.mySongs=[];
@@ -1821,7 +1863,7 @@ function stepsFor(board, iso){
   if(board==="point"){
     if(t==="new") return [
       {t:"先复习", m:5, d:"先做右侧的今日复习队列——遗忘曲线排到今天的词，先过一遍再学新的。"},
-      {t:"学新词", m:10, d:"今天 "+news.length+" 个新词"+((state.myWords||[]).length? "，加上 "+(state.myWords||[]).length+" 个自加词":"")+"：看音标、读出声 3 遍，想好每个词今天在哪个照护时刻用。"},
+      {t:"学新词", m:10, d:"今天 "+news.length+" 个新词"+(myWordsAddedOn(iso).length? "，加上今天添加的 "+myWordsAddedOn(iso).length+" 个自加词":"")+"：看音标、读出声 3 遍，想好每个词今天在哪个照护时刻用。"},
       {t:"在生活里用", m:0, d:"不另设时间：喂奶、换尿布、洗澡、穿衣、玩耍时顺手说，每个时刻 20–30 秒，一次只指一个。"},
       {t:"睡前记录", m:0, d:"约 1 分钟，不计入练习时长：点亮今天的 5 个指物时刻，记一行宝宝盯着看最久的是什么。"}
     ];
@@ -2305,10 +2347,13 @@ function mwStatusChip(w, iso){
 }
 function renderItems(){
   var b=state.board, iso=state.sel[b], news=newIdxFor(b, iso), t=dayTypeFor(b, iso);
-  /* point board: every user-added word joins the day's new words as-is —
-     no daily cap, no queue, no schedule date; it is simply always here,
-     next to whatever the 100-word schedule has for the day */
-  var mwAll = b==="point"? (state.myWords||[]) : [];
+  /* point board: a user-added word joins the day's new words only on
+     the day it was added (addedDate === the day on screen) — no daily
+     cap that day, and after that day it no longer appears here, so
+     each day's new words stay distinct. It stays in 我添加的单词 and
+     全部词表， and the review queue below still brings it back when
+     due once learned. */
+  var mwAll = b==="point"? myWordsAddedOn(iso) : [];
   var totalItems = news.length + mwAll.length;
   $("itemsTitle").textContent = b==="point"
     ? (totalItems? "今天的新词 · "+totalItems+" 个" : t==="test"? "今天没有新词 · 自测本周词表" : t==="final"? "今天没有新词 · 总验收" : "今天没有新词 · 只复习和应用")
@@ -4770,7 +4815,7 @@ function dlAddToPoint(){
   if(!res.ok){ msg.textContent = res.dup.en + " 已经在词表里了，没有重复添加"; return; }
   $("dlAddEn").value = ""; $("dlAddCn").value = "";
   saveProgress(); renderMyWords();
-  msg.textContent = "已加入指物：" + en + "（已排进今天的新词和全部词表）";
+  msg.textContent = "已加入指物：" + en + "（进今天的新词，之后在「我添加的单词」和全部词表里）";
   toast("已加入指物：" + en);
   $("dlAddEn").focus();
 }
@@ -5426,10 +5471,11 @@ $("planView").addEventListener("input", function(e){
 });
 
 /* ============================== MY OWN WORDS (point board) ============================== */
-/* Words the user adds herself, on top of the scheduled 100. They get the
-   same treatment as the scheduled words — they appear in every day's new
-   words, join the forgetting-curve review once learned, and are listed
-   in the full word list — but their learned records live in their own
+/* Words the user adds herself, on top of the scheduled 100. They appear
+   in 今天的新词 only on the day they were added (addedDate), join the
+   forgetting-curve review once learned, and are listed for good in
+   我添加的单词 and the full word list — but their learned records live
+   in their own
    store (state.mwLearned, keyed by word id), so they never enter
    POINT_NEW, the moments, or the X/100 counts. */
 
@@ -5504,7 +5550,7 @@ function seedMyWordsV1(){
     var key = s[0].toLowerCase();
     if(have[key]) return;
     have[key] = true;
-    state.myWords.push({ id:"seed-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false });
+    state.myWords.push({ id:"seed-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false, addedDate:todayISO() });
   });
   state.seededWordsV1 = true;
   saveProgress();
@@ -5514,7 +5560,7 @@ function seedMyWordsV1(){
    (「手机 phone」 was already in the scheduled 100, so it is not here).
    Same rules as batch 1: merged into myWords once, deduped by English
    (case-insensitive), every word starts as 还在学, and all of them go
-   straight into the daily new words and the full word list — no queue,
+   straight into that day's new words and the full word list — no queue,
    no daily cap. [en, cn, ipa, category note] */
 var SEED_WORDS_2 = [
 ["charger","充电器","/ˈtʃɑːdʒə/","日常物品"],
@@ -5543,7 +5589,7 @@ function seedMyWordsV2(){
     var key = s[0].toLowerCase();
     if(have[key]) return;
     have[key] = true;
-    state.myWords.push({ id:"seed2-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false });
+    state.myWords.push({ id:"seed2-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false, addedDate:todayISO() });
   });
   state.seededWordsV2 = true;
   saveProgress();
@@ -5556,7 +5602,8 @@ function seedMyWordsV2(){
    list gave both), and the "also practiced" alternatives are entries
    too. [en, cn, date + scene note]; no IPA, every sentence starts as
    还在学, and — like every my-word — each one goes straight into the
-   day's new words and the full word list, joins the review queue once
+   new words of the day it is seeded and the full word list, joins the
+   review queue once
    learned, and never touches the X/100 counts. "Your diaper is
    dirty." was practiced on both 12-20 and 12-22; it is listed once
    here (under its first scene) and the merge below also dedupes
@@ -5673,7 +5720,7 @@ function seedMyWordsV3(){
   if(!Array.isArray(state.myWords)) state.myWords=[];
   SEED_SENTENCES.forEach(function(s, i){
     if(findExistingWord(s[0])) return;
-    state.myWords.push({ id:"seed3-"+(i+1), en:s[0], cn:s[1], ipa:"", note:s[2], learned:false });
+    state.myWords.push({ id:"seed3-"+(i+1), en:s[0], cn:s[1], ipa:"", note:s[2], learned:false, addedDate:todayISO() });
   });
   state.seededWordsV3 = true;
   saveProgress();
@@ -5700,6 +5747,7 @@ function renderMyWords(){
       return;
     }
     var meta = [];
+    if(w.addedDate) meta.push(w.addedDate.slice(5).replace("-","/")+" 添加");
     if(w.ipa) meta.push(esc(w.ipa));
     if(w.note) meta.push(esc(w.note));
     var rec = state.mwLearned? state.mwLearned[w.id] : null;
@@ -5746,7 +5794,7 @@ function addMyWordCore(en, cn, ipa, note){
   var dupW = findExistingWord(en);
   if(dupW) return { ok:false, dup:dupW };
   if(!Array.isArray(state.myWords)) state.myWords=[];
-  state.myWords.push({ id:"w"+Date.now().toString(36)+Math.floor(Math.random()*100000), en:en, cn:cn, ipa:ipa, note:note, learned:false });
+  state.myWords.push({ id:"w"+Date.now().toString(36)+Math.floor(Math.random()*100000), en:en, cn:cn, ipa:ipa, note:note, learned:false, addedDate:todayISO() });
   return { ok:true };
 }
 function addMyWord(){
@@ -5757,7 +5805,7 @@ function addMyWord(){
   if(!res.ok){ toast(res.dup.en+" 已经在词表里了，没有重复添加"); return; }
   $("mwEn").value=""; $("mwCn").value=""; $("mwIpa").value=""; $("mwNote").value="";
   saveProgress(); render();
-  toast("已添加："+en+"（已排进今天的新词和全部词表）");
+  toast("已添加："+en+"（进今天的新词，之后在「我添加的单词」和全部词表里）");
   $("mwEn").focus();
 }
 $("mwAdd").addEventListener("click", addMyWord);
@@ -5792,7 +5840,7 @@ document.addEventListener("click", function(e){
     var en2=get("en"), cn2=get("cn");
     if(!en2){ toast("英文单词不能为空"); return; }
     if(!cn2){ toast("中文意思不能为空"); return; }
-    w2.en=en2; w2.cn=cn2; w2.ipa=get("ipa"); w2.note=get("note");
+    w2.en=en2; w2.cn=cn2; w2.ipa=get("ipa"); w2.note=get("note"); /* editing never moves addedDate: the word stays a new word of the day it was first added */
     mwEditId=null; saveProgress(); render(); toast("已保存修改");
     return;
   }
@@ -6514,7 +6562,7 @@ function camConfirmAdd(){
   }
   if(!Array.isArray(state.myWords)) state.myWords=[];
   var id="w"+Date.now().toString(36)+Math.floor(Math.random()*100000);
-  state.myWords.push({ id:id, en:en, cn:cn, ipa:ipa, note:"拍照添加", learned:false });
+  state.myWords.push({ id:id, en:en, cn:cn, ipa:ipa, note:"拍照添加", learned:false, addedDate:todayISO() });
   saveProgress();
   var blob=CAM.stickerBlob || CAM.photoBlob;
   var finish=function(msg){ camClose(); render(); toast(msg); };
@@ -6523,12 +6571,12 @@ function camConfirmAdd(){
       if(customWordImgs[id]) URL.revokeObjectURL(customWordImgs[id]);
       customWordImgs[id]=URL.createObjectURL(blob);
       if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
-      finish("已添加："+en+"（已排进今天的新词和全部词表）");
+      finish("已添加："+en+"（进今天的新词，之后在「我添加的单词」和全部词表里）");
     }).catch(function(){
       finish("已添加："+en+"，但这张图没存下（存储空间不足），之后可以用「换我的图片」补上");
     });
   } else {
-    finish("已添加："+en+"（已排进今天的新词和全部词表）");
+    finish("已添加："+en+"（进今天的新词，之后在「我添加的单词」和全部词表里）");
   }
 }
 
