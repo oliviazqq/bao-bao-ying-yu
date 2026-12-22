@@ -1114,7 +1114,14 @@ function todayISO(){ var d=new Date(); return dISO(d.getFullYear(), d.getMonth()
    random digits — the base-36 timestamp is 8 chars in this era).
    Anything else (the seeded batches) has no known added day and is
    treated as added in the past: addedDate "" never matches a day, so
-   it does not surface in 今天的新词 again just because of this rule. */
+   it does not surface in 今天的新词 again just because of this rule.
+   One exception: the 91 spoken sentences (seed3) are not past adds —
+   she asked for them on 2026-12-22, so that fixed day is their
+   addedDate: they show in 今天的新词 on 2026-12-22 and not from the
+   next day on. It is a fixed date, never the day the page happens to
+   be opened, so opening this version tomorrow does not resurrect
+   them as that day's new words. */
+var SEED3_ADDED_DATE = "2026-12-22";
 function validISODate(v){
   if(typeof v!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   var d=parseISO(v);
@@ -1130,6 +1137,9 @@ function isoFromTimestamp(ts){
 }
 function myWordAddedDateOf(w){
   if(validISODate(w.addedDate)) return w.addedDate;
+  /* seed3 entries saved before addedDate existed (or already migrated
+     to "" by the past-adds rule): backfill the day she asked for them */
+  if(/^seed3-\d+$/.test(String(w.id||""))) return SEED3_ADDED_DATE;
   var fromTs = isoFromTimestamp(w.addedAt) || isoFromTimestamp(w.createdAt);
   if(fromTs) return fromTs;
   var m = /^w([0-9a-z]{8})\d+$/.exec(String(w.id||""));
@@ -5550,7 +5560,9 @@ function seedMyWordsV1(){
     var key = s[0].toLowerCase();
     if(have[key]) return;
     have[key] = true;
-    state.myWords.push({ id:"seed-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false, addedDate:todayISO() });
+    /* past batch: addedDate "" keeps it out of 今天的新词 whenever this
+       seed first runs; it lives in 我添加的单词 / 全部词表 / review */
+    state.myWords.push({ id:"seed-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false, addedDate:"" });
   });
   state.seededWordsV1 = true;
   saveProgress();
@@ -5559,9 +5571,10 @@ function seedMyWordsV1(){
 /* The second batch: 16 words from the user's 2026-12-16 mind map
    (「手机 phone」 was already in the scheduled 100, so it is not here).
    Same rules as batch 1: merged into myWords once, deduped by English
-   (case-insensitive), every word starts as 还在学, and all of them go
-   straight into that day's new words and the full word list — no queue,
-   no daily cap. [en, cn, ipa, category note] */
+   (case-insensitive), every word starts as 还在学. Both batches are
+   past adds (addedDate ""), so they sit in 我添加的单词 and the full
+   word list and join review once learned, but never surface in
+   今天的新词. [en, cn, ipa, category note] */
 var SEED_WORDS_2 = [
 ["charger","充电器","/ˈtʃɑːdʒə/","日常物品"],
 ["notebook","笔记本","/ˈnəʊtbʊk/","日常物品"],
@@ -5589,7 +5602,8 @@ function seedMyWordsV2(){
     var key = s[0].toLowerCase();
     if(have[key]) return;
     have[key] = true;
-    state.myWords.push({ id:"seed2-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false, addedDate:todayISO() });
+    /* past batch, same as batch 1: addedDate "" — never a day's new word */
+    state.myWords.push({ id:"seed2-"+s[0].replace(/\s+/g,"-"), en:s[0], cn:s[1], ipa:s[2], note:s[3], learned:false, addedDate:"" });
   });
   state.seededWordsV2 = true;
   saveProgress();
@@ -5601,10 +5615,11 @@ function seedMyWordsV2(){
    their own entry (sharing the Chinese, or taking their own where the
    list gave both), and the "also practiced" alternatives are entries
    too. [en, cn, date + scene note]; no IPA, every sentence starts as
-   还在学, and — like every my-word — each one goes straight into the
-   new words of the day it is seeded and the full word list, joins the
-   review queue once
-   learned, and never touches the X/100 counts. "Your diaper is
+   还在学. She asked for this batch on 2026-12-22, so that is every
+   entry's addedDate (SEED3_ADDED_DATE): they are that day's new
+   words, and from the next day on they live only in 我添加的单词 and
+   the full word list, join the review queue once learned, and never
+   touch the X/100 counts. "Your diaper is
    dirty." was practiced on both 12-20 and 12-22; it is listed once
    here (under its first scene) and the merge below also dedupes
    against the scheduled 100 and whatever she has already added
@@ -5720,7 +5735,10 @@ function seedMyWordsV3(){
   if(!Array.isArray(state.myWords)) state.myWords=[];
   SEED_SENTENCES.forEach(function(s, i){
     if(findExistingWord(s[0])) return;
-    state.myWords.push({ id:"seed3-"+(i+1), en:s[0], cn:s[1], ipa:"", note:s[2], learned:false, addedDate:todayISO() });
+    /* fixed added day (the day she asked for them), not todayISO():
+       a first open after 2026-12-22 must not make them that day's
+       new words */
+    state.myWords.push({ id:"seed3-"+(i+1), en:s[0], cn:s[1], ipa:"", note:s[2], learned:false, addedDate:SEED3_ADDED_DATE });
   });
   state.seededWordsV3 = true;
   saveProgress();
