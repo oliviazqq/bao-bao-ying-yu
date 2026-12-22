@@ -212,11 +212,15 @@
   .cnt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
   .cnt b{font-size:22px;font-variant-numeric:tabular-nums}
   .cntbtns{margin-left:auto;display:flex;gap:6px}
-  .libwrap{display:inline-flex;align-items:center;gap:6px}
+  .libwrap{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
   .libplaybtn{border:none;background:none;font:inherit;font-size:13px;color:var(--accent);font-weight:700;padding:4px 2px;min-height:32px;cursor:pointer;white-space:nowrap}
   .libplayer{flex:0 0 100%;max-width:560px}
   .libplayer[hidden]{display:none}
   .libplayer .vidwrap{margin-top:2px}
+  /* 全部 40 首列表里展开的换视频表单：整行展开，和列表播放器同宽；
+     关闭时 .editbox 本身 display:none，不占位、不打断歌单排布 */
+  .editbox.libsrcform{flex:0 0 100%;max-width:560px;margin-top:2px}
+  .editbox.libsrcform label{margin-top:2px}
 
   /* animation overview: compact rows like the song board's 全部歌单 —
      title + play button only; the player/counts/todos expand in place */
@@ -2195,7 +2199,7 @@ function render(){
   saveProgress();
   $("footNote").textContent = b==="point"
     ? "指物守则：跟着宝宝的目光说 · 物品拿到眼前 20–30 厘米 · 一个词说三遍、中间停顿 · 摸一摸再说一遍 · 宝宝扭头或哭立刻停。生病、闹觉、太累的日子只保留喂奶时那一次，不补课；28 天里允许 4 天完全空白。"
-    : "儿歌练习守则：每天 2 首新歌，周五周六休息，落下不补；先听熟再跟唱，每首定一个固定动作；视频直接在页面里播放，播完会自动记一遍，也可以点「听完一遍 / 跟唱一次」手动记，卡片上随时能看到每首学了多少遍。不喜欢某首歌的视频，点歌卡上的「换视频」粘贴新的 YouTube 链接即可（「我添加的儿歌」也能换），换了不影响遍数和学会记录，随时能「恢复默认」。学会的歌会按遗忘曲线排进复习队列，隔几天自己回来。唱给宝宝听时单次 1–3 分钟、宝宝扭头就停，真人唱 > 播放器。";
+    : "儿歌练习守则：每天 2 首新歌，周五周六休息，落下不补；先听熟再跟唱，每首定一个固定动作；视频直接在页面里播放，播完会自动记一遍，也可以点「听完一遍 / 跟唱一次」手动记，卡片上随时能看到每首学了多少遍。不喜欢某首歌的视频，点歌卡上或下方「全部 40 首」列表里那首歌旁边的「换视频」，粘贴新的 YouTube 链接即可（「我添加的儿歌」也能换），两处是同一首歌、换一次两边都变，换了不影响遍数和学会记录，随时能「恢复默认」。学会的歌会按遗忘曲线排进复习队列，隔几天自己回来。唱给宝宝听时单次 1–3 分钟、宝宝扭头就停，真人唱 > 播放器。";
 }
 
 function renderTimer(){
@@ -2518,7 +2522,19 @@ function renderLibrary(){
       var tail = r? (r.mastered? "已掌握" : "下次 "+r.due.slice(5).replace("-","/")) : "";
       var libBtn = '<button class="libitem '+cls+'" data-item="'+i+'">'+(b==="point"? wordThumbHTML(i)+" ":"")+esc(it[0])+'<small>'+esc(it[1])+(tail? " · "+tail:"")+(b==="song" && songVidCustom(i)? " · 已换视频" : "")+'</small></button>';
       if(b==="point") libBtn = '<span class="libwrap">'+libBtn+wordImgBtnsHTML("p"+i)+'</span>';
-      if(b==="song" && songVidId(i)) libBtn = '<span class="libwrap">'+libBtn+'<button class="libplaybtn" data-libplay="'+i+'">▶ 播放</button></span><div class="libplayer" data-libplayer="'+i+'" hidden></div>';
+      if(b==="song"){
+        /* 全部 40 首每首都有「换视频」（已换的另有「恢复默认」，歌名后
+           也有「已换视频」标记），和今日歌卡共用 state.songVid、同一套
+           表单与保存逻辑（scope="lib" 区分两处同歌的表单）；保存/恢复后
+           renderItems + renderLibrary 一起重绘，两处播放与标记同步 */
+        libBtn = '<span class="libwrap">'+libBtn
+          + (songVidId(i)? '<button class="libplaybtn" data-libplay="'+i+'">▶ 播放</button>' : '')
+          + '<button class="libplaybtn" data-songsrc="'+i+'" data-songsrc-scope="lib">换视频</button>'
+          + (songVidCustom(i)? '<button class="libplaybtn" data-songsrc-reset="'+i+'" data-songsrc-scope="lib">恢复默认</button>' : '')
+          + '</span>'
+          + (songVidId(i)? '<div class="libplayer" data-libplayer="'+i+'" hidden></div>' : '')
+          + songSrcFormHTML(i, "lib", "libsrcform");
+      }
       html += libBtn;
     });
     html += "</div></div>";
@@ -2554,10 +2570,15 @@ function range(a,z){ var out=[]; for(var i=a;i<=z;i++) out.push(i); return out; 
 function ytId(url){ var m=/[?&]v=([\w-]{6,})/.exec(url||""); return m? m[1] : ""; }
 var VID_NOTE_DEFAULT = "视频直接在卡片里播放，播完会自动记一遍，播放的时间也会计入今日练习。";
 /* ---- change a song's YouTube source （换视频 / 恢复默认） ----
-   Every song card — the scheduled 40 and 「我添加的儿歌」 alike — can
-   swap its video: paste a new YouTube link (parsed by the video
-   board's parseYTId, so share text works too) and the card plays
-   that video instead, through the same createBoardPlayer mount.
+   Every song — on its day card, in the 全部 40 首 library list, and
+   「我添加的儿歌」 alike — can swap its video: paste a new YouTube
+   link (parsed by the video board's parseYTId, so share text works
+   too) and that song plays the new video instead, through the same
+   createBoardPlayer mount. The day card and the library row are two
+   doors into the same state.songVid[idx]: their forms carry
+   data-songsrc-scope="card"|"lib" so toggling/saving from one place
+   never touches the other's form, and saving re-renders both places
+   so playback and the 已换视频 marker stay in sync.
    For the 40 the replacement lives in state.songVid[idx]; for her
    own songs the item's vid changes and origVid keeps the first-added
    link. Either way it rides the snapshot, so it persists in
@@ -2570,19 +2591,26 @@ function songVidId(idx){
   return custom || ytId(SONGS[idx][4]);
 }
 function songVidCustom(idx){ return !!(state.songVid && state.songVid[idx]); }
+function songSrcFormHTML(idx, scope, extraClass){
+  scope = scope || "card";
+  return '<div class="editbox'+(extraClass? " "+extraClass : "")+'" data-songsrc-form="'+idx+'" data-songsrc-scope="'+scope+'"><label>粘贴新的 YouTube 链接，这首歌以后就播这个视频</label>'
+    + '<input type="text" data-songsrc-input="'+idx+'" data-songsrc-scope="'+scope+'" placeholder="粘贴 YouTube 链接（整段分享文字也可以）" autocomplete="off" />'
+    + '<p class="vidsrcmsg" data-songsrc-msg="'+idx+'" data-songsrc-scope="'+scope+'"></p>'
+    + '<div class="btnrow"><button class="mini-btn accent" data-songsrc-save="'+idx+'" data-songsrc-scope="'+scope+'">保存新视频</button>'
+    + '<button class="mini-btn" data-songsrc-cancel="'+idx+'" data-songsrc-scope="'+scope+'">取消</button></div></div>';
+}
 function songSrcRowHTML(idx){
   var custom = songVidCustom(idx);
-  return '<div class="vidsrcrow"><button class="mini-btn" data-songsrc="'+idx+'">换视频</button>'
-    + (custom? '<span class="vidsrcnote">已换成你选的视频</span><button class="mini-btn" data-songsrc-reset="'+idx+'">恢复默认</button>' : '')
+  return '<div class="vidsrcrow"><button class="mini-btn" data-songsrc="'+idx+'" data-songsrc-scope="card">换视频</button>'
+    + (custom? '<span class="vidsrcnote">已换成你选的视频</span><button class="mini-btn" data-songsrc-reset="'+idx+'" data-songsrc-scope="card">恢复默认</button>' : '')
     + '</div>'
-    + '<div class="editbox" data-songsrc-form="'+idx+'"><label>粘贴新的 YouTube 链接，这首歌以后就播这个视频</label>'
-    + '<input type="text" data-songsrc-input="'+idx+'" placeholder="粘贴 YouTube 链接（整段分享文字也可以）" autocomplete="off" />'
-    + '<p class="vidsrcmsg" data-songsrc-msg="'+idx+'"></p>'
-    + '<div class="btnrow"><button class="mini-btn accent" data-songsrc-save="'+idx+'">保存新视频</button>'
-    + '<button class="mini-btn" data-songsrc-cancel="'+idx+'">取消</button></div></div>';
+    + songSrcFormHTML(idx, "card");
 }
-function toggleSongSrcForm(idx){
-  var form = document.querySelector('[data-songsrc-form="'+idx+'"]');
+function songSrcEl(part, idx, scope){
+  return document.querySelector('[data-songsrc-'+part+'="'+idx+'"][data-songsrc-scope="'+(scope||"card")+'"]');
+}
+function toggleSongSrcForm(idx, scope){
+  var form = songSrcEl("form", idx, scope);
   if(!form) return;
   form.classList.toggle("open");
   if(form.classList.contains("open")){
@@ -2590,9 +2618,9 @@ function toggleSongSrcForm(idx){
     if(inp) inp.focus();
   }
 }
-function saveSongSrc(idx){
-  var inp = document.querySelector('[data-songsrc-input="'+idx+'"]');
-  var msg = document.querySelector('[data-songsrc-msg="'+idx+'"]');
+function saveSongSrc(idx, scope){
+  var inp = songSrcEl("input", idx, scope);
+  var msg = songSrcEl("msg", idx, scope);
   var raw = inp? inp.value.trim() : "";
   var vid = parseYTId(raw);
   if(!raw){ if(msg) msg.textContent = "先粘贴一个 YouTube 链接，再点保存。"; return; }
@@ -2603,15 +2631,19 @@ function saveSongSrc(idx){
   else state.songVid[idx] = vid;
   saveProgress();
   /* re-render the day cards so the player remounts on the new video,
-     and the library so its 播放 rows follow; counts/todos/learned
-     come straight back from state, unchanged */
+     and the library so its 播放 rows and 已换视频 marker follow;
+     counts/todos/learned come straight back from state, unchanged.
+     Saved from the library list, the row's player opens in place on
+     the new video so the change is visible right where she made it. */
   renderItems(); renderLibrary();
+  if(scope==="lib" && songVidId(idx)) openLibPlayer(idx);
   toast("已换成新视频：《"+SONGS[idx][0]+"》现在播你选的这个");
 }
-function resetSongSrc(idx){
+function resetSongSrc(idx, scope){
   if(state.songVid) delete state.songVid[idx];
   saveProgress();
   renderItems(); renderLibrary();
+  if(scope==="lib" && songVidId(idx)) openLibPlayer(idx);
   toast("已恢复默认视频：《"+SONGS[idx][0]+"》");
 }
 /* the same swap for one of her own added songs */
@@ -6428,13 +6460,13 @@ document.addEventListener("click", function(e){
   var libPlayBtn = e.target.closest("[data-libplay]");
   if(libPlayBtn){ toggleLibPlayer(+libPlayBtn.dataset.libplay); return; }
   var songSrcBtn = e.target.closest("[data-songsrc]");
-  if(songSrcBtn){ toggleSongSrcForm(+songSrcBtn.dataset.songsrc); return; }
+  if(songSrcBtn){ toggleSongSrcForm(+songSrcBtn.dataset.songsrc, songSrcBtn.dataset.songsrcScope); return; }
   var songSrcSaveBtn = e.target.closest("[data-songsrc-save]");
-  if(songSrcSaveBtn){ saveSongSrc(+songSrcSaveBtn.dataset.songsrcSave); return; }
+  if(songSrcSaveBtn){ saveSongSrc(+songSrcSaveBtn.dataset.songsrcSave, songSrcSaveBtn.dataset.songsrcScope); return; }
   var songSrcCancelBtn = e.target.closest("[data-songsrc-cancel]");
-  if(songSrcCancelBtn){ toggleSongSrcForm(+songSrcCancelBtn.dataset.songsrcCancel); return; }
+  if(songSrcCancelBtn){ toggleSongSrcForm(+songSrcCancelBtn.dataset.songsrcCancel, songSrcCancelBtn.dataset.songsrcScope); return; }
   var songSrcResetBtn = e.target.closest("[data-songsrc-reset]");
-  if(songSrcResetBtn){ resetSongSrc(+songSrcResetBtn.dataset.songsrcReset); return; }
+  if(songSrcResetBtn){ resetSongSrc(+songSrcResetBtn.dataset.songsrcReset, songSrcResetBtn.dataset.songsrcScope); return; }
   var animAllPlayBtn = e.target.closest("[data-animall-play]");
   if(animAllPlayBtn){ toggleAnimAll(+animAllPlayBtn.dataset.animallPlay); return; }
   var animWeekBtn = e.target.closest("[data-animweek]");
@@ -6528,8 +6560,8 @@ document.addEventListener("keydown", function(e){
   }
   var srcInp = e.target.closest && e.target.closest("input[data-songsrc-input]");
   if(srcInp){
-    if(e.key==="Enter"){ e.preventDefault(); saveSongSrc(+srcInp.dataset.songsrcInput); }
-    else if(e.key==="Escape"){ toggleSongSrcForm(+srcInp.dataset.songsrcInput); }
+    if(e.key==="Enter"){ e.preventDefault(); saveSongSrc(+srcInp.dataset.songsrcInput, srcInp.dataset.songsrcScope); }
+    else if(e.key==="Escape"){ toggleSongSrcForm(+srcInp.dataset.songsrcInput, srcInp.dataset.songsrcScope); }
     return;
   }
   var mssrcInp = e.target.closest && e.target.closest("input[data-mssrc-input]");
