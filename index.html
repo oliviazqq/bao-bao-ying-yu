@@ -1824,6 +1824,14 @@ function stateSnapshot(){
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
 function ensureReadDefaults(){
+  /* every board the timer can book to needs its minutes bucket and a
+     goal, whatever vintage the restored snapshot is — a missing
+     bucket made the timer tick throw and the bar never move */
+  ["point","song","read","anim","video","plan","dash"].forEach(function(bb){
+    if(!state.minutes[bb] || typeof state.minutes[bb]!=="object") state.minutes[bb]={};
+    if(!state.goals[bb]) state.goals[bb]=BOARD_CONF[bb].goalDefault;
+    if(!state.sel[bb]) state.sel[bb]=todayISO();
+  });
   if(!state.minutes.read) state.minutes.read={};
   if(!state.goals.read) state.goals.read=30;
   if(!state.learned.read) state.learned.read={};
@@ -2041,8 +2049,12 @@ function saveProgress(){
     if(raw) applySnapshot(JSON.parse(raw));
   }catch(e){ storageOK=false; }
 })();
-window.addEventListener("beforeunload", saveProgress);
-document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden") saveProgress(); });
+/* settle the running timer before saving on the way out, so locking
+   the phone or closing the page mid-practice keeps the seconds
+   already practiced (bookTimerElapsed is declared with the timer
+   code below; function declarations hoist) */
+window.addEventListener("beforeunload", function(){ bookTimerElapsed(); saveProgress(); });
+document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden"){ bookTimerElapsed(); saveProgress(); } });
 
 /* ============================== HELPERS ============================== */
 function $(id){ return document.getElementById(id); }
@@ -2545,27 +2557,31 @@ function render(){
     : "儿歌练习守则：每天 2 首新歌，周五周六休息，落下不补；先听熟再跟唱，每首定一个固定动作；视频直接在页面里播放，播完会自动记一遍，也可以点「听完一遍 / 跟唱一次」手动记，卡片上随时能看到每首学了多少遍。不喜欢某首歌的视频，点歌卡上或下方「全部 40 首」列表里那首歌旁边的「换视频」，粘贴新的 YouTube 链接即可（「我添加的儿歌」也能换），两处是同一首歌、换一次两边都变，换了不影响遍数和学会记录，随时能「恢复默认」。学会的歌会按遗忘曲线排进复习队列，隔几天自己回来。唱给宝宝听时单次 1–3 分钟、宝宝扭头就停，真人唱 > 播放器。";
 }
 
+/* the top timer line shows seconds too, so the count visibly moves
+   from the first second instead of sitting on 0分 for a whole minute
+   (which read as "the timer isn't counting") */
+function fmtTimerSec(sec){
+  sec=Math.max(0, Math.round(sec||0));
+  var m=Math.floor(sec/60), s=sec%60;
+  if(m>=60) return fmtMin(sec)+(s? s+"秒" : "");
+  return m+"分"+(s? s+"秒" : "");
+}
 function renderTimer(){
-  var b=state.board, iso=state.sel[b];
-  /* Every board except pointing books every second to the actual
-     today — the manual timer and the video auto-timing alike — and
-     has no day of its own to browse, so its top timer always shows
-     TODAY's total. While browsing an older day on the song / anim
-     boards to re-play its content, the bar keeps counting what is
-     being practiced right now instead of sitting on that old day's
-     frozen number (which read as "the timer never updates after
-     playing"). This must hold for the non-schedule boards too: the
-     plan board once kept showing the day its saved sel was frozen
-     on (12/14, seen on 12/16) because nothing ever refreshed
-     sel.plan. Pointing is the one exception: its per-day records
-     (moments, steps) are managed for the selected day on the page,
-     and the load-time reset returns that selection to today on a
-     new day. */
-  if(b!=="point") iso = todayISO();
-  var sec = state.minutes[b][iso]||0, goalMin = state.goals[b], goalSec = goalMin*60;
-  $("timerLine").innerHTML = (iso===todayISO()? "今日练习 " : fmtDate(iso)+" 练习 ")+"<b>"+fmtMin(sec)+"</b> / "+goalMin+"分钟";
+  var b=state.board, selIso=state.sel[b], iso=todayISO();
+  /* Every board books every second to the actual today — the manual
+     timer and the video auto-timing alike — so the top timer always
+     shows TODAY's total, pointing included. It used to show the
+     SELECTED day on the pointing board (its per-day records are
+     managed for that day), but whenever the selection sat on another
+     day — browsing yesterday, or a same-day cloud snapshot carrying
+     yesterday's selection — the bar sat frozen on that day's number
+     while the seconds landed on today, which read as "指物计时不能
+     计算了". The week bars below still follow the selected day. */
+  if(!state.minutes[b]) state.minutes[b]={};
+  var sec = state.minutes[b][iso]||0, goalMin = state.goals[b]||BOARD_CONF[b].goalDefault, goalSec = goalMin*60;
+  $("timerLine").innerHTML = "今日练习 <b>"+fmtTimerSec(sec)+"</b> / "+goalMin+"分钟";
   $("timerBar").style.width = Math.min(100, sec/goalSec*100)+"%";
-  $("timerStatus").textContent = state.timer.running? "计时中…" : (sec>=goalSec? "这一天已练满" : (sec>0? "已记录 "+fmtMin(sec) : "还没开始"));
+  $("timerStatus").textContent = state.timer.running? "计时中…" : (sec>=goalSec? "这一天已练满" : (sec>0? "已记录 "+fmtTimerSec(sec) : "还没开始"));
   $("timerBtn").textContent = state.timer.running? "暂停计时" : "开始计时";
   $("timerBtn").classList.toggle("running", state.timer.running);
   if(document.activeElement!==$("goalInput")) $("goalInput").value = goalMin;
@@ -2575,8 +2591,8 @@ function renderTimer(){
   if(b==="read"||b==="anim"||b==="video"||b==="plan"||b==="dash"){ win = [addDays(todayISO(),-6), todayISO()]; }
   else {
     var segs = b==="point"? POINT_SEGMENTS : SONG_SEGMENTS;
-    var seg = segs[segmentOf(b, iso)];
-    win = segWindow(seg, iso);
+    var seg = segs[segmentOf(b, selIso)];
+    win = segWindow(seg, selIso);
   }
   var html="", cur=win[0];
   while(cur<=win[1]){
@@ -7334,7 +7350,36 @@ $("nextDay").addEventListener("click", function(){ shiftDay(1); });
 $("todayBtn").addEventListener("click", function(){ var b=state.board, conf=BOARD_CONF[b]; var t=todayISO(); state.sel[b]= t<conf.start? conf.start : t>conf.end? conf.end : t; render(); });
 
 /* timer */
+/* Book however many whole seconds have elapsed since the last tick
+   to the current board's today. Called by the 1s interval AND
+   whenever the timer stops or the page goes away (pause tap,
+   visibilitychange, beforeunload): on a phone the interval is
+   suspended while the screen is locked or another app is in front —
+   exactly how pointing practice happens — so relying on the interval
+   alone lost the whole stretch when she came back and tapped pause
+   before the next tick fired. Same booking rule as the video
+   auto-timing below: seconds land on the actual today, not the
+   schedule day on screen. (The reading board's per-book readSec is a
+   per-book total, not per-day, and is unaffected.) A timeline hiccup
+   must never block the accounting or the display, hence the guard. */
+function bookTimerElapsed(){
+  if(!state.timer.running) return 0;
+  var now=Date.now();
+  var delta=Math.floor((now-state.timer.lastTick)/1000);
+  if(delta<=0) return 0;
+  state.timer.lastTick = now - ((now-state.timer.lastTick)%1000);
+  var b=state.board, iso=todayISO();
+  if(!state.minutes[b]) state.minutes[b]={};
+  state.minutes[b][iso] = (state.minutes[b][iso]||0) + delta;
+  if(b!=="dash"){ try{ tlTick(b, delta, tlTimerTitles(b)); }catch(e){} }
+  if(b==="read" && reader.bookId && state.reading.books[reader.bookId]){
+    state.reading.books[reader.bookId].readSec += delta;
+    var rt=$("readerBookTime"); if(rt) rt.textContent = "本书已读 "+fmtMin(state.reading.books[reader.bookId].readSec);
+  }
+  return delta;
+}
 $("timerBtn").addEventListener("click", function(){
+  if(state.timer.running) bookTimerElapsed(); /* settle first, then pause */
   state.timer.running = !state.timer.running;
   state.timer.lastTick = Date.now();
   renderTimer();
@@ -7344,23 +7389,7 @@ var lastTimerSave = 0;
 setInterval(function(){
   var now=Date.now();
   if(state.timer.running){
-    var delta=Math.floor((now-state.timer.lastTick)/1000);
-    if(delta<=0) return;
-    state.timer.lastTick = now - ((now-state.timer.lastTick)%1000);
-    var b=state.board;
-    /* Same booking rule as the video auto-timing below: the manual
-       timer also books to the actual today, not to the schedule day
-       currently selected — time practiced today counts for today,
-       whichever day's content is on screen. (The reading board's
-       per-book readSec below is a per-book total, not per-day, and is
-       unaffected.) */
-    var iso=todayISO();
-    state.minutes[b][iso] = (state.minutes[b][iso]||0) + delta;
-    if(b!=="dash") tlTick(b, delta, tlTimerTitles(b));
-    if(b==="read" && reader.bookId && state.reading.books[reader.bookId]){
-      state.reading.books[reader.bookId].readSec += delta;
-      var rt=$("readerBookTime"); if(rt) rt.textContent = "本书已读 "+fmtMin(state.reading.books[reader.bookId].readSec);
-    }
+    if(bookTimerElapsed()<=0) return;
     renderTimer();
     if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
     return;
