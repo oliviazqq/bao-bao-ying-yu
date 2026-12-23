@@ -235,6 +235,13 @@
   .animallbox{max-width:640px;margin-top:6px}
   .animallbox[hidden]{display:none}
   #animAllBody[hidden]{display:none}
+  .animseason{margin-top:20px}
+  .animseason:first-child{margin-top:4px}
+  .animseasonhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--line);padding-bottom:6px}
+  .animseasonhead b{font-size:17px}
+  .animseasonhead .asnote{color:var(--ink2);font-size:14px}
+  .animseasonhead .asprog{margin-left:auto;font-size:14px;color:var(--ink2);white-space:nowrap}
+  .animseasonbody[hidden]{display:none}
 
   /* per-song todo checklist */
   .todos{margin-top:14px;border-top:1px dashed var(--line);padding-top:8px}
@@ -484,6 +491,42 @@
   .dashprog .dp-head{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--ink2)}
   .dashprog .dp-head b{color:var(--ink);font-variant-numeric:tabular-nums}
 
+  /* ---------- study timeline (dashboard) ---------- */
+  :root{--tl-point:#dd7a26;--tl-song:#d95d8f;--tl-read:#3a7bd5;--tl-anim:#2e9e5b;--tl-video:#7c5cd6;--tl-plan:#9a7f63;
+    --tl-point-soft:#fbeedd;--tl-song-soft:#fbe7ef;--tl-read-soft:#e3edfb;--tl-anim-soft:#e0f2e6;--tl-video-soft:#ece6fb;--tl-plan-soft:#f3ead9}
+  @media (prefers-color-scheme: dark){:root{--tl-point:#f0a35e;--tl-song:#ef93b8;--tl-read:#82b1ec;--tl-anim:#6fce97;--tl-video:#b39df0;--tl-plan:#c4a87f;
+    --tl-point-soft:#453117;--tl-song-soft:#472634;--tl-read-soft:#233650;--tl-anim-soft:#1f3a29;--tl-video-soft:#322a52;--tl-plan-soft:#3a2f1e}}
+  .tl-legend{display:flex;gap:8px 16px;flex-wrap:wrap;margin:2px 0 14px;font-size:13px;color:var(--ink2)}
+  .tl-legend span{display:inline-flex;align-items:center;gap:6px}
+  .tl-legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .tl-dayline{font-size:17px;font-weight:700;margin-top:12px}
+  .tl-dayline span{color:var(--ink2);font-size:14px;font-weight:400;margin-left:8px}
+  .tl-list{position:relative;margin-top:6px}
+  .tl-list::before{content:"";position:absolute;left:103px;top:14px;bottom:14px;width:2px;background:var(--line2);border-radius:2px}
+  .tl-row{display:flex;gap:14px;padding:7px 0;align-items:stretch}
+  .tl-time{flex:none;width:86px;text-align:right;padding-top:10px;font-variant-numeric:tabular-nums}
+  .tl-time .tt-range{font-size:15px;font-weight:700;line-height:1.35}
+  .tl-time .tt-dur{font-size:13px;color:var(--ink2);margin-top:1px}
+  .tl-dot{flex:none;width:14px;display:flex;justify-content:center;padding-top:14px;position:relative;z-index:1}
+  .tl-dot i{width:12px;height:12px;border-radius:50%;border:2px solid var(--paper);box-shadow:0 0 0 1px var(--line2)}
+  .tl-card{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:11px 14px;background:var(--paper2)}
+  .tl-card .tc-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .tl-chip{font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;color:var(--ink)}
+  .tl-live{font-size:12px;font-weight:700;color:var(--green)}
+  .tl-card .tc-sum{font-size:15px;color:var(--ink);margin-top:5px;line-height:1.6;overflow-wrap:anywhere}
+  .tl-card .tc-sum:empty{display:none}
+  .tl-empty{color:var(--ink2);font-size:15px;margin:8px 0 2px;line-height:1.7}
+  .tl-fallback{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .tl-fb{border:1px solid var(--line);background:var(--paper2);border-radius:12px;padding:10px 14px;font-size:15px}
+  .tl-fb b{font-variant-numeric:tabular-nums}
+  .tl-note{color:var(--muted);font-size:13px;margin-top:12px;line-height:1.7}
+  @media (max-width:560px){
+    .tl-list::before{left:73px}
+    .tl-time{width:58px}
+    .tl-time .tt-range{font-size:13px}
+    .tl-row{gap:9px}
+  }
+
   /* ---------- cloud sync (dashboard) ---------- */
   .syncpwdrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   .syncpwdrow input{flex:1;min-width:220px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px}
@@ -628,9 +671,9 @@
     <button class="boardtab" id="tabAnim" role="tab" data-board="anim">
       <div class="bt-k">板块四 · 陪宝宝看</div>
       <div class="bt-t">动画</div>
-      <div class="bt-s">Yakka Dee! 第一季 · 19 集 · 每天学 2 集 · 10 个学习日学完（12/6 – 12/17）· 每集约 2 分钟 · 视频直接嵌在页面里</div>
+      <div class="bt-s">Yakka Dee! 全 7 季 · 可播 137 集 · 每天 4 集 · 连续 35 天（12/23 – 1/26）· 每集约 2 分钟 · 视频直接嵌在页面里</div>
       <div class="bt-bar"><i id="animProgBar" style="width:0%"></i></div>
-      <div class="bt-p" id="animProgText">已看 0 / 19 集 · 累计观看 0 遍</div>
+      <div class="bt-p" id="animProgText">已看 0 / 137 集 · 累计观看 0 遍</div>
     </button>
     <button class="boardtab" id="tabVid" role="tab" data-board="video">
       <div class="bt-k">板块五 · 家长自学</div>
@@ -736,7 +779,7 @@
   <!-- animation board -->
   <div id="animView" style="display:none;margin-top:28px">
     <div class="readstats" id="animStats" style="grid-template-columns:repeat(auto-fit,minmax(168px,1fr))"></div>
-    <p style="color:var(--ink2);margin:0 0 16px">和儿歌板块一样的看法：先点周、再点日期，下面就是那一天要学的集。每天学 2 集，周一到周四 + 周日是学习日，周五、周六休息，从 12 月 6 日到 12 月 17 日，10 个学习日学完。合集共 21 集，其中 2 集 YouTube 已下架 / 不可播，未收录；下面是能正常播放的 19 集。</p>
+    <p style="color:var(--ink2);margin:0 0 16px">点上面的日期格子，下面就是那一天要看的集。Yakka Dee! 共 7 季（第 1–6 季单词季、第七季 Sounds 字母季），YouTube 官方频道能播的单集共 137 集，全部排上了：每天 4 集，连续 35 天，从 12 月 23 日到 1 月 26 日看完（最后一天 1 集），不分周末。缺的几集是 YouTube 上没有单集、没法播，未收录：第 1 季 Banana、第 6 季其余 7 集、第七季字母 Z。</p>
     <div class="weeks" id="animWeekPills"></div>
     <div class="days" id="animDayCells"></div>
     <div class="daynav">
@@ -746,11 +789,11 @@
     </div>
     <div id="animDayContent" style="margin-top:24px"></div>
     <div class="card" style="margin-top:24px">
-      <h2 class="sec">按周进度</h2>
+      <h2 class="sec">排期进度</h2>
       <div id="animWeeks"></div>
     </div>
     <div style="margin-top:28px">
-      <h2 class="sec">全部动画总览<span class="right" style="color:var(--ink2)">共 19 集 · 按合集顺序 · 点一集的「▶ 播放」就在原地展开看，遍数和待办跟上面按天看的是同一份</span><button class="mini-btn" id="animAllToggle">收起</button></h2>
+      <h2 class="sec">全部动画总览<span class="right" style="color:var(--ink2)">共 137 集 · 按季分组，点季名旁的「展开」看那一季 · 点一集的「▶ 播放」就在原地展开看，遍数和待办跟上面按天看的是同一份</span><button class="mini-btn" id="animAllToggle">收起</button></h2>
       <div id="animAllBody"><div id="animAllList"></div></div>
     </div>
   </div>
@@ -925,9 +968,26 @@
           <button class="mini-btn" id="syncUseLocal">用本机覆盖云端</button>
         </div>
       </div>
-      <p class="syncnote">同步内容：全部板块的进度、自加单词、启蒙规划、视频列表，以及你上传的单词照片。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
+      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、启蒙规划、视频列表，以及你上传的单词照片。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
     </div>
     <div class="dashtotal" id="dashTotal"></div>
+    <div class="card">
+      <h2 class="sec"><span id="tlTitle">今日学习时间轴</span><span class="right" id="tlTotal" style="color:var(--ink2)"></span></h2>
+      <div class="tl-legend" aria-label="板块颜色">
+        <span><i style="background:var(--tl-point)"></i>指物</span>
+        <span><i style="background:var(--tl-song)"></i>儿歌</span>
+        <span><i style="background:var(--tl-read)"></i>读书</span>
+        <span><i style="background:var(--tl-anim)"></i>动画</span>
+        <span><i style="background:var(--tl-video)"></i>视频学习</span>
+      </div>
+      <div class="daynav" style="margin-top:0">
+        <button id="tlPrevDay">前一天</button>
+        <button id="tlTodayBtn">回到今天</button>
+        <button id="tlNextDay">后一天</button>
+      </div>
+      <div class="tl-dayline" id="tlDayLine"></div>
+      <div id="tlBody"></div>
+    </div>
     <div class="card">
       <h2 class="sec">今日总览<span class="right" id="dashTodayTotal" style="color:var(--ink2)"></span></h2>
       <div class="dashgrid" id="dashTodayGrid"></div>
@@ -1504,9 +1564,9 @@ var BOARD_CONF = {
   read:{ title:"读书 · 英语启蒙书架", start:"2026-01-01", end:"2027-12-31", total:0, unit:"本",
     kicker:"导入 PDF / EPUB 在工具里直接读 · 关掉再打开回到上次位置 · 读书计时和上方计时器是同一个",
     goalDefault:30, itemName:"书", libTitle:"重点句库" },
-  anim:{ title:"动画 · Yakka Dee! 第一季（Series 1）", start:"2026-12-06", end:"2026-12-17", total:19, unit:"集",
-    kicker:"Yakka Dee! 频道《Series 1 | Yakka Dee!》· 每集教一个词「Can You Say X?」· 每天 2 集 · 学习日：周一到周四 + 周日 · 周五周六休息 · 12 月 6 日 – 17 日，10 个学习日学完 19 集 · 视频直接嵌在页面里播放，播完自动记一遍",
-    goalDefault:15, itemName:"集", libTitle:"全部 19 集" },
+  anim:{ title:"动画 · Yakka Dee! 全 7 季", start:"2026-12-23", end:"2027-01-26", total:137, unit:"集",
+    kicker:"Yakka Dee! 共 7 季 · YouTube 可播 137 集（第 1–6 季每集教一个词「Can You Say X?」，第七季 Sounds 每集一个字母）· 每天 4 集 · 连续 35 天（12 月 23 日 – 1 月 26 日）看完，最后一天 1 集 · 视频直接嵌在页面里播放，播完自动记一遍",
+    goalDefault:15, itemName:"集", libTitle:"全部 137 集" },
   video:{ title:"视频学习 · 我收藏的 YouTube 视频", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
     kicker:"自己收藏的亲子场景、日常生活英语视频 · 粘贴链接就能添加 · 点封面就在卡片里播放，播完自动记一遍 · 能把内容讲给宝宝听了，就算学会",
     goalDefault:15, itemName:"视频", libTitle:"" },
@@ -1556,6 +1616,8 @@ var state = {
      books: id -> {id,title,type:'pdf'|'epub',totalPages,totalChapters,page,chapter,cfi,fontSize,readSec,finished,addedAt}
      highlights: [{id,bookId,bookTitle,text,loc,createdAt}] */
   reading:{ books:{}, highlights:[], view:"shelf", currentBookId:null },
+  studySessions:[],                       /* study timeline （总看板）: [{id, board, start, end, sec, titles:[], acts:{label:{n,u}}}] — one entry per continuous study stretch, start/end are epoch ms, sec is the seconds actually booked while it ran (a merged short gap counts in the clock span, not in sec); titles name what was studied (song / book / video / new words), acts count what was done （听完 X 遍， 精听完成 X 句， 指物打卡 X 次…). Recorded from the day this feature shipped (tlSince); older days only have per-day minute totals. Rides the snapshot, so it backs up and cloud-syncs like everything else */
+  tlSince:"",                             /* ISO day the study timeline started recording (set on first open of the timeline version) */
   timer:{ running:false, lastTick:0 }
 };
 (function initSel(){
@@ -1566,7 +1628,187 @@ var state = {
   if(t>=BOARD_CONF.song.start && t<=BOARD_CONF.song.end) state.sel.song = t;
   else if(t < BOARD_CONF.song.start) state.sel.song = BOARD_CONF.song.start;
   else state.sel.song = BOARD_CONF.song.end;
+  state.tlSince = todayISO(); /* timeline recording starts today unless a saved snapshot carries an earlier start */
 })();
+
+/* ============================== STUDY TIMELINE （总看板 · 今日学习时间轴） ============================== */
+/* One card per continuous study stretch on the dashboard: when it
+   started, when it ended, how long, which board (colour), and what
+   was done. Sessions are recorded alongside the EXISTING accounting —
+   every place that already books seconds to state.minutes (the manual
+   timer, playing videos on the song / animation / video boards) also
+   feeds tlTick, and the places that already count an achievement
+   （听完一遍， 看完一遍， 指物打卡， 精听完成一句， 存重点句…) also feed
+   tlAct. Nothing about the minute accounting itself changes.
+   A stretch stays "open" in state.studySessions while it runs (its
+   end/sec keep updating, saved by the same throttled saveProgress),
+   so closing the page mid-study loses nothing. Coming back to the
+   same board within TL_MERGE_MS extends the same stretch instead of
+   starting a fragment; a different board in between, a longer gap,
+   or a new calendar day starts a new one. Recording begins the day
+   this version first opens (state.tlSince) — earlier days only have
+   per-day minute totals, and the timeline says so honestly. */
+var TL_BOARDS = {
+  point:{ name:"指物",     color:"var(--tl-point)", soft:"var(--tl-point-soft)", idle:"指物练习" },
+  song: { name:"儿歌",     color:"var(--tl-song)",  soft:"var(--tl-song-soft)",  idle:"儿歌练习" },
+  read: { name:"读书",     color:"var(--tl-read)",  soft:"var(--tl-read-soft)",  idle:"读书" },
+  anim: { name:"动画",     color:"var(--tl-anim)",  soft:"var(--tl-anim-soft)",  idle:"陪宝宝看动画" },
+  video:{ name:"视频学习", color:"var(--tl-video)", soft:"var(--tl-video-soft)", idle:"看视频学习" },
+  plan: { name:"启蒙规划", color:"var(--tl-plan)",  soft:"var(--tl-plan-soft)",  idle:"启蒙规划" }
+};
+var TL_MERGE_MS = 5*60*1000;   /* same board again within 5 minutes = same stretch */
+var tlDay = null;              /* ISO day the timeline is showing; null = today */
+function tlDayISO(){ return tlDay || todayISO(); }
+function tlLocalISO(ms){ var d=new Date(ms); return dISO(d.getFullYear(), d.getMonth()+1, d.getDate()); }
+/* the stretch this board's activity belongs to right now: the latest
+   one if it is the same board, same calendar day, and ended within
+   the merge window; otherwise a fresh stretch starting now */
+function tlSessionFor(board, now){
+  if(!TL_BOARDS[board]) return null;
+  if(!Array.isArray(state.studySessions)) state.studySessions=[];
+  var list=state.studySessions, last=list[list.length-1];
+  if(last && last.board===board && now-last.end<=TL_MERGE_MS && tlLocalISO(last.end)===tlLocalISO(now)){
+    if(now>last.end) last.end=now;
+    return last;
+  }
+  var sess={ id:"tl"+now.toString(36)+Math.floor(Math.random()*99999), board:board,
+    start:now, end:now, sec:0, titles:[], acts:{} };
+  list.push(sess);
+  if(list.length>4000) state.studySessions=list.slice(-4000);
+  return sess;
+}
+function tlAddTitles(sess, titles){
+  if(!sess || !titles) return;
+  (Array.isArray(titles)? titles : [titles]).forEach(function(t){
+    if(t && sess.titles.indexOf(t)<0 && sess.titles.length<12) sess.titles.push(t);
+  });
+}
+/* seconds booked by the existing accounting, mirrored into the
+   stretch; titles (what is playing / being read) are noted once */
+function tlTick(board, secDelta, titles){
+  if(!(secDelta>0)) return;
+  var sess=tlSessionFor(board, Date.now());
+  if(!sess) return;
+  sess.sec += secDelta;
+  tlAddTitles(sess, titles);
+}
+/* one counted achievement inside a stretch （听完 1 遍， 指物打卡 1 次…) */
+function tlAct(board, label, unit, title){
+  var sess=tlSessionFor(board, Date.now());
+  if(!sess) return;
+  tlAddTitles(sess, title);
+  if(label){
+    var a=sess.acts[label] || (sess.acts[label]={ n:0, u:unit||"" });
+    a.n++;
+  }
+}
+/* what is playing right now, per board, for the stretch's titles */
+function tlPlayingTitles(board){
+  var out=[];
+  if(board==="song"){
+    for(var k in ytPlaying){ if(ytPlaying[k] && SONGS[+k]) out.push("《"+SONGS[+k][0]+"》"); }
+    for(var k2 in msPlaying){ if(msPlaying[k2]){ var ms=mySongById(k2); if(ms) out.push("《"+ms.title+"》"); } }
+  } else if(board==="anim"){
+    for(var k3 in animPlaying){ if(animPlaying[k3]){ var ep=EPISODES[animKeyIdx(k3)]; if(ep) out.push("《"+animTitle(ep)+"》"); } }
+  } else if(board==="video"){
+    for(var k4 in vidPlaying){ if(vidPlaying[k4]){ var v=vidById(k4); if(v) out.push("《"+v.title+"》"); } }
+  }
+  return out;
+}
+/* titles for a manual-timer stretch: the open book, today's new
+   pointing words, or whatever video is playing under the timer */
+function tlTimerTitles(board){
+  if(board==="read"){
+    var bk=(typeof curBook==="function")? curBook() : null;
+    return bk? ["《"+bk.title+"》"] : null;
+  }
+  if(board==="point"){
+    var idxs=POINT_NEW[todayISO()]||[];
+    if(!idxs.length) return null;
+    return ["今日新词 "+idxs.length+" 个："+idxs.map(function(i){ return WORDS[i][0]; }).join("、")];
+  }
+  var t=tlPlayingTitles(board);
+  return t.length? t : null;
+}
+function tlClock(ms){ var d=new Date(ms); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+function tlDurText(sec){
+  sec=Math.round(sec||0);
+  if(sec<=0) return "";
+  if(sec<60) return "不到 1 分钟";
+  return fmtMin(sec);
+}
+function tlSummary(sess){
+  var parts=sess.titles.slice();
+  for(var k in sess.acts){ var a=sess.acts[k]; parts.push(k+" "+a.n+(a.u? " "+a.u : "")); }
+  if(!parts.length) parts.push(TL_BOARDS[sess.board].idle);
+  return parts.join(" · ");
+}
+/* stretches that started on the given day, minus fragments too short
+   to mean anything (a few seconds of playback with nothing counted) */
+function tlSessionsFor(iso){
+  return (state.studySessions||[]).filter(function(x){
+    return tlLocalISO(x.start)===iso && (x.sec>=30 || Object.keys(x.acts).length>0);
+  }).sort(function(a,b){ return a.start-b.start; });
+}
+function renderTimeline(){
+  var iso=tlDayISO(), t=todayISO(), isToday=iso===t;
+  $("tlTitle").textContent = isToday? "今日学习时间轴" : "学习时间轴";
+  var daySec=dashDaySec(iso);
+  $("tlTotal").textContent = (isToday? "今日" : "当天")+"总时长 "+fmtMin(daySec);
+  var d=parseISO(iso);
+  $("tlDayLine").innerHTML = (d.getMonth()+1)+"月"+d.getDate()+"日 星期"+WD[d.getDay()]
+    + (isToday? "<span>今天 · 从早到晚，每段学习一张卡</span>" : "<span>从早到晚，每段学习一张卡</span>");
+  var sessions=tlSessionsFor(iso), html="";
+  if(sessions.length){
+    var now=Date.now(), sumSec=0;
+    html += '<div class="tl-list">';
+    sessions.forEach(function(x){
+      sumSec += x.sec;
+      var conf=TL_BOARDS[x.board];
+      var range = tlClock(x.start)===tlClock(x.end)? tlClock(x.start) : tlClock(x.start)+"–"+tlClock(x.end);
+      var live = isToday && x.sec>0 && now-x.end<90000;
+      html += '<div class="tl-row">'
+        + '<div class="tl-time"><div class="tt-range">'+range+'</div>'
+        + (tlDurText(x.sec)? '<div class="tt-dur">'+tlDurText(x.sec)+'</div>' : '')+'</div>'
+        + '<div class="tl-dot"><i style="background:'+conf.color+'"></i></div>'
+        + '<div class="tl-card"><div class="tc-head">'
+        + '<span class="tl-chip" style="background:'+conf.soft+'">'+conf.name+'</span>'
+        + (live? '<span class="tl-live">进行中</span>' : '')
+        + '</div><div class="tc-sum">'+esc(tlSummary(x))+'</div></div></div>';
+    });
+    html += '</div>';
+    /* part of the day was booked before the timeline existed (the
+       launch day, or a day only partly covered): say so plainly */
+    var unaccounted = daySec - sumSec;
+    if(unaccounted>180){
+      html += '<p class="tl-note">这一天还有约 '+fmtMin(unaccounted)+' 是时间轴开始记录之前练的，只记了总分钟，没有具体时段。</p>';
+    }
+  } else {
+    /* no stretches that day: show the per-board minute totals that
+       do exist, and note when specific times began being recorded */
+    var order=["point","song","read","anim","video","plan"], boxes="";
+    order.forEach(function(b){
+      var sec=dashSec(b, iso);
+      if(sec>0) boxes += '<div class="tl-fb"><span class="tl-chip" style="background:'+TL_BOARDS[b].soft+'">'+TL_BOARDS[b].name+'</span> <b>'+fmtMin(sec)+'</b></div>';
+    });
+    var since=state.tlSince||t, sd=parseISO(since);
+    var sinceText=(sd.getMonth()+1)+"月"+sd.getDate()+"日";
+    if(boxes){
+      html += '<div class="tl-fallback">'+boxes+'</div>'
+        + '<p class="tl-note">这一天只记了各板块的总分钟，没有具体时段——学习时间轴从 '+sinceText+' 起开始记录每段的开始和结束时间。</p>';
+    } else if(iso>t){
+      html += '<p class="tl-empty">这一天还没到，到了那天学的每一段都会按时间排在这里。</p>';
+    } else if(isToday){
+      html += '<p class="tl-empty">今天还没有学习记录。去任意板块开始计时、播放儿歌或视频、精听、读书，或者在指物板块点亮一个指物时刻，这一段就会出现在这里。</p>';
+    } else {
+      html += '<p class="tl-empty">这一天没有学习记录。学习时间轴从 '+sinceText+' 起开始记录每段的具体时间。</p>';
+    }
+  }
+  $("tlBody").innerHTML = html;
+}
+$("tlPrevDay").addEventListener("click", function(){ tlDay=addDays(tlDayISO(),-1); renderTimeline(); });
+$("tlNextDay").addEventListener("click", function(){ tlDay=addDays(tlDayISO(),1); renderTimeline(); });
+$("tlTodayBtn").addEventListener("click", function(){ tlDay=todayISO(); renderTimeline(); });
 
 /* ============================== BROWSER PERSISTENCE ============================== */
 /* Progress auto-saves to this browser's localStorage on every change and is
@@ -1578,6 +1820,7 @@ function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
     minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
+    studySessions:state.studySessions, tlSince:state.tlSince,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
 function ensureReadDefaults(){
@@ -1683,6 +1926,25 @@ function ensureReadDefaults(){
   state.seededWordsV2 = !!state.seededWordsV2;
   state.seededWordsV3 = !!state.seededWordsV3;
   state.myWordsOpen = state.myWordsOpen!==false; /* older saves predate the fold: default expanded, as the card always was */
+  /* study timeline sessions: keep only well-formed stretches, oldest
+     first; a very long history is trimmed from the front so the
+     snapshot stays small (thousands of stretches is years of days) */
+  if(!Array.isArray(state.studySessions)) state.studySessions=[];
+  state.studySessions = state.studySessions.filter(function(x){
+    return x && typeof x==="object" && TL_BOARDS[x.board] && isFinite(+x.start) && isFinite(+x.end) && +x.end>=+x.start;
+  }).map(function(x){
+    var acts={};
+    if(x.acts && typeof x.acts==="object") for(var ak in x.acts){
+      var av=x.acts[ak];
+      if(av && typeof av==="object" && +av.n>0) acts[String(ak).slice(0,40)]={ n:Math.floor(+av.n), u:typeof av.u==="string"? av.u.slice(0,4) : "" };
+    }
+    return { id:String(x.id||""), board:x.board, start:+x.start, end:+x.end,
+      sec:Math.max(0, Math.round(+x.sec||0)),
+      titles:Array.isArray(x.titles)? x.titles.filter(function(t){ return typeof t==="string" && t; }).slice(0,12) : [],
+      acts:acts };
+  }).sort(function(a,b){ return a.start-b.start; });
+  if(state.studySessions.length>4000) state.studySessions = state.studySessions.slice(-4000);
+  if(typeof state.tlSince!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(state.tlSince)) state.tlSince = todayISO();
   if(!state.reading || typeof state.reading!=="object") state.reading={books:{},highlights:[],view:"shelf",currentBookId:null};
   if(!state.reading.books) state.reading.books={};
   if(!state.reading.highlights) state.reading.highlights=[];
@@ -1716,6 +1978,8 @@ function applySnapshot(d){
   state.seededWordsV2 = !!d.seededWordsV2;
   state.seededWordsV3 = !!d.seededWordsV3;
   state.myWordsOpen = d.myWordsOpen!==false;
+  if(Array.isArray(d.studySessions)) state.studySessions=d.studySessions;
+  if(typeof d.tlSince==="string" && d.tlSince && (!state.tlSince || d.tlSince<state.tlSince)) state.tlSince=d.tlSince;
   if(d.todos) state.todos=d.todos;
   if(d.stepDone) state.stepDone=d.stepDone;
   if(d.tests) state.tests=d.tests;
@@ -1986,6 +2250,7 @@ function dashCardHTML(kicker, title, rowsHTML, progsHTML){
     + '<div class="dc-rows">'+rowsHTML+'</div>'+progsHTML+'</div>';
 }
 function renderDashboard(){
+  renderTimeline();
   var t = todayISO();
   var gSong=dashGoal("song"), gAnim=dashGoal("anim"), gRead=dashGoal("read"), gPoint=dashGoal("point");
   var songMin=dashMin("song", t), animMin=dashMin("anim", t), vidMin=dashMin("video", t), readMin=dashMin("read", t);
@@ -2051,17 +2316,17 @@ function renderDashboard(){
     + dashRowHTML("累计练习时长", fmtMin(dashBoardAllSec("song"))),
     dashProgHTML("今日时长进度", songMin+" / "+gSong+" 分钟", songMin, gSong)
     + dashProgHTML("学歌进度", sLearned+" / 40", sLearned, 40));
-  /* animation: schedule day X of 10 learning days */
+  /* animation: schedule day X of 35 consecutive days (2026-12-23 – 2027-01-26) */
   var aSt = animStats(), aDay = ANIM_DAYNUM[t];
   if(aDay==null){
     if(t<ANIM_START) aDay=0;
-    else if(t>ANIM_END) aDay=10;
+    else if(t>ANIM_END) aDay=ANIM_DAYS;
     else { aDay=0; for(var ad in ANIM_DAYNUM){ if(ad<t && ANIM_DAYNUM[ad]>aDay) aDay=ANIM_DAYNUM[ad]; } }
   }
   cards += dashCardHTML("板块四 · 陪宝宝看", "动画",
     dashRowHTML("已看集数", aSt.watched+" / "+EPISODES.length+" 集")
     + dashRowHTML("今日观看", animMin+" 分钟")
-    + dashRowHTML("排期进度", "第 "+aDay+" / 10 个学习日")
+    + dashRowHTML("排期进度", "第 "+aDay+" / "+ANIM_DAYS+" 天（12/23 – 1/26）")
     + dashRowHTML("累计观看", aSt.total+" 遍"),
     dashProgHTML("已看进度", aSt.watched+" / "+EPISODES.length, aSt.watched, EPISODES.length)
     + dashProgHTML("今日观看进度", animMin+" / "+gAnim+" 分钟", animMin, gAnim));
@@ -2146,7 +2411,7 @@ function render(){
     $("hTitle").textContent = conf.title;
     $("hMeta").textContent = "今日 "+dashDayMin(todayISO())+" 分钟 · 累计 "+fmtMin(dashAllSec())+" · 汇总 6 个板块";
     $("hDate").textContent = fmtDate(todayISO());
-    $("hFocus").textContent = "先看今日总览，再看近 7 天趋势，最后逐个板块对目标——哪天没练不用补，看见就行。";
+    $("hFocus").textContent = "先看今日学习时间轴和今日总览，再看近 7 天趋势，最后逐个板块对目标——哪天没练不用补，看见就行。";
     $("hNotice").textContent = "这里的数字全部来自其他板块已经保存的记录：时长按实际练习当天记账；指物没有计时数据时，按今天点亮的指物时刻数算。";
     renderTimer(); renderDashboard();
     if(typeof renderSyncUI==="function") renderSyncUI();
@@ -2186,10 +2451,10 @@ function render(){
     var ast = animStats();
     $("hKicker").textContent = conf.kicker;
     $("hTitle").textContent = conf.title;
-    $("hMeta").textContent = "已看 "+ast.watched+" / "+EPISODES.length+" 集 · 累计观看 "+ast.total+" 遍 · "+animSchedText()+" · 合集共 21 集，其中 2 集 YouTube 已下架 / 不可播，未收录";
+    $("hMeta").textContent = "已看 "+ast.watched+" / "+EPISODES.length+" 集 · 累计观看 "+ast.total+" 遍 · "+animSchedText()+" · 共 7 季，YouTube 可播 137 集（缺 Banana、第 6 季其余 7 集、字母 Z，无单集未收录）";
     $("hDate").textContent = fmtDate(todayISO());
-    $("hFocus").textContent = "和儿歌板块一样：点上面的周标签和日期格子选任意一天，下面就是那天的集——过去的天可以复习，未来的天可以提前学，休息日也能选中看安排。默认选中今天。";
-    $("hNotice").textContent = "排期跟儿歌一样：每天 2 集，周一到周四 + 周日学，周五周六休息，落下不补。视频点封面就在卡片里播放，播完自动记 1 遍；也可以点卡片上的「看完一遍」/「−1」手动改。每集看了几遍会自动保存在这个浏览器里。";
+    $("hFocus").textContent = "点上面的周标签和日期格子选任意一天，下面就是那天的集（每天 4 集，最后一天 1 集）——过去的天可以复习，未来的天可以提前学。默认选中今天。";
+    $("hNotice").textContent = "全 7 季排期：每天 4 集，连续 35 天，从 12 月 23 日到 1 月 26 日看完可播的 137 集，落下不补。视频点封面就在卡片里播放，播完自动记 1 遍；也可以点卡片上的「看完一遍」/「−1」手动改。每集看了几遍会自动保存在这个浏览器里，第一季之前看过的遍数和待办都保留。";
     renderTimer(); renderAnim();
     saveProgress();
     $("footNote").textContent = "动画守则：这是陪宝宝看的板块，屏幕时间不替代真人互动——陪在旁边一起说那个词，宝宝扭头不看就关掉，不追着喂。";
@@ -2943,6 +3208,7 @@ function refreshCounts(idx){
 function bumpPlay(kind, idx, delta){
   if(!state.plays) state.plays={listen:{},sing:{}};
   state.plays[kind][idx] = Math.max(0, (state.plays[kind][idx]||0)+delta);
+  if(delta>0 && SONGS[idx]) tlAct("song", kind==="listen"? "听完" : "跟唱", kind==="listen"? "遍" : "次", "《"+SONGS[idx][0]+"》");
   refreshCounts(idx);
   renderStats();
   $("songProgText").textContent = "已学会 "+learnedCount("song")+" / 40 首 · 已掌握 "+masteredCount("song")+" 首 · 听 "+totalPlays("listen")+" 遍 · 跟唱 "+totalPlays("sing")+" 次";
@@ -2950,10 +3216,18 @@ function bumpPlay(kind, idx, delta){
 }
 
 /* ============================== ANIMATION BOARD · Yakka Dee! ============================== */
-/* Board four: Yakka Dee! 《Series 1》 — one word per episode, "Can You Say
-   X?". The playlist nominally has 21 episodes, but 2 are hidden/unplayable
-   on YouTube (no title or ID obtainable), so 19 are collected here, in
-   playlist order: [word, 中文, YouTube video ID, duration].
+/* Board four: Yakka Dee! all 7 seasons. Seasons 1-6 are word seasons
+   (20 episodes each in the show, one word per episode, "Can You Say
+   X?"); season 7 is Sounds, the letter season (26 letters). Only
+   episodes the official YouTube channel actually has as playable
+   singles are collected — 137 in all: S1 19 (Banana has no single),
+   S2-S5 20 each, S6 13 (the other 7 have no single), S7 25 letters
+   A-Y (Z has no single). Season 7 is ordered A->Y; the rest keep
+   channel order. Entry shape: [word, 中文, YouTube video ID, duration
+   ("" when not verified), season]. Season 1 keeps its original order
+   and video IDs at indices 0-18, so saved watch counts and todos
+   (keyed by episode index in state.animPlays / state.animTodos) carry
+   over untouched.
    NO-JUMP RULE for this board, enforced structurally: nothing in this
    board is, or ever renders, a link: no <a> to youtube.com in titles,
    covers, buttons or fallback notes.
@@ -2974,46 +3248,208 @@ function bumpPlay(kind, idx, delta){
    看完一遍 / −1 buttons correct the count by hand. Counts live in
    state.animPlays and persist through the same localStorage snapshot. */
 var EPISODES = [
-  ["Apple","苹果","lbOvVsgxSL8","1:53"],
-  ["Beans","豆子","H0tHDTLWIz0","1:55"],
-  ["Car","汽车","DGtc6Kk6s04","1:56"],
-  ["Worm","虫子","LkD0Bx88Bpg","1:57"],
-  ["Cup","杯子","wu1M0Agj_hE","1:56"],
-  ["Bus","公交车","XycRJKpt5ZE","1:54"],
-  ["Lion","狮子","_bQKaMjwm5s","1:55"],
-  ["Peas","豌豆","RyNCz4zawyc","1:56"],
-  ["Duck","鸭子","XLHZVmyFAWE","1:53"],
-  ["Ball","球","lr704Bu0XYc","1:55"],
-  ["Bed","床","uO0kiBfhrtE","2:05"],
-  ["Dog","狗","bSaC90HFmn4","1:58"],
-  ["House","房子","7c5Zctnmoxw","1:54"],
-  ["Hat","帽子","C6dvN6uX5qU","1:57"],
-  ["Bike","自行车","RELdBXLvaR8","1:56"],
-  ["Book","书","WFJsPrEqD_g","1:56"],
-  ["Boat","船","G3pJowkwWIY","1:53"],
-  ["Mouse","老鼠","2gAGAslcoZ0","1:53"],
-  ["Boots","靴子","HBaVmad60m8","1:55"]
+  /* 第1季 · 19 集 */
+  ["Apple","苹果","lbOvVsgxSL8","1:53",1],
+  ["Beans","豆子","H0tHDTLWIz0","1:55",1],
+  ["Car","汽车","DGtc6Kk6s04","1:56",1],
+  ["Worm","虫子","LkD0Bx88Bpg","1:57",1],
+  ["Cup","杯子","wu1M0Agj_hE","1:56",1],
+  ["Bus","公交车","XycRJKpt5ZE","1:54",1],
+  ["Lion","狮子","_bQKaMjwm5s","1:55",1],
+  ["Peas","豌豆","RyNCz4zawyc","1:56",1],
+  ["Duck","鸭子","XLHZVmyFAWE","1:53",1],
+  ["Ball","球","lr704Bu0XYc","1:55",1],
+  ["Bed","床","uO0kiBfhrtE","2:05",1],
+  ["Dog","狗","bSaC90HFmn4","1:58",1],
+  ["House","房子","7c5Zctnmoxw","1:54",1],
+  ["Hat","帽子","C6dvN6uX5qU","1:57",1],
+  ["Bike","自行车","RELdBXLvaR8","1:56",1],
+  ["Book","书","WFJsPrEqD_g","1:56",1],
+  ["Boat","船","G3pJowkwWIY","1:53",1],
+  ["Mouse","老鼠","2gAGAslcoZ0","1:53",1],
+  ["Boots","靴子","HBaVmad60m8","1:55",1],
+  /* 第2季 · 20 集 */
+  ["Tummy","肚子","BGMXpB6vE9M","",2],
+  ["Feet","脚","WP-E7f1mpu8","",2],
+  ["Bubble","泡泡","cbkpPln43uE","",2],
+  ["Bee","蜜蜂","9Roo_LGVYzg","",2],
+  ["Bath","洗澡","RtAnhHh0FTU","",2],
+  ["Cat","猫","WWimpIBiU1o","",2],
+  ["Nose","鼻子","4BoPY-DWK8Y","",2],
+  ["Whale","鲸鱼","QMnwOsI5pys","",2],
+  ["Bowl","碗","oB10YeBIx-s","",2],
+  ["Key","钥匙","iYQzP10nlaQ","",2],
+  ["Monkey","猴子","N6baWdxJ0Jw","",2],
+  ["Cloud","云","dPkV6PwxglU","",2],
+  ["Goat","山羊","2hIIHhOKL7U","",2],
+  ["Bird","鸟","Df0TK9Ql2-M","",2],
+  ["Tree","树","zvA6heBezOY","",2],
+  ["Hair","头发","DdBkdt4iAfI","",2],
+  ["Moon","月亮","1hoPUkR4p88","",2],
+  ["Bag","包","i4QvU1Lgyz0","",2],
+  ["Kite","风筝","1NM7uobvgg8","",2],
+  ["Flower","花","u5d0hauCdEo","",2],
+  /* 第3季 · 20 集 */
+  ["Digger","挖掘机","eSTHctmxTLk","",3],
+  ["Swing","秋千","Kz_6Drsx-7Y","",3],
+  ["Fish","鱼","O-x7AKVe-g8","",3],
+  ["Cow","奶牛","L02MPzmb-9c","",3],
+  ["Train","火车","s7omVulXuA8","",3],
+  ["Rocket","火箭","EOA8Yj639sE","",3],
+  ["Egg","鸡蛋","Uquc6L38qXk","",3],
+  ["Milk","牛奶","j4CJyornuKM","",3],
+  ["Drum","鼓","Z2iSApmXmGU","",3],
+  ["Tiger","老虎","qO5jk0N7q40","",3],
+  ["Mango","芒果","fatEjz_x0dc","",3],
+  ["Plane","飞机","EyolcamjwgU","",3],
+  ["Socks","袜子","aPgxkc7AUGU","",3],
+  ["Cake","蛋糕","b_b5GPeZmDc","",3],
+  ["Teddy","泰迪熊","caaYcgHvqI4","",3],
+  ["Donkey","驴","Cq1Hq9w_Z5o","",3],
+  ["Shoes","鞋子","JTCTOMkQxCY","",3],
+  ["YoYo","悠悠球","rraA5eUA0Z0","",3],
+  ["Top","上衣","-W_vJkGh9SY","",3],
+  ["Coat","外套","C2WRRb_VL0k","",3],
+  /* 第4季 · 20 集 */
+  ["Lizard","蜥蜴","Ns9MRB8YcYU","",4],
+  ["Octopus","章鱼","urIa9TDosFQ","",4],
+  ["Tractor","拖拉机","Lyp9t_oYSYY","",4],
+  ["Shark","鲨鱼","Hjvtxup3ids","",4],
+  ["Cheese","奶酪","2ZCoif6MLnM","",4],
+  ["Van","面包车","ZdS1Mz5Nh4Q","",4],
+  ["Pizza","披萨","DlklPwhryJc","",4],
+  ["Glasses","眼镜","zEWqRXNaGvc","",4],
+  ["Lemon","柠檬","PJ2a0TmhiVE","",4],
+  ["Sheep","绵羊","FZ-3_F84yag","",4],
+  ["Zebra","斑马","toT4Y5k05XE","",4],
+  ["Chicken","小鸡","_Qt8HqlfD7Y","",4],
+  ["Gloves","手套","qCEeZvcMNfk","",4],
+  ["Scooter","滑板车","9vaziM4WFTk","",4],
+  ["Fox","狐狸","wMpcq5fhbtk","",4],
+  ["Hedgehog","刺猬","hogg_V0OuAE","",4],
+  ["Shorts","短裤","KdN2JYOhuCs","",4],
+  ["Juice","果汁","NVmEp15ZOAE","",4],
+  ["Pyjamas","睡衣","RjkZ3f28iNo","",4],
+  ["Ship","船","SiHko-yATN8","",4],
+  /* 第5季 · 20 集 */
+  ["Toothbrush","牙刷","ZWUHObYI8jA","",5],
+  ["Snail","蜗牛","Fx16ZhQur_M","",5],
+  ["Carrot","胡萝卜","NNyomPLmm9E","",5],
+  ["Blanket","毯子","JVUXUQ-hZi8","",5],
+  ["Robot","机器人","Q8f99Cwx78k","",5],
+  ["Spider","蜘蛛","usR89A2qnfg","",5],
+  ["Rain","雨","nTXkraiOBXk","",5],
+  ["Dragon","龙","jATxjR9X2js","",5],
+  ["Bread","面包","A3gvI1U7pGE","",5],
+  ["Grass","草","acXeRVxfR3Y","",5],
+  ["Pasta","意面","x25J2cbKDkQ","",5],
+  ["Star","星星","8pSyqf3u4SQ","",5],
+  ["Raspberry","树莓","cYiM4eB8-B8","",5],
+  ["Sun","太阳","sVpvz-Z2D_w","",5],
+  ["Treasure","宝藏","ryPojege2dQ","",5],
+  ["Plate","盘子","kftacIt4fug","",5],
+  ["Unicorn","独角兽","TRm7C8qGico","",5],
+  ["Snow","雪","QTFqnY2cZXg","",5],
+  ["Feather","羽毛","EhAVuHQvUBE","",5],
+  ["Slippers","拖鞋","KJR8bmuRMFE","",5],
+  /* 第6季 · 13 集 */
+  ["Cucumber","黄瓜","x4ntQVpMakg","",6],
+  ["Hand","手","OcJ7KItsQ5k","",6],
+  ["Skin","皮肤","siZ10v63uK8","",6],
+  ["Frog","青蛙","C1cm_EzUOYs","",6],
+  ["Strawberry","草莓","s2xFC53lwH0","",6],
+  ["Pumpkin","南瓜","_9113L1xd-M","",6],
+  ["Chair","椅子","oRj0wBTw00A","",6],
+  ["Ear","耳朵","gjfgO6raZaM","",6],
+  ["Orange","橙子","lEsZOSB6H_8","",6],
+  ["Castle","城堡","gxGXrmlgTs0","",6],
+  ["Present","礼物","4X_2W9jT6QM","",6],
+  ["Crab","螃蟹","gIQNBhafAZE","",6],
+  ["Elf","精灵","1eLJD4VvGTg","",6],
+  /* 第7季 · 25 集 */
+  ["Letter A","字母 A","ga0HOgqAa9M","",7],
+  ["Letter B","字母 B","FhfahJuHd8s","",7],
+  ["Letter C","字母 C","g_IOX-CVy7w","",7],
+  ["Letter D","字母 D","O0Ll0GJxXsc","",7],
+  ["Letter E","字母 E","hNhfMcaiyeA","",7],
+  ["Letter F","字母 F","lu59PVzpH5E","",7],
+  ["Letter G","字母 G","W4lL55ovan0","",7],
+  ["Letter H","字母 H","ix02TmnW5yc","",7],
+  ["Letter I","字母 I","NyK-BwMQr1Q","",7],
+  ["Letter J","字母 J","zwWZQyyK7Q0","",7],
+  ["Letter K","字母 K","71tU9NudDiA","",7],
+  ["Letter L","字母 L","2db9e40fo1w","",7],
+  ["Letter M","字母 M","FivNsZBC640","",7],
+  ["Letter N","字母 N","a_XiQ7ubzYs","",7],
+  ["Letter O","字母 O","6tb24O2_gUU","",7],
+  ["Letter P","字母 P","zyZnsGW4AxI","",7],
+  ["Letter Q","字母 Q","gYNIeXXbLYI","",7],
+  ["Letter R","字母 R","Qup6kWY4b1E","",7],
+  ["Letter S","字母 S","4jZrJcH8e_c","",7],
+  ["Letter T","字母 T","5dbkWdQ9Aew","",7],
+  ["Letter U","字母 U","6Jj12N00bxY","",7],
+  ["Letter V","字母 V","cZynTjTy6kI","",7],
+  ["Letter W","字母 W","09xLbloExNg","",7],
+  ["Letter X","字母 X","TieE7wNvS7g","",7],
+  ["Letter Y","字母 Y","ceTr0AH1Z3E","",7]
 ];
-/* ---- animation schedule: same rhythm as the song board — 2 new episodes
-   per learning day; learning days Mon-Thu + Sun, Fri + Sat rest. Starts
-   Sunday 2026-12-06; 10 learning days cover all 19 episodes (the last
-   day has just 1). Episode indices below are 0-based into EPISODES. ---- */
-var ANIM_START = "2026-12-06", ANIM_END = "2026-12-17";
-var ANIM_NEW = {
- "2026-12-06":[0,1], "2026-12-07":[2,3], "2026-12-08":[4,5], "2026-12-09":[6,7], "2026-12-10":[8,9],
- "2026-12-13":[10,11], "2026-12-14":[12,13], "2026-12-15":[14,15], "2026-12-16":[16,17], "2026-12-17":[18]
-};
-var ANIM_SEGMENTS = [
- {label:"第 1 周", sub:"12月6日 – 12月10日", theme:"第 1–10 集 · 5 个学习日", eps:[0,1,2,3,4,5,6,7,8,9]},
- {label:"第 2 周", sub:"12月13日 – 12月17日", theme:"第 11–19 集 · 5 个学习日", eps:[10,11,12,13,14,15,16,17,18]}
+var ANIM_SEASON_CN = ["","一","二","三","四","五","六","七"];
+var ANIM_SEASONS = [
+ {s:1, note:"单词季 · 19 集（Banana 无单集，未收录）"},
+ {s:2, note:"单词季 · 20 集"},
+ {s:3, note:"单词季 · 20 集"},
+ {s:4, note:"单词季 · 20 集"},
+ {s:5, note:"单词季 · 20 集"},
+ {s:6, note:"单词季 · 13 集（其余 7 集无单集，未收录）"},
+ {s:7, note:"Sounds 字母季 · 25 个字母 A–Y（字母 Z 无单集，未收录）"}
 ];
-/* Calendar weeks for the day navigation — same pill layout as the song
-   board: week 1 runs Sun 12/6 – Sat 12/12 (Fri/Sat are rest days),
-   week 2 runs Sun 12/13 – Thu 12/17 (the schedule's last day). */
-var ANIM_WEEKS = [
- {label:"第 1 周", sub:"12/6 – 12/12", start:"2026-12-06", end:"2026-12-12"},
- {label:"第 2 周", sub:"12/13 – 12/17", start:"2026-12-13", end:"2026-12-17"}
-];
+function animSeasonName(s){ return "第"+ANIM_SEASON_CN[s]+"季"; }
+function animTitle(ep){ return ep[4]===7? "The "+ep[0] : "Can You Say "+ep[0]+"?"; }
+function animDurText(ep){ return ep[3]? "时长 "+ep[3] : "每集约 2 分钟"; }
+function animSeasonEps(s){
+  var out=[];
+  for(var i=0;i<EPISODES.length;i++) if(EPISODES[i][4]===s) out.push(i);
+  return out;
+}
+/* ---- animation schedule (re-planned 2026-12-23 at the user's request:
+   all 7 seasons, the episodes are short, so 4 a day): 4 new episodes
+   per day, every day with no weekend rest, Wed 2026-12-23 through
+   Tue 2027-01-26 — 35 consecutive days cover all 137 episodes in
+   order (the last day has 1). Generated from EPISODES so the dates,
+   day numbers and per-episode schedule day can never drift apart.
+   Watch counts and per-episode todos are keyed by episode index, so
+   re-scheduling moves no saved data. ---- */
+var ANIM_START = "2026-12-23", ANIM_PER_DAY = 4;
+var ANIM_NEW = {}, ANIM_DAYNUM = {}, ANIM_EP_DAY = {}, ANIM_END = ANIM_START, ANIM_DAYS = 0;
+(function(){
+  for(var i=0;i<EPISODES.length;i+=ANIM_PER_DAY){
+    var iso = addDays(ANIM_START, ANIM_DAYS);
+    ANIM_DAYS++; ANIM_END = iso; ANIM_DAYNUM[iso] = ANIM_DAYS; ANIM_NEW[iso] = [];
+    for(var j=i;j<Math.min(i+ANIM_PER_DAY, EPISODES.length);j++){
+      ANIM_NEW[iso].push(j); ANIM_EP_DAY[j] = { day:ANIM_DAYS, date:iso };
+    }
+  }
+})();
+/* 排期进度 segments: one per season, dated by when its first and last
+   episodes fall in the schedule. (animMD is a hoisted function
+   declaration further down.) */
+var ANIM_SEGMENTS = ANIM_SEASONS.map(function(sn){
+  var eps = animSeasonEps(sn.s);
+  return { label:animSeasonName(sn.s)+(sn.s===7? " Sounds":""),
+    sub:animMD(ANIM_EP_DAY[eps[0]].date)+" – "+animMD(ANIM_EP_DAY[eps[eps.length-1]].date),
+    theme:sn.note, eps:eps };
+});
+/* Day navigation pills — same layout as the song board: the 35-day run
+   split into five 7-day weeks （第 1 周 12/23–12/29 … 第 5 周
+   1/20–1/26), every day a viewing day (no rest days). */
+function animSlash(iso){ var d=parseISO(iso); return (d.getMonth()+1)+"/"+d.getDate(); }
+var ANIM_WEEKS = [];
+(function(){
+  for(var s=ANIM_START, w=1; s<=ANIM_END; s=addDays(s,7), w++){
+    var e = addDays(s,6); if(e>ANIM_END) e = ANIM_END;
+    ANIM_WEEKS.push({ label:"第 "+w+" 周", sub:animSlash(s)+" – "+animSlash(e), start:s, end:e });
+  }
+})();
 function animClamp(iso){
   if(!iso) return ANIM_START;
   return iso<ANIM_START? ANIM_START : iso>ANIM_END? ANIM_END : iso;
@@ -3026,14 +3462,6 @@ function animDayTag(iso){
   var idxs = animNewFor(iso);
   return idxs.length? idxs.length+" 集" : "休息";
 }
-var ANIM_DAYNUM = {}, ANIM_EP_DAY = {};
-(function(){
-  var dates = Object.keys(ANIM_NEW).sort();
-  dates.forEach(function(d, k){
-    ANIM_DAYNUM[d] = k+1;
-    ANIM_NEW[d].forEach(function(i){ ANIM_EP_DAY[i] = { day:k+1, date:d }; });
-  });
-})();
 function animNewFor(iso){ return ANIM_NEW[iso] || []; }
 function animNextDay(iso){
   var ds = Object.keys(ANIM_NEW).sort();
@@ -3043,11 +3471,11 @@ function animNextDay(iso){
 function animMD(iso){ var d=parseISO(iso); return (d.getMonth()+1)+"月"+d.getDate()+"日"; }
 function animSchedText(){
   var t = todayISO(), dn = ANIM_DAYNUM[t];
-  if(dn) return "今天是第 "+dn+" / 10 个学习日";
-  if(t < ANIM_START) return "排期 12月6日开始 · 共 10 个学习日";
-  if(t > ANIM_END) return "10 个学习日已排完";
+  if(dn) return "今天是第 "+dn+" / "+ANIM_DAYS+" 天";
+  if(t < ANIM_START) return "排期 12月23日开始 · 每天 4 集 · 共 "+ANIM_DAYS+" 天";
+  if(t > ANIM_END) return "这一轮 "+ANIM_DAYS+" 天已排完 · 可以回看复习";
   var nd = animNextDay(t);
-  return "今天休息 · 下一个是第 "+ANIM_DAYNUM[nd]+" / 10 个学习日";
+  return "下一个是第 "+ANIM_DAYNUM[nd]+" / "+ANIM_DAYS+" 天";
 }
 var ANIM_NOTE_DEFAULT = "点上面的封面就在卡片里播放，播完会自动记 1 遍，播放的时间也会计入今日练习。";
 var animPlayers = {}, animPlaying = {}, animPending = {}, animTimers = {};
@@ -3076,7 +3504,7 @@ function renderAnimStats(){
     [st.watched+" / "+EPISODES.length, "已看集数（至少看过 1 遍）"],
     [st.total+" 遍", "累计观看遍数"],
     [fmtMin((state.minutes.anim||{})[todayISO()]||0), "今日观看时长"],
-    [animSchedText(), "排期进度（每天 2 集）"],
+    [animSchedText(), "排期进度（每天 4 集）"],
     [(EPISODES.length-st.watched)+" 集", "还没看"]
   ].map(function(s){ return '<div class="stat"><div class="sv" style="font-size:22px">'+s[0]+'</div><div class="sl">'+s[1]+'</div></div>'; }).join("");
 }
@@ -3137,7 +3565,7 @@ function mountAnimPlayers(){
               else { delete animPlaying[key]; }
               if(ev.data === YT.PlayerState.ENDED){
                 bumpAnim(idx, 1);
-                toast("《Can You Say "+EPISODES[idx][0]+"?》看完啦，已自动记 1 遍（共 "+(state.animPlays[idx]||0)+" 遍）");
+                toast("《"+animTitle(EPISODES[idx])+"》看完啦，已自动记 1 遍（共 "+(state.animPlays[idx]||0)+" 遍）");
               }
             },
             onError: function(ev){ animPlayerError(key, ev && ev.data); }
@@ -3171,8 +3599,8 @@ function animCardHTML(i, key, tagText){
   var ep = EPISODES[i];
   var n = (state.animPlays&&state.animPlays[i])||0;
   return '<div class="item'+(n>0?" learned":"")+'"><div class="songno">'+tagText+'</div>'
-    + '<div class="en" style="font-size:20px">Can You Say '+esc(ep[0])+'?</div>'
-    + '<div class="cn">'+esc(ep[1])+' · 时长 '+esc(ep[3])+'</div>'
+    + '<div class="en" style="font-size:20px">'+esc(animTitle(ep))+'</div>'
+    + '<div class="cn">'+esc(ep[1])+' · '+animDurText(ep)+'</div>'
     + '<div class="vidwrap" id="animwrap-'+key+'"><div class="animcover" data-animcover="'+key+'" role="button" tabindex="0" aria-label="播放第 '+(i+1)+' 集" style="background-image:url(\'https://i.ytimg.com/vi/'+ep[2]+'/hqdefault.jpg\')"><span class="animplay" aria-hidden="true"></span></div></div>'
     + '<div class="vidnote" data-animnote="'+key+'">'+ANIM_NOTE_DEFAULT+'</div>'
     + '<div class="counts"><div class="cnt"><span>看了 <b data-cnt-anim="'+i+'">'+n+'</b> 遍</span>'
@@ -3181,11 +3609,11 @@ function animCardHTML(i, key, tagText){
     + '</div>';
 }
 /* Day navigation, laid out exactly like the song board: a row of week
-   pills (selected = red), a row of day cells for the selected week
-   (weekday + date + 「N 集」/「休息」 tag; selected/today = red), and
-   前一天 / 回到今天 / 后一天 buttons under them. Below the nav,
-   renderAnimDay shows the selected day's episode cards (2 on a normal
-   learning day, 1 on the last day) or a rest notice on rest days.
+   pills (selected = red; five 7-day weeks), a row of day cells for the
+   selected week (weekday + date + 「N 集」 tag; selected/today = red),
+   and 前一天 / 回到今天 / 后一天 buttons under them. Below the nav,
+   renderAnimDay shows the selected day's episode cards (4 on a normal
+   day, 1 on the last day).
    Episode cards are the same animCardHTML cards as before (own cover
    facade, shared createBoardPlayer, counts, per-episode todos). */
 function renderAnimNav(){
@@ -3215,47 +3643,55 @@ function renderAnimDay(){
   var idxs = animNewFor(sel);
   if(!idxs.length){
     var nd = animNextDay(sel);
-    box.innerHTML = '<div class="card"><h2 class="sec">'+md+'（周'+wd+'） · 休息日'+(sel===t? '<span class="todaybadge">今天</span>':"")+'</h2>'
-      + '<p style="margin:0;color:var(--ink2)">周五、周六休息，不排新集，落下的不用补。可以点上面的日期回看前面学过的集'
-      + (nd? '；下一个学习日是 '+animMD(nd)+'（第 '+ANIM_DAYNUM[nd]+' 天），点「后一天」或直接点那天的格子就能提前学':'')+'。</p></div>';
+    box.innerHTML = '<div class="card"><h2 class="sec">'+md+'（周'+wd+'） · 这一天没排新集'+(sel===t? '<span class="todaybadge">今天</span>':"")+'</h2>'
+      + '<p style="margin:0;color:var(--ink2)">这一天没排新集，落下的不用补。可以点上面的日期回看前面看过的集'
+      + (nd? '；下一天是 '+animMD(nd)+'（第 '+ANIM_DAYNUM[nd]+' 天），点「后一天」或直接点那天的格子就能提前看':'')+'。</p></div>';
     return;
   }
   var dn = ANIM_DAYNUM[sel];
   var first = idxs[0]+1, last = idxs[idxs.length-1]+1;
   var epRange = idxs.length===1? ("第 "+first+" 集") : ("第 "+first+"–"+last+" 集");
+  var sFirst = EPISODES[idxs[0]][4], sLast = EPISODES[idxs[idxs.length-1]][4];
+  epRange += "（"+(sFirst===sLast? animSeasonName(sFirst) : animSeasonName(sFirst)+"–"+animSeasonName(sLast))+"）";
   var dayPlays = 0, dayWatched = 0;
   idxs.forEach(function(i){ var n=(state.animPlays&&state.animPlays[i])||0; dayPlays+=n; if(n>0) dayWatched++; });
   var status = dayWatched===idxs.length? "已看完 · 共 "+dayPlays+" 遍" : dayWatched>0? "看过 "+dayWatched+"/"+idxs.length+" 集 · 共 "+dayPlays+" 遍" : "还没看";
   var html = '<h2 class="sec">第 '+dn+' 天 · '+md+'（周'+wd+'） · '+epRange+(sel===t? '<span class="todaybadge">今天</span>':"")
     + '<span class="right" data-animdaystatus style="color:var(--ink2)">'+status+'</span></h2><div class="items songs">';
-  idxs.forEach(function(i){ html += animCardHTML(i, "d"+i, "第 "+(i+1)+" 集 · 第 "+dn+" 天（"+md+"）"); });
+  idxs.forEach(function(i){ html += animCardHTML(i, "d"+i, "第 "+(i+1)+" 集 · "+animSeasonName(EPISODES[i][4])+" · 第 "+dn+" 天（"+md+"）"); });
   html += '</div>';
   box.innerHTML = html;
 }
 /* Full overview under the day navigation — the animation board's
-   counterpart of the song board's 全部歌单： all 19 episodes in playlist
-   order, but as COMPACT ROWS like the song library rows: each row shows
-   only the episode number + title and a 「▶ 播放」 button (plus a small
-   看了 X 遍）. Nothing is pre-rendered — no cover, no player, no todos.
-   Clicking 播放 expands the play area IN PLACE under that row: our own
-   cover facade (click it and the shared createBoardPlayer mounts the
-   real player, exactly like the day cards), the 看完一遍 / −1 counts
-   and this episode's todo checklist. Clicking again （收起） destroys
-   the player and folds the area away — the same expand/collapse
-   behaviour as the song board's library rows (openLibPlayer /
-   closeLibPlayer). Expanded rows use player key "a<idx>" (day cards
-   use "d<idx>") so the registries never collide, while counts and
-   todos read and write the SAME state.animPlays / state.animTodos —
-   the two views are two windows onto one dataset, never two copies.
-   The whole section also folds away: the heading's 展开 / 收起 button
-   hides everything but the heading (default: expanded). */
+   counterpart of the song board's 全部歌单： all 137 episodes grouped
+   by season, each season foldable (137 rows in one strip would be
+   unusable), as COMPACT ROWS like the song library rows: each row
+   shows only the episode number + title and a 「▶ 播放」 button (plus
+   a small 看了 X 遍）. The season containing the selected day starts
+   expanded, the rest folded; folding a season closes any expanded
+   row inside it first, so a playing video never keeps sounding from
+   inside a hidden group. Nothing is pre-rendered — no cover, no
+   player, no todos. Clicking 播放 expands the play area IN PLACE
+   under that row: our own cover facade (click it and the shared
+   createBoardPlayer mounts the real player, exactly like the day
+   cards), the 看完一遍 / −1 counts and this episode's todo checklist.
+   Clicking again （收起） destroys the player and folds the area away —
+   the same expand/collapse behaviour as the song board's library rows
+   (openLibPlayer / closeLibPlayer). Expanded rows use player key
+   "a<idx>" (day cards use "d<idx>") so the registries never collide,
+   while counts and todos read and write the SAME state.animPlays /
+   state.animTodos — the two views are two windows onto one dataset,
+   never two copies. The whole section also folds away: the heading's
+   展开 / 收起 button hides everything but the heading (default:
+   expanded). */
 var animAllOpenIdx = {};      /* idx -> true while that row is expanded */
 var animAllSectionOpen = true;
+var animSeasonOpen = null;    /* season -> true while expanded; null until first render picks the selected day's season */
 function animAllRowHTML(i){
   var ep = EPISODES[i];
   var n = (state.animPlays&&state.animPlays[i])||0;
   return '<div class="animallrow"><div class="animallline">'
-    + '<span class="animalltitle"><span class="ano">第 '+(i+1)+' 集</span>Can You Say '+esc(ep[0])+'?<small>'+esc(ep[1])+'</small></span>'
+    + '<span class="animalltitle"><span class="ano">第 '+(i+1)+' 集</span>'+esc(animTitle(ep))+'<small>'+esc(ep[1])+'</small></span>'
     + '<span class="animallplays">看了 <b data-cnt-anim="'+i+'">'+n+'</b> 遍</span>'
     + '<button class="libplaybtn" data-animall-play="'+i+'">▶ 播放</button></div>'
     + '<div class="animallbox" data-animallbox="'+i+'" hidden></div></div>';
@@ -3266,9 +3702,9 @@ function animAllRowHTML(i){
 function animExpandHTML(i, key){
   var ep = EPISODES[i];
   var info = ANIM_EP_DAY[i];
-  var tag = "第 "+(i+1)+" 集";
-  if(info) tag += " · 第 "+info.day+" 天 · "+animMD(info.date)+"学";
-  tag += " · 时长 "+ep[3];
+  var tag = "第 "+(i+1)+" 集 · "+animSeasonName(ep[4]);
+  if(info) tag += " · 第 "+info.day+" 天 · "+animMD(info.date)+"看";
+  tag += " · "+animDurText(ep);
   var n = (state.animPlays&&state.animPlays[i])||0;
   return '<div class="songno">'+tag+'</div>'
     + '<div class="vidwrap" id="animwrap-'+key+'"><div class="animcover" data-animcover="'+key+'" role="button" tabindex="0" aria-label="播放第 '+(i+1)+' 集" style="background-image:url(\'https://i.ytimg.com/vi/'+ep[2]+'/hqdefault.jpg\')"><span class="animplay" aria-hidden="true"></span></div></div>'
@@ -3279,10 +3715,37 @@ function animExpandHTML(i, key){
 }
 function renderAnimAll(){
   var el = $("animAllList"); if(!el) return;
+  if(!animSeasonOpen){
+    animSeasonOpen = {};
+    var idxs = animNewFor(animClamp(state.sel.anim));
+    animSeasonOpen[idxs.length? EPISODES[idxs[0]][4] : 1] = true;
+  }
   var html = "";
-  for(var i=0;i<EPISODES.length;i++) html += animAllRowHTML(i);
+  ANIM_SEASONS.forEach(function(sn){
+    var eps = animSeasonEps(sn.s), watched = 0;
+    eps.forEach(function(i){ if((state.animPlays&&state.animPlays[i])>0) watched++; });
+    var open = !!animSeasonOpen[sn.s];
+    html += '<div class="animseason"><div class="animseasonhead"><b>'+animSeasonName(sn.s)+(sn.s===7? " Sounds":"")+'</b>'
+      + '<span class="asnote">'+esc(sn.note)+'</span>'
+      + '<span class="asprog">已看 '+watched+' / '+eps.length+' 集</span>'
+      + '<button class="mini-btn" data-animseason="'+sn.s+'">'+(open? "收起":"展开")+'</button></div>'
+      + '<div class="animseasonbody" data-animseasonbody="'+sn.s+'"'+(open? "":" hidden")+'>'
+      + eps.map(animAllRowHTML).join("") + '</div></div>';
+  });
   el.innerHTML = html;
   applyAnimAllSection();
+}
+function toggleAnimSeason(s){
+  if(!animSeasonOpen) animSeasonOpen = {};
+  var open = !animSeasonOpen[s];
+  if(!open){
+    for(var idx in animAllOpenIdx) if(EPISODES[+idx] && EPISODES[+idx][4]===s) closeAnimAll(+idx);
+  }
+  animSeasonOpen[s] = open;
+  var body = document.querySelector('[data-animseasonbody="'+s+'"]');
+  if(body) body.hidden = !open;
+  var btn = document.querySelector('[data-animseason="'+s+'"]');
+  if(btn) btn.textContent = open? "收起" : "展开";
 }
 function openAnimAll(idx){
   var box = document.querySelector('[data-animallbox="'+idx+'"]');
@@ -3312,9 +3775,10 @@ function toggleAnimAll(idx){
   if(!box) return;
   if(box.hidden) openAnimAll(idx); else closeAnimAll(idx);
 }
-/* Whole-section fold: 收起 leaves only the heading row; 展开 brings all
-   19 compact rows back. Folding also closes any expanded row first, so
-   a playing video never keeps sounding from inside the hidden section. */
+/* Whole-section fold: 收起 leaves only the heading row; 展开 brings
+   the season groups back. Folding also closes any expanded row first,
+   so a playing video never keeps sounding from inside the hidden
+   section. */
 function applyAnimAllSection(){
   var body = $("animAllBody"), btn = $("animAllToggle");
   if(body) body.hidden = !animAllSectionOpen;
@@ -3376,6 +3840,7 @@ function refreshAnimDayStatus(idx){
 function bumpAnim(idx, delta){
   if(!state.animPlays) state.animPlays = {};
   state.animPlays[idx] = Math.max(0, (state.animPlays[idx]||0)+delta);
+  if(delta>0 && EPISODES[idx]) tlAct("anim", "看完", "遍", "《"+animTitle(EPISODES[idx])+"》");
   refreshAnimCounts(idx);
   refreshAnimDayStatus(idx);
   renderAnimStats();
@@ -3630,6 +4095,7 @@ function refreshVidCounts(id){
 function bumpVid(id, delta){
   var v = vidById(id); if(!v) return;
   v.plays = Math.max(0, (v.plays||0)+delta);
+  if(delta>0) tlAct("video", "看完", "遍", "《"+v.title+"》");
   refreshVidCounts(id);
   renderVidStats();
   updateVidTab();
@@ -3642,6 +4108,7 @@ function toggleVidLearned(id){
     toast("已取消《"+v.title+"》的学会标记");
   } else {
     v.learnedDate = todayISO();
+    tlAct("video", "学会", "个", "《"+v.title+"》");
     var d = parseISO(v.learnedDate);
     toast("《"+v.title+"》已记为学会 · "+(d.getMonth()+1)+"月"+d.getDate()+"日");
   }
@@ -3899,7 +4366,7 @@ function dlTimeTick(){
   var now = Date.now();
   var dt = (now - DL.timeLast) / 1000;
   DL.timeLast = now;
-  if(document.visibilityState === "visible" && dt > 0 && dt < 10) DL.sessSec += dt;
+  if(document.visibilityState === "visible" && dt > 0 && dt < 10){ DL.sessSec += dt; tlTick("video", dt, DL.video? ["精听《"+DL.video.title+"》"] : null); }
   if(DL.vidId) dlStudyRec(DL.vidId).totalSec = Math.round(DL.timeBase + DL.sessSec);
   if(DL.sessSec - DL.timeSaved >= 15) dlTimeFlush();
   dlRenderTotalTime();
@@ -4669,6 +5136,7 @@ function dlNext(){
   if(!list.length) return;
   var st = dlStudyRec(DL.vidId);
   st.done[DL.idx] = 1;
+  tlAct("video", "精听完成", "句", DL.video? "精听《"+DL.video.title+"》" : null);
   if(Object.keys(st.done).length >= list.length){
     st.passes = (st.passes || 0) + 1;
     st.done = {};
@@ -5071,6 +5539,7 @@ function bumpMySong(id, kind, delta){
   var s = mySongById(id); if(!s) return;
   if(kind==="listen") s.listen = Math.max(0, (s.listen||0)+delta);
   else s.sing = Math.max(0, (s.sing||0)+delta);
+  if(delta>0) tlAct("song", kind==="listen"? "听完" : "跟唱", kind==="listen"? "遍" : "次", "《"+s.title+"》");
   refreshMySongCounts(id);
   renderMySongsStat();
   saveProgress();
@@ -5276,11 +5745,13 @@ $("msAddBtn").addEventListener("click", addMySong);
    handlers. Interactions re-render only that card's checklist, never
    the video. */
 var ANIM_DEFAULT_TODOS = ["跟宝宝一起看完这一集","我能自己说出这个词","在生活里指着实物说过这个词"];
+var ANIM_LETTER_TODOS = ["跟宝宝一起看完这一集","我能自己读出这个字母","在生活里指着字母说过"];
 var animTodoEdit = null; /* {idx, pos, isNew} while a row is being edited */
 function animTodosFor(idx){
   var s = state.animTodos[idx];
   if(s) return s;
-  return ANIM_DEFAULT_TODOS.map(function(t){ return {t:t, done:false}; });
+  var def = (EPISODES[idx] && EPISODES[idx][4]===7)? ANIM_LETTER_TODOS : ANIM_DEFAULT_TODOS;
+  return def.map(function(t){ return {t:t, done:false}; });
 }
 function animTodosHTML(idx){
   var list = animTodosFor(idx), html = "";
@@ -6627,7 +7098,7 @@ $("camCands").addEventListener("click", function(e){
    whole tab stack, so the tap looked like it did nothing. */
 function switchBoard(b){
   state.board=b;
-  if(b==="dash") state.sel.dash=todayISO();
+  if(b==="dash"){ state.sel.dash=todayISO(); tlDay=todayISO(); }
   if(b==="read") state.sel.read=todayISO();
   if(b==="point" || b==="song") review.forDate="";
   render();
@@ -6662,13 +7133,13 @@ document.addEventListener("click", function(e){
   var dayBtn = e.target.closest("[data-date]");
   if(dayBtn){ state.sel[state.board]=dayBtn.dataset.date; render(); return; }
   var stepBtn = e.target.closest("[data-step]");
-  if(stepBtn){ var b2=state.board, iso=state.sel[b2]; var arr=state.stepDone[b2][iso]||[]; var i=+stepBtn.dataset.step; arr[i]=!arr[i]; state.stepDone[b2][iso]=arr; renderSteps(); saveProgress(); return; }
+  if(stepBtn){ var b2=state.board, iso=state.sel[b2]; var arr=state.stepDone[b2][iso]||[]; var i=+stepBtn.dataset.step; arr[i]=!arr[i]; state.stepDone[b2][iso]=arr; if(arr[i] && iso===todayISO()) tlAct(b2, "完成步骤", "步", null); renderSteps(); saveProgress(); return; }
   var itemBtn = e.target.closest("[data-item]");
   if(itemBtn){ toggleItem(+itemBtn.dataset.item); return; }
   var mwItemBtn = e.target.closest("[data-mw-item]");
   if(mwItemBtn){ toggleMyWord(mwItemBtn.dataset.mwItem); return; }
   var momBtn = e.target.closest("[data-moment]");
-  if(momBtn){ var iso2=state.sel[state.board]; var arr2=state.moments[iso2]||[false,false,false,false,false]; var mi=+momBtn.dataset.moment; arr2[mi]=!arr2[mi]; state.moments[iso2]=arr2; renderMoments(); renderTimer(); saveProgress(); return; }
+  if(momBtn){ var iso2=state.sel[state.board]; var arr2=state.moments[iso2]||[false,false,false,false,false]; var mi=+momBtn.dataset.moment; arr2[mi]=!arr2[mi]; state.moments[iso2]=arr2; if(arr2[mi] && iso2===todayISO()) tlAct("point", "指物打卡", "次", MOMENT_DEFS[mi]? MOMENT_DEFS[mi][0]+"指物" : null); renderMoments(); renderTimer(); saveProgress(); return; }
   var todoToggle = e.target.closest("[data-todo-toggle]");
   if(todoToggle){ var ti=+todoToggle.dataset.idx, tp=+todoToggle.dataset.pos; var tl=todosFor(ti).slice(); if(tl[tp]){ tl[tp]={t:tl[tp].t, done:!tl[tp].done}; commitTodos(ti, tl); } return; }
   var todoEditBtn = e.target.closest("[data-todo-edit]");
@@ -6705,6 +7176,8 @@ document.addEventListener("click", function(e){
   if(songSrcResetBtn){ resetSongSrc(+songSrcResetBtn.dataset.songsrcReset, songSrcResetBtn.dataset.songsrcScope); return; }
   var animAllPlayBtn = e.target.closest("[data-animall-play]");
   if(animAllPlayBtn){ toggleAnimAll(+animAllPlayBtn.dataset.animallPlay); return; }
+  var animSeasonBtn = e.target.closest("[data-animseason]");
+  if(animSeasonBtn){ toggleAnimSeason(+animSeasonBtn.dataset.animseason); return; }
   var animWeekBtn = e.target.closest("[data-animweek]");
   if(animWeekBtn){ state.sel.anim = ANIM_WEEKS[+animWeekBtn.dataset.animweek].start; renderAnim(); saveProgress(); return; }
   var animDateBtn = e.target.closest("[data-animdate]");
@@ -6820,7 +7293,7 @@ document.addEventListener("keydown", function(e){
 function toggleItem(idx){
   var b=state.board, iso=state.sel[b];
   if(state.learned[b][idx]){ unmarkLearned(b, idx); toast("已取消「"+itemsOf(b)[idx][0]+"」的学会标记"); }
-  else { markLearned(b, idx, iso); toast("已记为学会："+itemsOf(b)[idx][0]+" · 第一次复习排在 "+addDays(iso,1).slice(5).replace("-","月")+"日"); }
+  else { markLearned(b, idx, iso); if(iso===todayISO()) tlAct(b, b==="point"? "学会新词" : "学会新歌", b==="point"? "个" : "首", itemsOf(b)[idx][0]); toast("已记为学会："+itemsOf(b)[idx][0]+" · 第一次复习排在 "+addDays(iso,1).slice(5).replace("-","月")+"日"); }
   review.forDate=""; render();
 }
 /* a user-added word's 学会 toggle, shared by the day cards and the full
@@ -6830,7 +7303,7 @@ function toggleMyWord(id){
   var w = myWordById(id); if(!w) return;
   var iso = state.sel.point;
   if(state.mwLearned && state.mwLearned[id]){ unmarkMyWordLearned(w); toast("已取消「"+w.en+"」的学会标记"); }
-  else { markMyWordLearned(w, iso); toast("已记为学会："+w.en+" · 第一次复习排在 "+addDays(iso,1).slice(5).replace("-","月")+"日"); }
+  else { markMyWordLearned(w, iso); if(iso===todayISO()) tlAct("point", "学会新词", "个", w.en); toast("已记为学会："+w.en+" · 第一次复习排在 "+addDays(iso,1).slice(5).replace("-","月")+"日"); }
   review.forDate=""; render();
 }
 function handleReview(action){
@@ -6848,6 +7321,7 @@ function handleReview(action){
   } else if(action==="fuzzy"){ log.fuzzy++; r.due = addDays(iso, 1); }
   else { log.forgot++; r.stage=0; r.lapses++; r.due = addDays(iso, INTERVALS[0]); }
   state.revLog[b][iso]=log;
+  if(iso===todayISO()) tlAct(b, "复习", "个", null);
   review.pos++; review.revealed=false;
   render();
   if(action==="know" && r.mastered){ var rinfo=revInfo(b, idx); toast("「"+(rinfo? rinfo.en : "")+"」已掌握，复习毕业了"); }
@@ -6882,6 +7356,7 @@ setInterval(function(){
        unaffected.) */
     var iso=todayISO();
     state.minutes[b][iso] = (state.minutes[b][iso]||0) + delta;
+    if(b!=="dash") tlTick(b, delta, tlTimerTitles(b));
     if(b==="read" && reader.bookId && state.reading.books[reader.bookId]){
       state.reading.books[reader.bookId].readSec += delta;
       var rt=$("readerBookTime"); if(rt) rt.textContent = "本书已读 "+fmtMin(state.reading.books[reader.bookId].readSec);
@@ -6900,6 +7375,7 @@ setInterval(function(){
        practice total. Per-song listen/sing counts are unaffected. */
     var tiso = todayISO();
     state.minutes.song[tiso] = (state.minutes.song[tiso]||0) + 1;
+    tlTick("song", 1, tlPlayingTitles("song"));
     renderTimer();
     if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
   }
@@ -6911,6 +7387,7 @@ setInterval(function(){
   if(anyMsPlaying){
     var miso = todayISO();
     state.minutes.song[miso] = (state.minutes.song[miso]||0) + 1;
+    tlTick("song", 1, tlPlayingTitles("song"));
     renderTimer();
     if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
   }
@@ -6923,6 +7400,7 @@ setInterval(function(){
     if(!state.minutes.anim) state.minutes.anim={};
     var aiso = todayISO();
     state.minutes.anim[aiso] = (state.minutes.anim[aiso]||0) + 1;
+    tlTick("anim", 1, tlPlayingTitles("anim"));
     if(state.board==="anim"){ renderTimer(); renderAnimStats(); }
     if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
   }
@@ -6935,6 +7413,9 @@ setInterval(function(){
     if(!state.minutes.video) state.minutes.video={};
     var viso = todayISO();
     state.minutes.video[viso] = (state.minutes.video[viso]||0) + 1;
+    /* while 精听 is open its own ticker feeds the timeline (panel time,
+       retelling included), so playback seconds are not counted twice */
+    if(!(typeof DL!=="undefined" && DL.open)) tlTick("video", 1, tlPlayingTitles("video"));
     if(state.board==="video"){ renderTimer(); renderVidStats(); }
     if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
   }
@@ -7389,6 +7870,7 @@ function saveHighlight(bookId, bookTitle, text, loc){
   text=(text||"").trim(); if(!text){ toast("先选中或输入一句话"); return; }
   state.reading.highlights.push({ id:"hl"+Date.now().toString(36)+Math.floor(Math.random()*9999),
     bookId:bookId, bookTitle:bookTitle, text:text, loc:loc||"", createdAt:Date.now() });
+  tlAct("read", "存重点句", "条", bookTitle? "《"+bookTitle+"》" : null);
   saveProgress(); renderBoardTabsOnly();
   toast("已存进重点句库（"+(loc||"")+"）");
 }
