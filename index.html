@@ -533,9 +533,6 @@
   .syncstatus{font-size:15px;margin-top:12px}
   .syncstatus b{font-variant-numeric:tabular-nums}
   .syncnote{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.7}
-  .syncconflict{background:var(--gold-soft);border:1px solid var(--gold);border-radius:12px;padding:14px 16px;margin-top:14px}
-  .syncconflict .sc-t{font-weight:700;font-size:16px}
-  .syncconflict .sc-d{font-size:14px;color:var(--ink2);margin-top:4px}
 
   /* ---------- video study board ---------- */
   .vidform select{padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px;width:100%;min-width:0}
@@ -1029,15 +1026,7 @@
         <button class="mini-btn" id="syncNowBtn" style="min-height:42px;padding:8px 22px;font-size:15px">立即同步</button>
       </div>
       <div class="syncstatus" id="syncStatus">同步状态：未开启</div>
-      <div class="syncconflict" id="syncConflict" style="display:none">
-        <div class="sc-t">云端和本机都有一份数据</div>
-        <div class="sc-d" id="syncConflictText">第一次开启同步，云端已经存了一份，两边内容可能不一样。选一份为准，另一份会被覆盖——选之前不会动任何数据。</div>
-        <div class="btnrow">
-          <button class="mini-btn accent" id="syncUseCloud">用云端覆盖本机</button>
-          <button class="mini-btn" id="syncUseLocal">用本机覆盖云端</button>
-        </div>
-      </div>
-      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、词汇与句子卡复习、启蒙规划、视频列表，以及你上传的单词照片。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
+      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、词汇与句子卡复习、启蒙规划、视频列表，以及你上传的单词照片。手机和电脑的数据是<b>逐项合并</b>的：各板块时长、听/唱/看遍数取较大的，待办勾选和自加列表取并集，删除的会同步删除——旧页面、旧设备再同步也不会把新进度、时长盖掉。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
     </div>
     <div class="dashtotal" id="dashTotal"></div>
     <div class="card">
@@ -1134,7 +1123,7 @@
         </div>
         <input type="file" id="importFile" accept="application/json,.json" style="display:none" />
         <input type="file" id="wordImgFile" accept="image/*,.heic,.heif,image/heic,image/heif" style="display:none" />
-        <p style="font-size:13px;color:var(--muted);margin:10px 0 0">备份说明：导出的 JSON 包含全部进度（包括词汇、词状态和句子卡复习进度）和你上传的单词照片，导入时照片会自动恢复；<b>书文件不在备份内</b>（PDF / EPUB 本体太大），换设备后书需要重新导入，读书进度和重点句在备份里。</p>
+        <p style="font-size:13px;color:var(--muted);margin:10px 0 0">备份说明：导出的 JSON 包含全部进度（包括词汇、词状态和句子卡复习进度）和你上传的单词照片，导入时与本机进度逐项合并（时长、遍数取较大的，列表取并集），不会覆盖本机已有的进度，照片也会自动恢复；<b>书文件不在备份内</b>（PDF / EPUB 本体太大），换设备后书需要重新导入，读书进度和重点句在备份里。</p>
         <p id="saveStatus" style="font-size:13px;color:var(--muted);margin:10px 0 0"></p>
       </div>
 
@@ -1669,6 +1658,7 @@ var state = {
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   vocab:{},                               /* vocabulary board: normalized word/phrase -> {en, cn, cnEdited, status:"learning"|"mastered", createdAt, stage, due, reviews, lapses, sentence, sentStart, sentEnd, sentIdx, vidId, ytId, videoTitle} — one record per word across all videos, first-seen sentence kept as its sentence card; rides the snapshot (backup + cloud sync) */
   vocabTrans:{},                          /* online-translation cache: normalized word/phrase -> Chinese meaning, so the same word is never translated twice; rides the snapshot too */
+  vocabDeleted:{},                        /* vocab tombstones: normalized word/phrase -> deletion time (epoch ms), so a word deleted on one device is not resurrected when snapshots merge on sync; rides the snapshot too */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
   myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned,addedDate}] — shown in 今天的新词 only on addedDate (the day added; "" = added in the past, never in the day's new words), always in 我添加的单词 / the full word list, and in the review queue once learned; never in the 100-word schedule or its X/100 counts. addedDate rides the snapshot, so it backs up and syncs with the word */
@@ -1693,6 +1683,8 @@ var state = {
   reading:{ books:{}, highlights:[], view:"shelf", currentBookId:null },
   studySessions:[],                       /* study timeline （总看板）: [{id, board, start, end, sec, titles:[], acts:{label:{n,u}}}] — one entry per continuous study stretch, start/end are epoch ms, sec is the seconds actually booked while it ran (a merged short gap counts in the clock span, not in sec); titles name what was studied (song / book / video / new words), acts count what was done （听完 X 遍， 精听完成 X 句， 指物打卡 X 次…). Recorded from the day this feature shipped (tlSince); older days only have per-day minute totals. Rides the snapshot, so it backs up and cloud-syncs like everything else */
   tlSince:"",                             /* ISO day the study timeline started recording (set on first open of the timeline version) */
+  deleted:{},                             /* merge tombstones: "kind:id" -> deletion time (epoch ms). Sync merges by union/max, so without a tombstone anything deleted on one device would be resurrected by the other device's copy; a tombstone newer than the matching revived stamp keeps it deleted everywhere */
+  revived:{},                             /* "kind:id" -> time the same key was explicitly re-added / re-marked after a deletion, so a genuine re-add beats an older tombstone when snapshots merge */
   timer:{ running:false, lastTick:0 }
 };
 (function initSel(){
@@ -1895,9 +1887,9 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
-    studySessions:state.studySessions, tlSince:state.tlSince,
+    studySessions:state.studySessions, tlSince:state.tlSince, deleted:state.deleted, revived:state.revived,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
 }
 function ensureReadDefaults(){
@@ -1950,6 +1942,8 @@ function ensureReadDefaults(){
     dsy.notes = (dsy.notes && typeof dsy.notes==="object")? dsy.notes : {};
     for(var dnk in dsy.notes){ var dnv = dsy.notes[dnk]; if(typeof dnv==="string" && dnv) dsy.notes[dnk] = dnv; else delete dsy.notes[dnk]; }
     dsy.mode = dsy.mode==="seq"? "seq" : "repeat";
+    dsy.totalSec = Math.max(0, +dsy.totalSec || 0);
+    dsy.updatedAt = Math.max(0, +dsy.updatedAt || 0); /* last explicit progress action; 0 = pre-merge-era record, age unknown */
   }
   if(!state.vidSubs || typeof state.vidSubs!=="object") state.vidSubs={};
   for(var dvk in state.vidSubs){
@@ -2031,6 +2025,10 @@ function ensureReadDefaults(){
   }).sort(function(a,b){ return a.start-b.start; });
   if(state.studySessions.length>4000) state.studySessions = state.studySessions.slice(-4000);
   if(typeof state.tlSince!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(state.tlSince)) state.tlSince = todayISO();
+  ["deleted","revived"].forEach(function(mk){
+    if(!state[mk] || typeof state[mk]!=="object" || Array.isArray(state[mk])) state[mk]={};
+    for(var dk2 in state[mk]){ var dv2=+state[mk][dk2]; if(isFinite(dv2) && dv2>0) state[mk][dk2]=dv2; else delete state[mk][dk2]; }
+  });
   if(!state.reading || typeof state.reading!=="object") state.reading={books:{},highlights:[],view:"shelf",currentBookId:null};
   if(!state.reading.books) state.reading.books={};
   if(!state.reading.highlights) state.reading.highlights=[];
@@ -2057,6 +2055,7 @@ function applySnapshot(d){
   if(d.myWords) state.myWords=d.myWords;
   if(d.vocab && typeof d.vocab==="object") state.vocab=d.vocab;
   if(d.vocabTrans && typeof d.vocabTrans==="object") state.vocabTrans=d.vocabTrans;
+  if(d.vocabDeleted && typeof d.vocabDeleted==="object") state.vocabDeleted=d.vocabDeleted;
   if(d.mwLearned) state.mwLearned=d.mwLearned;
   if(d.mySongs) state.mySongs=d.mySongs;
   if(d.mySongTodos) state.mySongTodos=d.mySongTodos;
@@ -2067,6 +2066,8 @@ function applySnapshot(d){
   state.seededWordsV3 = !!d.seededWordsV3;
   state.myWordsOpen = d.myWordsOpen!==false;
   if(Array.isArray(d.studySessions)) state.studySessions=d.studySessions;
+  if(d.deleted && typeof d.deleted==="object") state.deleted=d.deleted;
+  if(d.revived && typeof d.revived==="object") state.revived=d.revived;
   if(typeof d.tlSince==="string" && d.tlSince && (!state.tlSince || d.tlSince<state.tlSince)) state.tlSince=d.tlSince;
   if(d.todos) state.todos=d.todos;
   if(d.stepDone) state.stepDone=d.stepDone;
@@ -2123,6 +2124,20 @@ function saveProgress(){
      sync module has booted and while sync is off */
   if(typeof syncNoteLocalChange==="function") syncNoteLocalChange();
 }
+/* ---- merge tombstones (see state.deleted / state.revived) ---- */
+function markDeleted(key){
+  if(!state.deleted || typeof state.deleted!=="object") state.deleted={};
+  state.deleted[key] = Date.now();
+}
+function markRevived(key){
+  if(!state.revived || typeof state.revived!=="object") state.revived={};
+  state.revived[key] = Date.now();
+}
+function isDeletedKey(key){
+  var d = state.deleted? +state.deleted[key]||0 : 0;
+  var r = state.revived? +state.revived[key]||0 : 0;
+  return d>0 && d>=r;
+}
 (function loadProgress(){
   try{
     var raw = localStorage.getItem(STORAGE_KEY);
@@ -2133,6 +2148,43 @@ function saveProgress(){
    the phone or closing the page mid-practice keeps the seconds
    already practiced (bookTimerElapsed is declared with the timer
    code below; function declarations hoist) */
+/* Another tab of this same tool on this device (e.g. the home-screen
+   app plus Safari) holds its own in-memory copy of the state; its
+   timer / 精听 autosaves write that whole copy to localStorage and can
+   regress progress added in this tab. When that happens, merge ALL of
+   what it wrote into this tab item by item (progressMergeFrom)
+   instead of letting either copy win wholesale — merging is
+   union/max, so neither tab loses progress, and saving the merged
+   result propagates it back. Only saves when the merge actually
+   changed something, so two idle tabs never ping-pong. */
+window.addEventListener("storage", function(ev){
+  if(!ev || ev.key !== STORAGE_KEY || !ev.newValue) return;
+  var d = null;
+  try{ d = JSON.parse(ev.newValue); }catch(e){ return; }
+  if(!d || typeof d !== "object") return;
+  var res = progressMergeFrom(d);
+  if(!res.changed) return;
+  saveProgress();
+  /* the merge now covers every board, so refresh the counters/timer
+     everywhere and re-render the visible board — except while a video
+     is playing or she is typing, where a rebuild would interrupt her;
+     the merged numbers are already saved and show on the next render */
+  if(typeof renderTimer === "function") renderTimer();
+  if(typeof updateVocabTab === "function") updateVocabTab();
+  if(typeof updateAnimTab === "function") updateAnimTab();
+  if(typeof updateVidTab === "function") updateVidTab();
+  if(typeof renderBoardTabsOnly === "function") renderBoardTabsOnly();
+  var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName||"");
+  if(!typing){
+    if(state.board === "dash" && typeof renderDashboard === "function") renderDashboard();
+    else if(state.board === "vocab" && typeof renderVocab === "function") renderVocab();
+    else if(state.board === "plan" && typeof renderPlanTodos === "function") renderPlanTodos();
+    else if(state.board === "video" && typeof DL !== "undefined" && !DL.open && typeof renderVidList === "function"){
+      renderVidStats(); renderVidList(); updateVidTab();
+    }
+  }
+  if(typeof DL !== "undefined" && DL.open && typeof vocabPaintTokens === "function") vocabPaintTokens();
+});
 window.addEventListener("beforeunload", function(){ bookTimerElapsed(); saveProgress(); });
 document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden"){ bookTimerElapsed(); saveProgress(); } });
 
@@ -2157,8 +2209,9 @@ function dueList(board, iso){
 }
 function markLearned(board, idx, iso){
   state.learned[board][idx] = { date:iso, stage:0, due:addDays(iso, INTERVALS[0]), lapses:0, mastered:false, reviews:0 };
+  markRevived("learned:"+board+":"+idx);
 }
-function unmarkLearned(board, idx){ delete state.learned[board][idx]; if(review.queue) review.queue = review.queue.filter(function(x){ return x!==idx; }); }
+function unmarkLearned(board, idx){ delete state.learned[board][idx]; markDeleted("learned:"+board+":"+idx); if(review.queue) review.queue = review.queue.filter(function(x){ return x!==idx; }); }
 
 /* ---- my-words review: same forgetting curve, separate store ----
    Review-queue entries are numbers for scheduled items; a user-added
@@ -2168,10 +2221,12 @@ function markMyWordLearned(w, iso){
   if(!state.mwLearned) state.mwLearned={};
   state.mwLearned[w.id] = { date:iso, stage:0, due:addDays(iso, INTERVALS[0]), lapses:0, mastered:false, reviews:0 };
   w.learned = true;
+  markRevived("learned:mw:"+w.id);
 }
 function unmarkMyWordLearned(w){
   if(state.mwLearned) delete state.mwLearned[w.id];
   w.learned = false;
+  markDeleted("learned:mw:"+w.id);
   if(review.queue) review.queue = review.queue.filter(function(x){ return x!=="mw:"+w.id; });
 }
 /* every due item for a board on a day: scheduled items by index, plus
@@ -2590,6 +2645,10 @@ function render(){
   }
   if(b==="vocab"){
     state.sel.vocab = todayISO();
+    /* entering the board always shows the full list: a filter or search
+       left over from last time must never hide words she just added */
+    vocabFilter = "all"; vocabSearch = "";
+    var vocSearchEl = $("vocabSearch"); if(vocSearchEl) vocSearchEl.value = "";
     $("weekPills").style.display="none"; $("dayCells").style.display="none"; $("dayNav").style.display="none";
     $("mainCols").style.display="none"; $("libDetails").style.display="none";
     $("readingView").style.display="none";
@@ -3108,8 +3167,8 @@ function saveSongSrc(idx, scope){
   if(!vid){ if(msg) msg.textContent = "这个链接认不出来：请粘贴 YouTube 视频链接（watch、youtu.be、shorts、live、embed 都可以）。"; return; }
   if(vid===songVidId(idx)){ if(msg) msg.textContent = "这就是现在在播的视频，不用换。"; return; }
   if(!state.songVid) state.songVid={};
-  if(vid===ytId(SONGS[idx][4])) delete state.songVid[idx];
-  else state.songVid[idx] = vid;
+  if(vid===ytId(SONGS[idx][4])){ delete state.songVid[idx]; markDeleted("songVid:"+idx); }
+  else { state.songVid[idx] = vid; markRevived("songVid:"+idx); }
   saveProgress();
   /* re-render the day cards so the player remounts on the new video,
      and the library so its 播放 rows and 已换视频 marker follow;
@@ -3122,6 +3181,7 @@ function saveSongSrc(idx, scope){
 }
 function resetSongSrc(idx, scope){
   if(state.songVid) delete state.songVid[idx];
+  markDeleted("songVid:"+idx); /* 恢复默认 must survive a merge with a device still holding the swap */
   saveProgress();
   renderItems(); renderLibrary();
   if(scope==="lib" && songVidId(idx)) openLibPlayer(idx);
@@ -4303,6 +4363,7 @@ function saveVidEdit(id){
   var t = tEl? tEl.value.trim() : "";
   v.title = t || "未命名视频";
   if(cEl && VID_CATS[cEl.value]) v.cat = cEl.value;
+  v.updatedAt = Date.now();
   vidEditId = null;
   saveProgress();
   renderVidList(); renderVidFilters(); updateVidTab();
@@ -4320,6 +4381,7 @@ function deleteVid(id){
   if(state.vidSubs) delete state.vidSubs[id];
   if(typeof recDelVideo==="function") recDelVideo(id);
   state.myVideos = (state.myVideos||[]).filter(function(x){ return x.id!==id; });
+  markDeleted("myVideo:"+id); /* tombstone: the other device's copy must not resurrect it on merge */
   if(vidEditId===id) vidEditId = null;
   saveProgress();
   renderVid(); updateVidTab();
@@ -4462,7 +4524,14 @@ function dlStudyRec(id){
 function dlSaveStudy(){
   if(!DL.vidId) return;
   var st = dlStudyRec(DL.vidId);
-  st.pos = DL.idx; st.mode = DL.mode; st.doneCount = Object.keys(st.done).length;
+  var doneN = Object.keys(st.done).length;
+  /* updatedAt marks the last EXPLICIT progress action (advance / finish
+     a sentence / switch mode) and decides whose resume position wins
+     when snapshots merge. Autosaves that change nothing (panel
+     teardown, time flush) must not stamp it, or a stale tab left open
+     on sentence 40 would outrank the phone that reached sentence 70. */
+  if(st.pos !== DL.idx || st.mode !== DL.mode || st.doneCount !== doneN) st.updatedAt = Date.now();
+  st.pos = DL.idx; st.mode = DL.mode; st.doneCount = doneN;
   saveProgress();
 }
 
@@ -4819,6 +4888,7 @@ function dlRemapProgress(id, oldList, newList){
     if(o) newDone[dlIdxAtTime(newList, o.s)] = 1;
   });
   st.done = newDone; st.pos = newPos; st.doneCount = Object.keys(newDone).length;
+  st.updatedAt = Date.now();
   /* play counts follow their sentence by time too; when several old
      sentences merge into one new sentence their counts add up, so no
      listening is lost from the tally */
@@ -4974,6 +5044,7 @@ function dlSegDone(){
   entry.marks = dlMarksArr(seg.marks);
   entry.list = newList;
   entry.v = DL_SEG_VER;
+  entry.segAt = new Date().toISOString(); /* when she last hand-segmented; decides whose 断句 wins a merge */
   DL.seg = null;
   $("dlSeg").style.display = "none";
   if(hadProgress && oldList && oldList.length) dlRemapProgress(DL.vidId, oldList, newList);
@@ -5027,7 +5098,9 @@ function dlFetchAndUse(){
     var list = cues && cues.length? dlGroupCues(cues) : null;
     if(list && list.length){
       if(!state.vidSubs) state.vidSubs = {};
-      state.vidSubs[id] = { src:"auto", at:new Date().toISOString(), v:DL_SEG_VER, raw:cues, frags:cues, list:list };
+      var fetchAt = new Date().toISOString();
+      state.vidSubs[id] = { src:"auto", at:fetchAt, segAt:fetchAt, v:DL_SEG_VER, raw:cues, frags:cues, list:list };
+      markRevived("vidSubs:"+id);
       saveProgress();
       DL.capNote = "字幕是自动从 YouTube 抓取的";
       dlOpenSeg(false);
@@ -5138,6 +5211,11 @@ function dlMountPlayer(){
 function dlTeardown(){
   var dv = $("dlView");
   if(!DL.open){ if(dv) dv.style.display = "none"; return; }
+  /* leaving the panel (back to list / switch board / open another
+     video) persists the resume sentence even if the last move did not
+     go through dlGoTo; dlSaveStudy only stamps updatedAt on a real
+     change, so a stale tab tearing down cannot outrank newer progress */
+  if(DL.vidId && DL.sentences && DL.sentences.length) dlSaveStudy();
   dlFlushNoteSave();
   dlTimeStop();
   DL.open = false;
@@ -5500,10 +5578,12 @@ $("dlPasteGo").addEventListener("click", function(){
   var list = parsed.list;
   if(!list.length){ dlSetStatus("这份内容没切出句子来，检查一下粘贴的是不是英文字幕全文。"); return; }
   if(!state.vidSubs) state.vidSubs = {};
-  var entry = { src:"paste", at:new Date().toISOString(), v:DL_SEG_VER, list:list };
+  var pasteAt = new Date().toISOString();
+  var entry = { src:"paste", at:pasteAt, segAt:pasteAt, v:DL_SEG_VER, list:list };
   if(parsed.raw) entry.raw = parsed.raw;
   entry.frags = (parsed.raw && parsed.raw.length)? parsed.raw : list;
   state.vidSubs[DL.vidId] = entry;
+  markRevived("vidSubs:"+DL.vidId);
   DL.idx = 0;
   saveProgress();
   DL.capNote = "字幕是你粘贴的那份";
@@ -5512,6 +5592,7 @@ $("dlPasteGo").addEventListener("click", function(){
 $("dlRetryCap").addEventListener("click", function(){ $("dlPaste").style.display = "none"; dlFetchAndUse(); });
 $("dlRefetch").addEventListener("click", function(){
   if(state.vidSubs) delete state.vidSubs[DL.vidId];
+  markDeleted("vidSubs:"+DL.vidId);
   saveProgress();
   dlFetchAndUse();
 });
@@ -5573,7 +5654,7 @@ var vocabSearch = "";          /* list search text — view state only */
 var vocabEditKey = null;       /* vocab key whose row is editing its Chinese */
 var vocabDelKey = null;        /* vocab key whose row is asking 删除确认 */
 var vocabReview = { revealed:false, done:{}, doneDate:"" }; /* today's finished cards */
-var dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", warn:"", loading:false, token:0 };
+var dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:0 };
 
 function vocabKeyOf(text){
   return String(text || "").toLowerCase().replace(/[’‘]/g, "'")
@@ -5646,10 +5727,11 @@ function vocabEnsureRecord(en, ctx){
     return { key:key, rec:rec, created:false };
   }
   var local = vocabLocalInfo(key);
+  var nowMs = Date.now();
   rec = {
     en:String(en || "").trim(),
     cn:(local && local.cn) || state.vocabTrans[key] || "",
-    cnEdited:false, status:"learning", createdAt:Date.now(),
+    cnEdited:false, status:"learning", createdAt:nowMs, updatedAt:nowMs,
     stage:0, due:addDays(todayISO(), INTERVALS[0]), reviews:0, lapses:0,
     sentence:ctx ? (ctx.sentence || "") : "",
     sentStart:ctx ? (ctx.sentStart || 0) : 0,
@@ -5666,6 +5748,7 @@ function vocabSetStatus(key, status){
   var rec = vocabRec(key);
   if(!rec || rec.status === status) return;
   rec.status = status;
+  rec.updatedAt = Date.now();
   if(status === "mastered"){ rec.due = ""; }
   else { rec.stage = 0; rec.due = addDays(todayISO(), INTERVALS[0]); }
   saveProgress();
@@ -5673,13 +5756,15 @@ function vocabSetStatus(key, status){
 }
 function vocabDelete(key){
   if(state.vocab) delete state.vocab[key];
+  if(!state.vocabDeleted || typeof state.vocabDeleted !== "object") state.vocabDeleted = {};
+  state.vocabDeleted[key] = Date.now(); /* tombstone: merges must not resurrect it from another device */
   saveProgress();
   updateVocabTab();
 }
 function vocabSaveCn(key, cn){
   var rec = vocabRec(key);
   if(!rec) return;
-  rec.cn = cn; rec.cnEdited = true;
+  rec.cn = cn; rec.cnEdited = true; rec.updatedAt = Date.now();
   if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
   state.vocabTrans[key] = cn;
   saveProgress();
@@ -5689,6 +5774,11 @@ function vocabSaveCn(key, cn){
 function vocabSanitize(){
   if(!state.vocab || typeof state.vocab !== "object") state.vocab = {};
   if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+  if(!state.vocabDeleted || typeof state.vocabDeleted !== "object") state.vocabDeleted = {};
+  for(var dk in state.vocabDeleted){
+    var dvv = +state.vocabDeleted[dk];
+    if(isFinite(dvv) && dvv > 0) state.vocabDeleted[dk] = dvv; else delete state.vocabDeleted[dk];
+  }
   for(var ck in state.vocabTrans){
     if(typeof state.vocabTrans[ck] !== "string" || !state.vocabTrans[ck]) delete state.vocabTrans[ck];
   }
@@ -5699,6 +5789,7 @@ function vocabSanitize(){
     r.cnEdited = !!r.cnEdited;
     r.status = r.status === "mastered" ? "mastered" : "learning";
     r.createdAt = isFinite(+r.createdAt) && +r.createdAt > 0 ? +r.createdAt : Date.now();
+    r.updatedAt = isFinite(+r.updatedAt) && +r.updatedAt > 0 ? +r.updatedAt : r.createdAt;
     r.stage = Math.max(0, Math.min(INTERVALS.length, Math.floor(+r.stage || 0)));
     r.reviews = Math.max(0, Math.floor(+r.reviews || 0));
     r.lapses = Math.max(0, Math.floor(+r.lapses || 0));
@@ -5715,6 +5806,596 @@ function vocabSanitize(){
     }
   }
 }
+
+/* ---- full-data merge: NO snapshot ever overwrites another ----
+   The snapshot used to sync as ONE whole document, last writer wins.
+   That loses work whenever a stale copy writes after a fresh one: a
+   computer tab left open (its timer / 精听 panel autosaves and
+   re-uploads its old snapshot every few seconds), a second tab on the
+   phone, or a push still uploading while she added a word on the
+   other device. Symptoms were exactly that: vocabulary stuck at 5
+   words with new taps "not adding", 精听 progress falling from ~70
+   sentences back to ~40, and study minutes vanishing after a sync
+   conflict. Other apps never do this because each record is stored
+   separately server-side; here the whole document still travels as
+   one encrypted blob, so EVERY field is merged item by item whenever
+   a snapshot arrives from elsewhere (cloud pull, another tab's
+   localStorage write, an imported backup) instead of replaced:
+   - durations (per board, per day), listen/sing/watch counts, review
+     logs, test scores, book read-seconds, 精听 total time: the MAX,
+     so an old snapshot can never roll a number back;
+   - ticked boxes （指物时刻， steps, every todo list): the UNION — a
+     tick made on either device stays ticked;
+   - learned / review records: whichever side is further along
+     (mastered > stage > reviews), counts maxed;
+   - her own lists (words, songs, videos, books, highlights, plan
+     months + daily todos, study-timeline stretches, vocabulary,
+     精听 segmentation + progress): union by id, per-item counts
+     maxed, text kept from both sides when both wrote something;
+   - deletions ride as tombstones (state.deleted, beaten only by a
+     later explicit re-add in state.revived) so a deleted item is not
+     resurrected by the other device's copy;
+   - device-local choices (current board, selected day, goals she
+     changed on this device) stay this device's; a goal still at its
+     default adopts the other side's custom value.
+   Returns {changed, differsFromSrc}: changed = merging altered the
+   current state; differsFromSrc = the merged result holds more than
+   the incoming snapshot did, so the caller must push it back for the
+   other device to converge. */
+function canonJSON(v){
+  if(v === null || typeof v !== "object") return JSON.stringify(v);
+  if(Array.isArray(v)) return "[" + v.map(canonJSON).join(",") + "]";
+  return "{" + Object.keys(v).sort().map(function(k){
+    return JSON.stringify(k) + ":" + canonJSON(v[k]);
+  }).join(",") + "}";
+}
+/* like canonJSON, but arrays of objects compare order-insensitively:
+   union merges legitimately reorder lists, and that alone must not
+   count as "changed" or two devices would push at each other forever */
+function canonMerge(v){
+  if(v === null || typeof v !== "object") return JSON.stringify(v);
+  if(Array.isArray(v)){
+    var items = v.map(canonMerge);
+    if(v.length && v.every(function(x){ return x && typeof x === "object"; })) items.sort();
+    return "[" + items.join(",") + "]";
+  }
+  return "{" + Object.keys(v).sort().filter(function(k){ return v[k] !== undefined; }).map(function(k){
+    return JSON.stringify(k) + ":" + canonMerge(v[k]);
+  }).join(",") + "}";
+}
+function mgClone(v){ try{ return JSON.parse(JSON.stringify(v)); }catch(e){ return v; } }
+function mgObj(v){ return (v && typeof v === "object" && !Array.isArray(v)) ? v : {}; }
+function mgArr(v){ return Array.isArray(v) ? v : []; }
+function mgNum(v){ var n = +v; return (isFinite(n) && n > 0) ? n : 0; }
+function mgBoardMap(v, boards){
+  var src = mgObj(v), out = {};
+  boards.forEach(function(b){ out[b] = mgObj(src[b]); });
+  return out;
+}
+var MG_BOARDS = ["point","song","read","anim","video","vocab","plan","dash"];
+var MG_SCHED = ["point","song","read"];
+/* every mergeable field of a snapshot (or of live state), with the
+   same defaults on both sides so the before/after/incoming
+   comparisons in progressMergeFrom are apples to apples */
+function mergePartsOf(s){
+  s = mgObj(s);
+  var plan = mgObj(s.plan), reading = mgObj(s.reading), plays = mgObj(s.plays);
+  return {
+    minutes: mgBoardMap(s.minutes, MG_BOARDS),
+    learned: mgBoardMap(s.learned, MG_SCHED),
+    revLog: mgBoardMap(s.revLog, MG_SCHED),
+    stepDone: mgBoardMap(s.stepDone, MG_SCHED),
+    tests: mgBoardMap(s.tests, MG_SCHED),
+    notes: mgBoardMap(s.notes, MG_SCHED),
+    focusEdit: mgBoardMap(s.focusEdit, MG_SCHED),
+    moments: mgObj(s.moments),
+    plays: { listen: mgObj(plays.listen), sing: mgObj(plays.sing) },
+    animPlays: mgObj(s.animPlays),
+    animTodos: mgObj(s.animTodos),
+    todos: mgObj(s.todos),
+    mySongTodos: mgObj(s.mySongTodos),
+    planTodos: mgObj(s.planTodos),
+    myWords: mgArr(s.myWords),
+    mwLearned: mgObj(s.mwLearned),
+    mySongs: mgArr(s.mySongs),
+    mySongLearned: mgObj(s.mySongLearned),
+    songVid: mgObj(s.songVid),
+    myVideos: mgArr(s.myVideos),
+    vidStudy: mgObj(s.vidStudy),
+    vidSubs: mgObj(s.vidSubs),
+    vocab: mgObj(s.vocab),
+    vocabTrans: mgObj(s.vocabTrans),
+    vocabDeleted: mgObj(s.vocabDeleted),
+    plan: { link: typeof plan.link === "string" ? plan.link : "", months: mgObj(plan.months) },
+    reading: { books: mgObj(reading.books), highlights: mgArr(reading.highlights) },
+    studySessions: mgArr(s.studySessions),
+    tlSince: typeof s.tlSince === "string" ? s.tlSince : "",
+    seededWordsV1: !!s.seededWordsV1,
+    seededWordsV2: !!s.seededWordsV2,
+    seededWordsV3: !!s.seededWordsV3,
+    deleted: mgObj(s.deleted),
+    revived: mgObj(s.revived)
+  };
+}
+/* text written on both sides: keep both rather than lose either
+   (containment first, so an edited-longer version wins cleanly) */
+function mgText(a, b){
+  a = typeof a === "string" ? a : ""; b = typeof b === "string" ? b : "";
+  if(!a) return b;
+  if(!b || a === b) return a;
+  if(a.indexOf(b) >= 0) return a;
+  if(b.indexOf(a) >= 0) return b;
+  return a + "\n" + b;
+}
+/* the side that edited an item later wins its text fields; items from
+   before updatedAt existed tie at 0 and keep this device's wording */
+function mgNewer(a, b){ return mgNum(b && b.updatedAt) > mgNum(a && a.updatedAt) ? b : a; }
+function mgMaxInto(dst, src){
+  for(var k in src){ var v = mgNum(src[k]); if(v > mgNum(dst[k])) dst[k] = v; }
+}
+function mgBoolArrInto(dst, key, srcArr){
+  if(!Array.isArray(srcArr)) return;
+  var cur = Array.isArray(dst[key]) ? dst[key] : [];
+  var out = [], n = Math.max(cur.length, srcArr.length);
+  for(var i = 0; i < n; i++) out.push(!!(cur[i] || srcArr[i]));
+  dst[key] = out;
+}
+/* one todo list: union by text, done = OR, tombstoned texts dropped.
+   An absent list means "still the defaults" on that side, so it only
+   yields to a list the other side actually stored. */
+function mgTodoList(local, src, tombPrefix){
+  if(!Array.isArray(local) && !Array.isArray(src)) return undefined;
+  var out = [], seen = {};
+  [local, src].forEach(function(list){
+    mgArr(list).forEach(function(it){
+      if(!it || typeof it.t !== "string" || !it.t) return;
+      if(isDeletedKey(tombPrefix + it.t)) return;
+      if(seen[it.t]){ if(it.done) seen[it.t].done = true; return; }
+      var item = { t: it.t, done: !!it.done };
+      seen[it.t] = item; out.push(item);
+    });
+  });
+  return out;
+}
+function mgTodoMapInto(dst, src, prefixOf){
+  var keys = {};
+  Object.keys(dst).forEach(function(k){ keys[k] = 1; });
+  Object.keys(src).forEach(function(k){ keys[k] = 1; });
+  Object.keys(keys).forEach(function(k){
+    var merged = mgTodoList(dst[k], src[k], prefixOf(k));
+    if(merged === undefined) delete dst[k]; else dst[k] = merged;
+  });
+}
+/* a forgetting-curve record: the further-along side wins, its counts
+   maxed with the other side's so no review is ever un-counted */
+function mgLearnedRec(a, b){
+  if(!a || typeof a !== "object") return (b && typeof b === "object") ? b : null;
+  if(!b || typeof b !== "object") return a;
+  function score(r){ return (r.mastered ? 10000 : 0) + mgNum(r.stage) * 100 + mgNum(r.reviews); }
+  var win = score(b) > score(a) ? b : a, lose = win === b ? a : b;
+  var out = mgClone(win);
+  out.mastered = !!(a.mastered || b.mastered);
+  out.stage = Math.max(mgNum(a.stage), mgNum(b.stage));
+  out.reviews = Math.max(mgNum(a.reviews), mgNum(b.reviews));
+  out.lapses = Math.max(mgNum(a.lapses), mgNum(b.lapses));
+  out.date = [a.date, b.date].filter(function(d){ return typeof d === "string" && d; }).sort()[0] || "";
+  out.due = out.mastered ? "" : (win.due || lose.due || "");
+  return out;
+}
+function mgLearnedMapInto(dst, src){
+  for(var k in src){
+    var merged = mgLearnedRec(dst[k], src[k]);
+    if(merged) dst[k] = merged;
+  }
+}
+function vocabMergeFrom(src){
+  if(!state.vocab || typeof state.vocab !== "object") state.vocab = {};
+  if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+  if(!state.vocabDeleted || typeof state.vocabDeleted !== "object") state.vocabDeleted = {};
+  for(var dk in src.vocabDeleted){
+    var dt = +src.vocabDeleted[dk] || 0;
+    if(dt > (+state.vocabDeleted[dk] || 0)) state.vocabDeleted[dk] = dt;
+  }
+  for(var k in src.vocab){
+    var rec = src.vocab[k];
+    if(!rec || typeof rec !== "object" || typeof rec.en !== "string" || !rec.en) continue;
+    rec.updatedAt = +rec.updatedAt || +rec.createdAt || 0;
+    var cur = state.vocab[k];
+    if(!cur){
+      state.vocab[k] = rec;
+    } else {
+      cur.updatedAt = +cur.updatedAt || +cur.createdAt || 0;
+      var winner = rec.updatedAt > cur.updatedAt ? rec : cur;
+      var loser = winner === rec ? cur : rec;
+      if(!winner.cn && loser.cn) winner.cn = loser.cn;
+      if(!winner.sentence && loser.sentence){
+        winner.sentence = loser.sentence; winner.sentStart = loser.sentStart || 0;
+        winner.sentEnd = loser.sentEnd || 0; winner.sentIdx = loser.sentIdx;
+        winner.vidId = loser.vidId || ""; winner.ytId = loser.ytId || "";
+        winner.videoTitle = loser.videoTitle || "";
+      }
+      state.vocab[k] = winner;
+    }
+  }
+  for(var k2 in state.vocab){
+    var r2 = state.vocab[k2];
+    r2.updatedAt = +r2.updatedAt || +r2.createdAt || 0;
+    if((+state.vocabDeleted[k2] || 0) >= r2.updatedAt && state.vocabDeleted[k2]) delete state.vocab[k2];
+  }
+  for(var tk in src.vocabTrans){
+    if(typeof src.vocabTrans[tk] === "string" && src.vocabTrans[tk] && !state.vocabTrans[tk]){
+      state.vocabTrans[tk] = src.vocabTrans[tk];
+    }
+  }
+}
+/* carry per-sentence maps from one segmentation into another by time
+   (the pure core of dlRemapProgress, without recordings) */
+function dlRemapMaps(oldList, newList, done, plays, notes, pos){
+  var out = { done:{}, plays:{}, notes:{}, pos:0 };
+  Object.keys(done || {}).forEach(function(k){
+    var o = oldList[+k];
+    if(o) out.done[dlIdxAtTime(newList, o.s)] = 1;
+  });
+  Object.keys(plays || {}).forEach(function(k){
+    var o = oldList[+k], c = Math.max(0, +plays[k] || 0);
+    if(o && c){ var ni = dlIdxAtTime(newList, o.s); out.plays[ni] = (out.plays[ni] || 0) + c; }
+  });
+  Object.keys(notes || {}).map(Number).sort(function(a, b){ return a - b; }).forEach(function(k){
+    var o = oldList[k], txt = typeof notes[k] === "string" ? notes[k] : "";
+    if(o && txt){
+      var ni = dlIdxAtTime(newList, o.s);
+      out.notes[ni] = out.notes[ni] ? out.notes[ni] + "\n" + txt : txt;
+    }
+  });
+  var op = oldList[Math.max(0, Math.min(pos || 0, oldList.length - 1))];
+  out.pos = op ? dlIdxAtTime(newList, op.s) : 0;
+  return out;
+}
+function dlMergeFrom(src){
+  if(!state.vidStudy || typeof state.vidStudy !== "object") state.vidStudy = {};
+  if(!state.vidSubs || typeof state.vidSubs !== "object") state.vidSubs = {};
+  var localLists = {}, srcLists = {};
+  for(var lid in state.vidSubs){
+    var le = state.vidSubs[lid];
+    if(le && Array.isArray(le.list) && le.list.length) localLists[lid] = le.list;
+  }
+  /* segmentation first: it decides which sentence list the progress
+     indices below refer to */
+  for(var id in src.vidSubs){
+    if(isDeletedKey("myVideo:" + id) || isDeletedKey("vidSubs:" + id)) continue;
+    var entry = src.vidSubs[id];
+    if(!entry || !Array.isArray(entry.list) || !entry.list.length) continue;
+    srcLists[id] = entry.list;
+    var cur = state.vidSubs[id];
+    if(!cur || !Array.isArray(cur.list) || !cur.list.length){
+      state.vidSubs[id] = entry;
+      continue;
+    }
+    var curMarks = !!(cur.marks && cur.marks.length);
+    var srcMarks = !!(entry.marks && entry.marks.length);
+    var curT = cur.segAt || cur.at || "", srcT = entry.segAt || entry.at || "";
+    if((srcMarks && !curMarks) || (srcMarks === curMarks && srcT > curT)){
+      state.vidSubs[id] = entry;
+    }
+  }
+  for(var vid in src.vidStudy){
+    if(isDeletedKey("myVideo:" + vid)) continue;
+    var srec = src.vidStudy[vid];
+    if(!srec || typeof srec !== "object") continue;
+    var crec = state.vidStudy[vid];
+    if(!crec || typeof crec !== "object"){
+      state.vidStudy[vid] = srec;
+      continue;
+    }
+    var chosen = state.vidSubs[vid] && state.vidSubs[vid].list;
+    var sMaps = { done:srec.done || {}, plays:srec.plays || {}, notes:srec.notes || {}, pos:srec.pos || 0 };
+    var cMaps = { done:crec.done || {}, plays:crec.plays || {}, notes:crec.notes || {}, pos:crec.pos || 0 };
+    if(chosen && srcLists[vid] && canonJSON(srcLists[vid]) !== canonJSON(chosen)){
+      sMaps = dlRemapMaps(srcLists[vid], chosen, sMaps.done, sMaps.plays, sMaps.notes, sMaps.pos);
+    }
+    if(chosen && localLists[vid] && canonJSON(localLists[vid]) !== canonJSON(chosen)){
+      cMaps = dlRemapMaps(localLists[vid], chosen, cMaps.done, cMaps.plays, cMaps.notes, cMaps.pos);
+    }
+    var sPasses = Math.max(0, +srec.passes || 0), cPasses = Math.max(0, +crec.passes || 0);
+    var sUpd = Math.max(0, +srec.updatedAt || 0), cUpd = Math.max(0, +crec.updatedAt || 0);
+    var merged = {
+      pos:0, done:{}, doneCount:0,
+      passes:Math.max(sPasses, cPasses),
+      plays:{}, notes:{},
+      totalSec:Math.max(+srec.totalSec || 0, +crec.totalSec || 0),
+      mode:crec.mode === "seq" ? "seq" : "repeat",
+      updatedAt:Math.max(sUpd, cUpd)
+    };
+    [sMaps, cMaps].forEach(function(m){
+      Object.keys(m.plays).forEach(function(k){
+        merged.plays[k] = Math.max(merged.plays[k] || 0, Math.max(0, +m.plays[k] || 0));
+      });
+      Object.keys(m.notes).forEach(function(k){
+        var txt = typeof m.notes[k] === "string" ? m.notes[k] : "";
+        if(!txt) return;
+        if(!merged.notes[k]) merged.notes[k] = txt;
+        else if(merged.notes[k] !== txt && merged.notes[k].indexOf(txt) < 0 && txt.indexOf(merged.notes[k]) < 0){
+          merged.notes[k] = merged.notes[k] + "\n" + txt;
+        } else if(txt.length > merged.notes[k].length) merged.notes[k] = txt;
+      });
+    });
+    if(sPasses !== cPasses){
+      /* one side finished a whole extra pass (which legitimately
+         cleared its done set): its done/pos/mode are the truth */
+      var base = sPasses > cPasses ? sMaps : cMaps;
+      merged.done = base.done;
+      merged.pos = base.pos || 0;
+      merged.mode = (sPasses > cPasses ? srec : crec).mode === "seq" ? "seq" : "repeat";
+    } else {
+      Object.keys(sMaps.done).forEach(function(k){ merged.done[k] = 1; });
+      Object.keys(cMaps.done).forEach(function(k){ merged.done[k] = 1; });
+      if(sUpd !== cUpd){
+        merged.pos = (sUpd > cUpd ? sMaps : cMaps).pos || 0;
+        merged.mode = (sUpd > cUpd ? srec : crec).mode === "seq" ? "seq" : "repeat";
+      } else {
+        merged.pos = Math.max(sMaps.pos || 0, cMaps.pos || 0);
+      }
+    }
+    merged.doneCount = Object.keys(merged.done).length;
+    state.vidStudy[vid] = merged;
+  }
+}
+function progressMergeFrom(srcSnap){
+  var raw = mgClone(mgObj(srcSnap));
+  /* v1 backups predate the 4-week song sprint (indices changed): their
+     song-board progress must not merge into the current schedule */
+  if(raw.v && raw.v !== 2){
+    ["learned","minutes","revLog","stepDone","tests","notes","focusEdit"].forEach(function(f){
+      if(raw[f]) delete raw[f].song;
+    });
+    delete raw.plays; delete raw.todos; delete raw.songVid;
+  }
+  var src = mergePartsOf(raw);
+  var before = canonMerge(mergePartsOf(state));
+  var localRevived = mgObj(state.revived);
+
+  /* tombstones first: every union below consults them */
+  if(!state.deleted || typeof state.deleted !== "object") state.deleted = {};
+  if(!state.revived || typeof state.revived !== "object") state.revived = {};
+  mgMaxInto(state.deleted, src.deleted);
+  mgMaxInto(state.revived, src.revived);
+
+  /* durations: per board, per day, the max — an old snapshot's
+     smaller numbers simply never land */
+  MG_BOARDS.forEach(function(b){
+    if(!state.minutes[b] || typeof state.minutes[b] !== "object") state.minutes[b] = {};
+    mgMaxInto(state.minutes[b], src.minutes[b]);
+  });
+  /* goals: a custom goal from the other side is adopted only while
+     this device still sits on the default */
+  if(raw.goals && typeof raw.goals === "object"){
+    MG_BOARDS.forEach(function(b){
+      var g = mgNum(raw.goals[b]);
+      if(g && BOARD_CONF[b] && mgNum(state.goals[b]) === BOARD_CONF[b].goalDefault && g !== BOARD_CONF[b].goalDefault){
+        state.goals[b] = g;
+      }
+    });
+  }
+  /* scheduled boards: learned records further-along, review logs and
+     test scores maxed, steps ticked union, day text kept from both */
+  MG_SCHED.forEach(function(b){
+    ["learned","revLog","stepDone","tests","notes","focusEdit"].forEach(function(f){
+      if(!state[f][b] || typeof state[f][b] !== "object") state[f][b] = {};
+    });
+    mgLearnedMapInto(state.learned[b], src.learned[b]);
+    for(var iso in src.revLog[b]){
+      var cur = mgObj(state.revLog[b][iso]), inc = mgObj(src.revLog[b][iso]), out = {};
+      ["done","know","fuzzy","forgot"].forEach(function(f2){ out[f2] = Math.max(mgNum(cur[f2]), mgNum(inc[f2])); });
+      state.revLog[b][iso] = out;
+    }
+    for(var iso2 in src.stepDone[b]) mgBoolArrInto(state.stepDone[b], iso2, src.stepDone[b][iso2]);
+    mgMaxInto(state.tests[b], src.tests[b]);
+    for(var iso3 in src.notes[b]) state.notes[b][iso3] = mgText(state.notes[b][iso3], src.notes[b][iso3]);
+    for(var iso4 in src.focusEdit[b]) state.focusEdit[b][iso4] = mgText(state.focusEdit[b][iso4], src.focusEdit[b][iso4]);
+  });
+  for(var miso in src.moments) mgBoolArrInto(state.moments, miso, src.moments[miso]);
+  /* play counts: songs listened/sung, episodes watched */
+  if(!state.plays || typeof state.plays !== "object") state.plays = { listen:{}, sing:{} };
+  ["listen","sing"].forEach(function(kind){
+    if(!state.plays[kind] || typeof state.plays[kind] !== "object") state.plays[kind] = {};
+    mgMaxInto(state.plays[kind], src.plays[kind]);
+  });
+  if(!state.animPlays || typeof state.animPlays !== "object") state.animPlays = {};
+  mgMaxInto(state.animPlays, src.animPlays);
+  /* every todo list: union by text, ticks OR-ed, deletions honored */
+  if(!state.todos || typeof state.todos !== "object") state.todos = {};
+  mgTodoMapInto(state.todos, src.todos, function(k){ return "todo:" + k + "|"; });
+  if(!state.animTodos || typeof state.animTodos !== "object") state.animTodos = {};
+  mgTodoMapInto(state.animTodos, src.animTodos, function(k){ return "animTodo:" + k + "|"; });
+  if(!state.mySongTodos || typeof state.mySongTodos !== "object") state.mySongTodos = {};
+  mgTodoMapInto(state.mySongTodos, src.mySongTodos, function(k){ return "msTodo:" + k + "|"; });
+  if(!state.planTodos || typeof state.planTodos !== "object") state.planTodos = {};
+  mgTodoMapInto(state.planTodos, src.planTodos, function(k){ return "planTodo:" + k + "|"; });
+  for(var ptk in state.planTodos){ if(!state.planTodos[ptk].length) delete state.planTodos[ptk]; }
+
+  /* her own words: union by id, learned OR-ed, wording from the later
+     edit, notes kept from both sides */
+  if(!Array.isArray(state.myWords)) state.myWords = [];
+  var mwById = {};
+  state.myWords.forEach(function(w){ if(w && w.id) mwById[w.id] = w; });
+  src.myWords.forEach(function(w){
+    if(!w || typeof w.en !== "string" || !w.id) return;
+    var cur = mwById[w.id];
+    if(!cur){ state.myWords.push(w); mwById[w.id] = w; return; }
+    var win = mgNewer(cur, w);
+    cur.en = win.en; cur.cn = win.cn || cur.cn; cur.ipa = win.ipa || cur.ipa || "";
+    cur.note = mgText(cur.note, w.note);
+    cur.learned = !!(cur.learned || w.learned);
+    cur.addedDate = [cur.addedDate, w.addedDate].filter(function(d){ return typeof d === "string" && d; }).sort()[0] || "";
+    cur.updatedAt = Math.max(mgNum(cur.updatedAt), mgNum(w.updatedAt)) || cur.updatedAt;
+  });
+  if(!state.mwLearned || typeof state.mwLearned !== "object") state.mwLearned = {};
+  mgLearnedMapInto(state.mwLearned, src.mwLearned);
+
+  /* her own songs: union by id, listen/sing maxed; a swapped video
+     source (vid differs from the first-added origVid) beats an
+     unswapped copy, later edits win the title */
+  if(!Array.isArray(state.mySongs)) state.mySongs = [];
+  var msById = {};
+  state.mySongs.forEach(function(s){ if(s && s.id) msById[s.id] = s; });
+  src.mySongs.forEach(function(s){
+    if(!s || typeof s.vid !== "string" || !s.id) return;
+    var cur = msById[s.id];
+    if(!cur){ state.mySongs.push(s); msById[s.id] = s; return; }
+    cur.listen = Math.max(mgNum(cur.listen), mgNum(s.listen));
+    cur.sing = Math.max(mgNum(cur.sing), mgNum(s.sing));
+    var curSwapped = cur.origVid && cur.vid !== cur.origVid;
+    var srcSwapped = s.origVid && s.vid !== s.origVid;
+    if(srcSwapped && !curSwapped){ cur.vid = s.vid; cur.origVid = s.origVid; }
+    else if(srcSwapped && curSwapped && mgNewer(cur, s) === s){ cur.vid = s.vid; }
+    if(!cur.origVid && s.origVid) cur.origVid = s.origVid;
+    cur.title = mgNewer(cur, s).title || cur.title;
+    cur.updatedAt = Math.max(mgNum(cur.updatedAt), mgNum(s.updatedAt)) || cur.updatedAt;
+  });
+  if(!state.mySongLearned || typeof state.mySongLearned !== "object") state.mySongLearned = {};
+  mgLearnedMapInto(state.mySongLearned, src.mySongLearned);
+
+  /* replacement videos for the 40: union; a conflict goes to the side
+     that swapped later (its revived stamp), else this device's */
+  if(!state.songVid || typeof state.songVid !== "object") state.songVid = {};
+  for(var svk in src.songVid){
+    if(isDeletedKey("songVid:" + svk)) continue;
+    if(!state.songVid[svk]){ state.songVid[svk] = src.songVid[svk]; continue; }
+    if(state.songVid[svk] !== src.songVid[svk] &&
+       mgNum(src.revived["songVid:" + svk]) > mgNum(localRevived["songVid:" + svk])){
+      state.songVid[svk] = src.songVid[svk];
+    }
+  }
+
+  /* her own videos: union by id, plays maxed, learned kept */
+  if(!Array.isArray(state.myVideos)) state.myVideos = [];
+  var mvById = {};
+  state.myVideos.forEach(function(v){ if(v && v.id) mvById[v.id] = v; });
+  src.myVideos.forEach(function(v){
+    if(!v || typeof v.vid !== "string" || !v.id) return;
+    var cur = mvById[v.id];
+    if(!cur){ state.myVideos.push(v); mvById[v.id] = v; return; }
+    cur.plays = Math.max(mgNum(cur.plays), mgNum(v.plays));
+    cur.learnedDate = [cur.learnedDate, v.learnedDate].filter(function(d){ return typeof d === "string" && d; }).sort()[0] || "";
+    var win = mgNewer(cur, v);
+    cur.title = win.title || cur.title;
+    cur.cat = win.cat || cur.cat;
+    cur.updatedAt = Math.max(mgNum(cur.updatedAt), mgNum(v.updatedAt)) || cur.updatedAt;
+  });
+
+  /* vocabulary + 精听： the merges that already existed */
+  vocabMergeFrom(src);
+  dlMergeFrom(src);
+
+  /* plan: link adopted when this device has none; month text kept
+     from both sides */
+  if(!state.plan || typeof state.plan !== "object") state.plan = { link:"", months:{} };
+  if(!state.plan.months || typeof state.plan.months !== "object") state.plan.months = {};
+  if(!state.plan.link && src.plan.link) state.plan.link = src.plan.link;
+  for(var mk2 in src.plan.months) state.plan.months[mk2] = mgText(state.plan.months[mk2], src.plan.months[mk2]);
+
+  /* reading: books union by id (read-seconds and position maxed,
+     finished OR-ed), highlights union by id */
+  if(!state.reading || typeof state.reading !== "object") state.reading = { books:{}, highlights:[], view:"shelf", currentBookId:null };
+  if(!state.reading.books || typeof state.reading.books !== "object") state.reading.books = {};
+  for(var bid in src.reading.books){
+    var bk = src.reading.books[bid];
+    if(!bk || typeof bk !== "object") continue;
+    var curBk = state.reading.books[bid];
+    if(!curBk){ state.reading.books[bid] = bk; continue; }
+    var further = (mgNum(bk.chapter) > mgNum(curBk.chapter) ||
+      (mgNum(bk.chapter) === mgNum(curBk.chapter) && mgNum(bk.page) > mgNum(curBk.page))) ? bk : curBk;
+    curBk.readSec = Math.max(mgNum(curBk.readSec), mgNum(bk.readSec));
+    curBk.page = Math.max(mgNum(curBk.page) || 1, mgNum(bk.page) || 1);
+    curBk.chapter = Math.max(mgNum(curBk.chapter), mgNum(bk.chapter));
+    curBk.totalPages = Math.max(mgNum(curBk.totalPages), mgNum(bk.totalPages));
+    curBk.totalChapters = Math.max(mgNum(curBk.totalChapters), mgNum(bk.totalChapters));
+    curBk.finished = !!(curBk.finished || bk.finished);
+    curBk.cfi = further.cfi || curBk.cfi || null;
+    curBk.title = mgNewer(curBk, bk).title || curBk.title;
+    curBk.addedAt = Math.min(mgNum(curBk.addedAt) || Infinity, mgNum(bk.addedAt) || Infinity);
+    if(!isFinite(curBk.addedAt)) curBk.addedAt = 0;
+  }
+  if(!Array.isArray(state.reading.highlights)) state.reading.highlights = [];
+  var hlById = {};
+  state.reading.highlights.forEach(function(h){ if(h && h.id) hlById[h.id] = h; });
+  src.reading.highlights.forEach(function(h){
+    if(!h || !h.id || typeof h.text !== "string") return;
+    var cur = hlById[h.id];
+    if(!cur){ state.reading.highlights.push(h); hlById[h.id] = h; return; }
+    cur.text = mgNewer(cur, h).text || cur.text;
+    cur.updatedAt = Math.max(mgNum(cur.updatedAt), mgNum(h.updatedAt)) || cur.updatedAt;
+  });
+
+  /* study timeline: stretches union by id, seconds/end/acts maxed,
+     titles unioned — a stretch recorded on either device survives */
+  if(!Array.isArray(state.studySessions)) state.studySessions = [];
+  var tlById = {};
+  state.studySessions.forEach(function(x){ if(x && x.id) tlById[x.id] = x; });
+  src.studySessions.forEach(function(x){
+    if(!x || !x.id || !TL_BOARDS[x.board]) return;
+    var cur = tlById[x.id];
+    if(!cur){ state.studySessions.push(x); tlById[x.id] = x; return; }
+    cur.start = Math.min(mgNum(cur.start) || Infinity, mgNum(x.start) || Infinity);
+    cur.end = Math.max(mgNum(cur.end), mgNum(x.end));
+    cur.sec = Math.max(mgNum(cur.sec), mgNum(x.sec));
+    if(!Array.isArray(cur.titles)) cur.titles = [];
+    mgArr(x.titles).forEach(function(t){ if(t && cur.titles.indexOf(t) < 0 && cur.titles.length < 12) cur.titles.push(t); });
+    if(!cur.acts || typeof cur.acts !== "object") cur.acts = {};
+    for(var ak in mgObj(x.acts)){
+      var av = mgObj(x.acts[ak]);
+      if(!cur.acts[ak]) cur.acts[ak] = { n: mgNum(av.n), u: av.u || "" };
+      else cur.acts[ak].n = Math.max(mgNum(cur.acts[ak].n), mgNum(av.n));
+    }
+  });
+  state.studySessions.sort(function(a, b){ return (a.start || 0) - (b.start || 0); });
+  if(src.tlSince && (!state.tlSince || src.tlSince < state.tlSince)) state.tlSince = src.tlSince;
+  state.seededWordsV1 = !!(state.seededWordsV1 || src.seededWordsV1);
+  state.seededWordsV2 = !!(state.seededWordsV2 || src.seededWordsV2);
+  state.seededWordsV3 = !!(state.seededWordsV3 || src.seededWordsV3);
+
+  /* tombstones have the last word over every union above */
+  state.myWords = state.myWords.filter(function(w){ return !isDeletedKey("myWord:" + w.id); });
+  state.myWords.forEach(function(w){
+    if(isDeletedKey("learned:mw:" + w.id)){ w.learned = false; delete state.mwLearned[w.id]; }
+  });
+  state.mySongs = state.mySongs.filter(function(s){ return !isDeletedKey("mySong:" + s.id); });
+  var liveSong = {};
+  state.mySongs.forEach(function(s){ liveSong[s.id] = 1; });
+  Object.keys(state.mySongTodos).forEach(function(id){ if(!liveSong[id]) delete state.mySongTodos[id]; });
+  Object.keys(state.mySongLearned).forEach(function(id){
+    if(!liveSong[id] || isDeletedKey("learned:ms:" + id)) delete state.mySongLearned[id];
+  });
+  state.myVideos = state.myVideos.filter(function(v){ return !isDeletedKey("myVideo:" + v.id); });
+  var liveVid = {};
+  state.myVideos.forEach(function(v){ liveVid[v.id] = 1; });
+  Object.keys(mgObj(state.vidStudy)).forEach(function(id){
+    if(isDeletedKey("myVideo:" + id)) delete state.vidStudy[id];
+  });
+  Object.keys(mgObj(state.vidSubs)).forEach(function(id){
+    if(isDeletedKey("myVideo:" + id) || isDeletedKey("vidSubs:" + id)) delete state.vidSubs[id];
+  });
+  MG_SCHED.forEach(function(b){
+    Object.keys(state.learned[b]).forEach(function(idx){
+      if(isDeletedKey("learned:" + b + ":" + idx)) delete state.learned[b][idx];
+    });
+  });
+  Object.keys(state.songVid).forEach(function(idx){
+    if(isDeletedKey("songVid:" + idx)) delete state.songVid[idx];
+  });
+  Object.keys(state.reading.books).forEach(function(id){
+    if(isDeletedKey("book:" + id)) delete state.reading.books[id];
+  });
+  state.reading.highlights = state.reading.highlights.filter(function(h){
+    return !isDeletedKey("highlight:" + h.id);
+  });
+
+  ensureReadDefaults();
+  syncMyWordLearned();
+  var after = canonMerge(mergePartsOf(state));
+  return { changed: after !== before, differsFromSrc: after !== canonMerge(src) };
+}
+
 function updateVocabTab(){
   var bar = $("vocabProgBar"), txt = $("vocabProgText");
   if(!bar || !txt) return;
@@ -5822,7 +6503,7 @@ function vocabRenderPhraseBar(){
       : "已选 " + span + " 个词，点「查这个片语」");
 }
 function vocabResetDlLookup(){
-  dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", warn:"", loading:false, token:dlVocab.token + 1 };
+  dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:dlVocab.token + 1 };
   var box = $("dlVocabBox");
   if(box){ box.style.display = "none"; box.innerHTML = ""; }
 }
@@ -5835,6 +6516,12 @@ function dlVocabLookup(en){
   });
   dlVocab.key = res.key;
   dlVocab.msg = "";
+  /* say plainly whether this tap added a word or the word was already
+     there — a silent no-op read as "没有加上" */
+  dlVocab.note = res.created
+    ? "已加入词汇（现在共 " + vocabAllKeys().length + " 个），在词汇板块能看到。"
+    : "这个词已经在词汇里了（现在共 " + vocabAllKeys().length + " 个），没有重复添加。";
+  if(res.created) toast("已加入词汇：" + res.rec.en + "（共 " + vocabAllKeys().length + " 个）");
   dlVocab.warn = "";
   dlVocab.loading = false;
   dlVocab.token++;
@@ -5876,6 +6563,7 @@ function vocabRenderLookup(){
   var html = '<div><span class="vl-en">' + esc(rec.en) + '</span>'
     + (ipa ? '<span class="vl-ipa">' + esc(ipa) + '</span>' : '')
     + '<span class="voc-badge ' + rec.status + '">' + (rec.status === "mastered" ? "已掌握" : "学习中") + '</span></div>';
+  if(dlVocab.note) html += '<div class="vl-msg" style="color:var(--green)">' + esc(dlVocab.note) + '</div>';
   if(dlVocab.warn) html += '<div class="voc-warn">' + esc(dlVocab.warn) + '</div>';
   if(dlVocab.loading) html += '<div class="vl-msg">正在在线翻译…</div>';
   else if(dlVocab.msg) html += '<div class="vl-msg">' + esc(dlVocab.msg) + '</div>';
@@ -6185,6 +6873,7 @@ function vocabAnswerReview(key, know){
     rec.lapses++;
     rec.due = addDays(todayISO(), INTERVALS[0]);
   }
+  rec.updatedAt = Date.now();
   vocabReview.done[key] = 1;
   vocabReview.revealed = false;
   try{ tlAct("vocab", "句子卡复习", "张", rec.en); }catch(e){}
@@ -6322,6 +7011,8 @@ function saveTodoEdit(idx, pos, inputEl){
   var wasNew = todoEdit && todoEdit.isNew;
   todoEdit = null;
   if(!v){ if(wasNew) list.splice(pos,1); commitTodos(idx, list); return; }
+  if(list[pos] && list[pos].t!==v) markDeleted("todo:"+idx+"|"+list[pos].t);
+  markRevived("todo:"+idx+"|"+v);
   if(list[pos]) list[pos] = {t:v, done:list[pos].done};
   commitTodos(idx, list);
 }
@@ -6490,6 +7181,8 @@ function saveMySongTodoEdit(id, pos, inputEl){
   var wasNew = msTodoEdit && msTodoEdit.isNew;
   msTodoEdit = null;
   if(!v){ if(wasNew) list.splice(pos,1); commitMySongTodos(id, list); return; }
+  if(list[pos] && list[pos].t!==v) markDeleted("msTodo:"+id+"|"+list[pos].t);
+  markRevived("msTodo:"+id+"|"+v);
   if(list[pos]) list[pos] = {t:v, done:list[pos].done};
   commitMySongTodos(id, list);
 }
@@ -6559,10 +7252,12 @@ function toggleMySongLearned(id){
   if(!state.mySongLearned) state.mySongLearned={};
   if(state.mySongLearned[id]){
     delete state.mySongLearned[id];
+    markDeleted("learned:ms:"+id);
     if(review.queue) review.queue = review.queue.filter(function(x){ return x!=="ms:"+id; });
     toast("已取消《"+s.title+"》的学会标记");
   } else {
     state.mySongLearned[id] = { date:iso, stage:0, due:addDays(iso, INTERVALS[0]), lapses:0, mastered:false, reviews:0 };
+    markRevived("learned:ms:"+id);
     toast("已记为学会：《"+s.title+"》 · 第一次复习排在 "+addDays(iso,1).slice(5).replace("-","月")+"日");
   }
   review.forDate=""; render();
@@ -6616,6 +7311,7 @@ function saveMySongEdit(id){
   var tEl = $("msed-title-"+id);
   var t = tEl? tEl.value.trim() : "";
   s.title = t || "未命名儿歌";
+  s.updatedAt = Date.now();
   msEditId = null;
   saveProgress();
   renderMySongs();
@@ -6631,6 +7327,7 @@ function deleteMySong(id){
   if(state.mySongLearned) delete state.mySongLearned[id];
   if(review.queue) review.queue = review.queue.filter(function(x){ return x!=="ms:"+id; });
   state.mySongs = (state.mySongs||[]).filter(function(x){ return x.id!==id; });
+  markDeleted("mySong:"+id);
   if(msEditId===id) msEditId = null;
   if(msTodoEdit && msTodoEdit.id===id) msTodoEdit = null;
   saveProgress();
@@ -6696,6 +7393,8 @@ function saveAnimTodoEdit(idx, pos, inputEl){
   var wasNew = animTodoEdit && animTodoEdit.isNew;
   animTodoEdit = null;
   if(!v){ if(wasNew) list.splice(pos,1); commitAnimTodos(idx, list); return; }
+  if(list[pos] && list[pos].t!==v) markDeleted("animTodo:"+idx+"|"+list[pos].t);
+  markRevived("animTodo:"+idx+"|"+v);
   if(list[pos]) list[pos] = {t:v, done:list[pos].done};
   commitAnimTodos(idx, list);
 }
@@ -6763,6 +7462,7 @@ function addPlanTodo(){
   if(!v){ inp.focus(); return; }
   var list = planTodosFor(planTodoDay).slice();
   list.push({t:v, done:false});
+  markRevived("planTodo:"+planTodoDay+"|"+v);
   inp.value = "";
   commitPlanTodos(planTodoDay, list);
   inp.focus();
@@ -6783,7 +7483,8 @@ $("planTodoList").addEventListener("click", function(e){
   var btn = e.target && e.target.closest ? e.target.closest("[data-ptodo-del]") : null;
   if(!btn) return;
   var list = planTodosFor(planTodoDay).slice();
-  list.splice(+btn.dataset.pos, 1);
+  var removedPt = list.splice(+btn.dataset.pos, 1)[0];
+  if(removedPt) markDeleted("planTodo:"+planTodoDay+"|"+removedPt.t);
   commitPlanTodos(planTodoDay, list);
 });
 var planLinkEditing = false;
@@ -7232,7 +7933,7 @@ document.addEventListener("click", function(e){
     var en2=get("en"), cn2=get("cn");
     if(!en2){ toast("英文单词不能为空"); return; }
     if(!cn2){ toast("中文意思不能为空"); return; }
-    w2.en=en2; w2.cn=cn2; w2.ipa=get("ipa"); w2.note=get("note"); /* editing never moves addedDate: the word stays a new word of the day it was first added */
+    w2.en=en2; w2.cn=cn2; w2.ipa=get("ipa"); w2.note=get("note"); w2.updatedAt=Date.now(); /* editing never moves addedDate: the word stays a new word of the day it was first added */
     mwEditId=null; saveProgress(); render(); toast("已保存修改");
     return;
   }
@@ -7244,6 +7945,7 @@ document.addEventListener("click", function(e){
     removeWordImg(dl.dataset.mwDel);
     if(state.mwLearned) delete state.mwLearned[dl.dataset.mwDel];
     state.myWords = (state.myWords||[]).filter(function(x){ return x.id!==dl.dataset.mwDel; });
+    markDeleted("myWord:"+dl.dataset.mwDel);
     if(mwEditId===dl.dataset.mwDel) mwEditId=null;
     review.forDate=""; saveProgress(); render();
     if(w3) toast("已删除："+w3.en);
@@ -7301,6 +8003,7 @@ function loadCustomWordImgs(){
   }).catch(function(){ /* no IndexedDB: default photos still show */ });
 }
 function removeWordImg(key){
+  markDeleted("photo:"+key); /* union photo merge must not resurrect a deleted photo */
   if(customWordImgs[key]){ URL.revokeObjectURL(customWordImgs[key]); delete customWordImgs[key]; }
   wimgDel(key);
   if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
@@ -7358,6 +8061,7 @@ function compressAndStoreWordImage(key, file){
       wimgPut(key, blob).then(function(){
         if(customWordImgs[key]) URL.revokeObjectURL(customWordImgs[key]);
         customWordImgs[key] = URL.createObjectURL(blob);
+        markRevived("photo:"+key);
         if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
         render();
         toast("已换上你的图片");
@@ -7939,6 +8643,7 @@ function camConfirmAdd(){
       wimgPut(dupKey, dupBlob).then(function(){
         if(customWordImgs[dupKey]) URL.revokeObjectURL(customWordImgs[dupKey]);
         customWordImgs[dupKey] = URL.createObjectURL(dupBlob);
+      markRevived("photo:"+dupKey);
         if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
         camClose(); render();
         toast(dupName+" 已经在词表里了，已把它的图片换成你拍的贴纸");
@@ -7962,6 +8667,7 @@ function camConfirmAdd(){
     wimgPut(id, blob).then(function(){
       if(customWordImgs[id]) URL.revokeObjectURL(customWordImgs[id]);
       customWordImgs[id]=URL.createObjectURL(blob);
+      markRevived("photo:"+id);
       if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
       finish("已添加："+en+"（进今天的新词，之后在「我添加的单词」和全部词表里）");
     }).catch(function(){
@@ -8054,7 +8760,7 @@ document.addEventListener("click", function(e){
   var todoCancelBtn = e.target.closest("[data-todo-cancel]");
   if(todoCancelBtn){ cancelTodoEdit(+todoCancelBtn.dataset.idx, +todoCancelBtn.dataset.pos); return; }
   var todoDelBtn = e.target.closest("[data-todo-del]");
-  if(todoDelBtn){ var di=+todoDelBtn.dataset.idx, dp=+todoDelBtn.dataset.pos; var dl=todosFor(di).slice(); var removed=dl.splice(dp,1)[0]; todoEdit=null; commitTodos(di, dl); if(removed) toast("已删除待办："+removed.t); return; }
+  if(todoDelBtn){ var di=+todoDelBtn.dataset.idx, dp=+todoDelBtn.dataset.pos; var dl=todosFor(di).slice(); var removed=dl.splice(dp,1)[0]; todoEdit=null; if(removed) markDeleted("todo:"+di+"|"+removed.t); commitTodos(di, dl); if(removed) toast("已删除待办："+removed.t); return; }
   var todoAddBtn = e.target.closest("[data-todo-add]");
   if(todoAddBtn){ var ai=+todoAddBtn.dataset.idx; var al=todosFor(ai).slice(); al.push({t:"", done:false}); state.todos[ai]=al; todoEdit={idx:ai, pos:al.length-1, isNew:true}; renderTodos(ai); return; }
   var aTodoToggle = e.target.closest("[data-atodo-toggle]");
@@ -8066,7 +8772,7 @@ document.addEventListener("click", function(e){
   var aTodoCancelBtn = e.target.closest("[data-atodo-cancel]");
   if(aTodoCancelBtn){ cancelAnimTodoEdit(+aTodoCancelBtn.dataset.idx, +aTodoCancelBtn.dataset.pos); return; }
   var aTodoDelBtn = e.target.closest("[data-atodo-del]");
-  if(aTodoDelBtn){ var adi=+aTodoDelBtn.dataset.idx, adp=+aTodoDelBtn.dataset.pos; var adl=animTodosFor(adi).slice(); var aremoved=adl.splice(adp,1)[0]; animTodoEdit=null; commitAnimTodos(adi, adl); if(aremoved) toast("已删除待办："+aremoved.t); return; }
+  if(aTodoDelBtn){ var adi=+aTodoDelBtn.dataset.idx, adp=+aTodoDelBtn.dataset.pos; var adl=animTodosFor(adi).slice(); var aremoved=adl.splice(adp,1)[0]; animTodoEdit=null; if(aremoved) markDeleted("animTodo:"+adi+"|"+aremoved.t); commitAnimTodos(adi, adl); if(aremoved) toast("已删除待办："+aremoved.t); return; }
   var aTodoAddBtn = e.target.closest("[data-atodo-add]");
   if(aTodoAddBtn){ var aai=+aTodoAddBtn.dataset.idx; var aal=animTodosFor(aai).slice(); aal.push({t:"", done:false}); state.animTodos[aai]=aal; animTodoEdit={idx:aai, pos:aal.length-1, isNew:true, box:aTodoAddBtn.closest("[data-atodos]")}; renderAnimTodos(aai); return; }
   var libPlayBtn = e.target.closest("[data-libplay]");
@@ -8144,7 +8850,7 @@ document.addEventListener("click", function(e){
   var msTodoCancelBtn = e.target.closest("[data-mstodo-cancel]");
   if(msTodoCancelBtn){ cancelMySongTodoEdit(msTodoCancelBtn.dataset.msid, +msTodoCancelBtn.dataset.pos); return; }
   var msTodoDelBtn = e.target.closest("[data-mstodo-del]");
-  if(msTodoDelBtn){ var mdi=msTodoDelBtn.dataset.msid, mdp=+msTodoDelBtn.dataset.pos; var mdl=mySongTodosFor(mdi).slice(); var mremoved=mdl.splice(mdp,1)[0]; msTodoEdit=null; commitMySongTodos(mdi, mdl); if(mremoved) toast("已删除待办："+mremoved.t); return; }
+  if(msTodoDelBtn){ var mdi=msTodoDelBtn.dataset.msid, mdp=+msTodoDelBtn.dataset.pos; var mdl=mySongTodosFor(mdi).slice(); var mremoved=mdl.splice(mdp,1)[0]; msTodoEdit=null; if(mremoved) markDeleted("msTodo:"+mdi+"|"+mremoved.t); commitMySongTodos(mdi, mdl); if(mremoved) toast("已删除待办："+mremoved.t); return; }
   var msTodoAddBtn = e.target.closest("[data-mstodo-add]");
   if(msTodoAddBtn){ var mai=msTodoAddBtn.dataset.msid; var mal=mySongTodosFor(mai).slice(); mal.push({t:"", done:false}); if(!state.mySongTodos) state.mySongTodos={}; state.mySongTodos[mai]=mal; msTodoEdit={id:mai, pos:mal.length-1, isNew:true}; renderMySongTodos(mai); return; }
   var playBtn = e.target.closest("[data-listen],[data-sing]");
@@ -8394,19 +9100,27 @@ $("importFile").addEventListener("change", function(){
   reader.onload = function(){
     try{
       var d = JSON.parse(String(reader.result||""));
-      if(!applySnapshot(d)) throw new Error("bad file");
+      if(!d || typeof d!=="object" || (!d.minutes && !d.learned && !d.myWords)) throw new Error("bad file");
+      /* importing MERGES item by item with what is already here —
+         durations/counts take the max, lists union — so restoring an
+         old backup can never roll back newer progress on this device */
+      progressMergeFrom(d);
       seedMyWordsV1();
       seedMyWordsV2();
       seedMyWordsV3();
       review.forDate=""; saveProgress(); render();
       if(d.wordPhotos && typeof d.wordPhotos==="object"){
-        restoreWordPhotos(d.wordPhotos, false).then(function(){
+        var keepPhotos = {};
+        Object.keys(d.wordPhotos).forEach(function(k){
+          if(!isDeletedKey("photo:"+k)) keepPhotos[k] = d.wordPhotos[k];
+        });
+        restoreWordPhotos(keepPhotos, false).then(function(){
           if(typeof syncNotePhotoChange==="function") syncNotePhotoChange();
           if(state.board==="point") render();
-          toast("进度已导入，备份里的单词照片也恢复了（书文件不在备份内，需重新导入）");
-        }).catch(function(){ toast("进度已导入，但备份里的单词照片恢复失败"); });
+          toast("进度已导入并与本机合并，备份里的单词照片也恢复了（书文件不在备份内，需重新导入）");
+        }).catch(function(){ toast("进度已导入并与本机合并，但备份里的单词照片恢复失败"); });
       } else {
-        toast("进度已导入，并保存到这个浏览器里了");
+        toast("进度已导入并与本机合并，时长和计数都保留了");
       }
     }catch(e){ toast("导入失败：这个文件不是有效的进度备份"); }
   };
@@ -8867,6 +9581,7 @@ document.addEventListener("click", function(e){
     var id=del.dataset.bookDel, bk2=state.reading.books[id];
     if(reader.bookId===id) closeReader(true);
     delete state.reading.books[id];
+    markDeleted("book:"+id);
     idbDel(id);
     saveProgress(); renderReading(); renderBoardTabsOnly();
     toast("已删除《"+(bk2? bk2.title:"")+"》（它的重点句还留在重点句库里）");
@@ -8881,13 +9596,14 @@ document.addEventListener("click", function(e){
     var id2=hs.dataset.hlSave;
     var ta=document.querySelector('[data-hl-input="'+id2+'"]');
     var v2=ta? ta.value.trim() : "";
-    state.reading.highlights.forEach(function(h){ if(h.id===id2 && v2) h.text=v2; });
+    state.reading.highlights.forEach(function(h){ if(h.id===id2 && v2){ h.text=v2; h.updatedAt=Date.now(); } });
     hlEditId=null; saveProgress(); renderHighlights(); toast("重点句已更新");
     return;
   }
   var hd=e.target.closest("[data-hl-del]");
   if(hd){
     state.reading.highlights=state.reading.highlights.filter(function(h){ return h.id!==hd.dataset.hlDel; });
+    markDeleted("highlight:"+hd.dataset.hlDel);
     if(hlEditId===hd.dataset.hlDel) hlEditId=null;
     saveProgress(); renderHighlights(); renderBoardTabsOnly(); toast("这条重点句已删除");
     return;
@@ -8911,12 +9627,16 @@ document.addEventListener("click", function(e){
      on every device). The encrypted plaintext is the same content as a
      JSON backup (stateSnapshot) plus the user's uploaded word photos
      as base64 data URLs. Book files are NOT synced (too big).
-   - Flow: on open, pull first — a cloud row newer than the last sync
-     replaces local data; local unsynced changes upload instead.
-     Changes debounce-upload a few seconds after they happen. Conflicts
-     are last-write-wins by timestamp. The FIRST time sync is enabled
-     on a device, if the cloud already has data and this device has
-     data too, nothing is overwritten until the user picks a side.
+   - Flow: merge, never replace. Whenever the cloud row is not the
+     one this device last synced, it is merged into local data item
+     by item (progressMergeFrom: durations/counts max, ticks and
+     lists union, deletions via tombstones, photos union) and the
+     merged result is pushed back if it holds anything the cloud
+     copy lacked, so both devices converge on the union. A stale tab
+     pushing its old snapshot therefore cannot roll back minutes,
+     counts or words added elsewhere — its upload is merged with
+     the cloud copy first. First sync on a device merges the same
+     way; there is no pick-a-side overwrite anymore.
    - Sync off = the tool behaves exactly as the local version; any sync
      failure only updates the status line, never blocks local use. */
 var SYNC_URL = "https://vekgfwoeclydjbbcwpfg.supabase.co";
@@ -8929,11 +9649,10 @@ var SYNC_DIRTY_KEY = "baby-english-sync-dirty";   /* "1" while local changes are
 var syncBooted = false;
 var syncApplying = false;      /* true while cloud data is being applied locally */
 var syncBusy = false;
-var syncStatusKind = "off";    /* off | syncing | synced | partial | pending | failed | conflict */
+var syncStatusKind = "off";    /* off | syncing | synced | partial | pending | failed */
 var syncStatusDetail = "";
 var syncPushTimer = null;
 var syncKeyCache = {};         /* {pwd, id, key} — memory only, never persisted */
-var syncPendingRow = null;     /* cloud row waiting for the first-sync choice */
 var syncLastHash = "";         /* content hash of the state as of the last save/sync check */
 var syncPhotoVer = 0;          /* bumped on every word-photo change */
 
@@ -8974,7 +9693,7 @@ function syncMarkDirty(){
   syncLSSet(SYNC_MOD_KEY, new Date().toISOString());
   syncLSSet(SYNC_DIRTY_KEY, "1");
   if(syncEnabled()){
-    if(!syncBusy && syncStatusKind!=="conflict") syncSetStatus("pending");
+    if(!syncBusy) syncSetStatus("pending");
     scheduleSyncPush();
   }
 }
@@ -9136,7 +9855,7 @@ function syncFmtTime(iso){
 }
 function syncSetStatus(kind, detail){ syncStatusKind = kind; syncStatusDetail = detail || ""; renderSyncUI(); }
 function renderSyncUI(){
-  var st = $("syncStatus"), tg = $("syncToggleBtn"), nw = $("syncNowBtn"), pw = $("syncPwd"), cf = $("syncConflict");
+  var st = $("syncStatus"), tg = $("syncToggleBtn"), nw = $("syncNowBtn"), pw = $("syncPwd");
   if(!st || !tg) return;
   var on = syncEnabled();
   tg.textContent = on? "关闭同步" : "开启同步";
@@ -9148,26 +9867,11 @@ function renderSyncUI(){
   var txt;
   if(!on) txt = "同步状态：未开启";
   else if(syncStatusKind==="syncing") txt = "同步状态：同步中…";
-  else if(syncStatusKind==="conflict") txt = "同步状态：等你选好用哪份数据再继续（见下方）";
   else if(syncStatusKind==="failed") txt = "同步状态：同步失败——"+syncStatusDetail+"（本地进度不受影响，联网后点「立即同步」重试）";
   else if(syncStatusKind==="pending") txt = "同步状态：有改动待同步…";
   else if(syncStatusKind==="partial") txt = "同步状态：进度已同步，但"+syncStatusDetail+"体积太大没能一起传（照片仍留在这台设备上，进度不受影响）";
   else { var last = syncLSGet(SYNC_LAST_KEY); txt = "同步状态：已同步"+(last? " · "+syncFmtTime(last) : ""); }
   st.textContent = txt;
-  if(cf) cf.style.display = syncPendingRow? "block" : "none";
-}
-
-/* does this device hold anything worth protecting in a first-sync choice? */
-function syncHasLocalData(){
-  if(Object.keys(state.learned.point||{}).length || Object.keys(state.learned.song||{}).length) return Promise.resolve(true);
-  var secs = 0;
-  for(var b in state.minutes) for(var d in state.minutes[b]) secs += state.minutes[b][d] || 0;
-  if(secs>0) return Promise.resolve(true);
-  if((state.myVideos||[]).length || (state.myWords||[]).length) return Promise.resolve(true);
-  if(state.plan && ((state.plan.months && Object.keys(state.plan.months).length) || state.plan.link)) return Promise.resolve(true);
-  if(state.reading && ((state.reading.highlights||[]).length || Object.keys(state.reading.books||{}).length)) return Promise.resolve(true);
-  for(var m in state.moments) if((state.moments[m]||[]).some(Boolean)) return Promise.resolve(true);
-  return wimgAll().then(function(map){ return Object.keys(map).length>0; }).catch(function(){ return false; });
 }
 
 /* ---- push / pull ---- */
@@ -9203,6 +9907,7 @@ function syncPush(pwd){
   var pushedAt = new Date().toISOString();
   var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer;
   return collectWordPhotos().then(function(photos){
+    Object.keys(photos).forEach(function(k){ if(isDeletedKey("photo:"+k)) delete photos[k]; });
     var payload = { v:1, snapshot: stateSnapshot(), photos: photos, exportedAt: pushedAt };
     return payload;
   }, function(){ var e = new Error("photos"); e.reason = "读取本机上传的单词照片失败，这次没有同步（进度本身没受影响）"; throw e; }).then(function(payload){
@@ -9241,6 +9946,10 @@ function syncPush(pwd){
     });
   });
 }
+/* merge one cloud row into this device: progress item by item,
+   photos as a union (a photo only on this device stays, a photo
+   deleted on either device goes). Resolves {mergeRes, extraPhotos};
+   the caller decides whether the merged result must be pushed back. */
 function syncApplyRow(row, pwd){
   var payload = row.data;
   if(typeof payload==="string"){ try{ payload = JSON.parse(payload); }catch(e){ payload = null; } }
@@ -9250,40 +9959,64 @@ function syncApplyRow(row, pwd){
     try{ obj = JSON.parse(text); }catch(e){}
     if(!obj || !obj.snapshot) throw new Error("decrypt");
     syncApplying = true;
-    if(!applySnapshot(obj.snapshot)){ syncApplying = false; throw new Error("decrypt"); }
+    var mergeRes = progressMergeFrom(obj.snapshot);
     seedMyWordsV1();
     seedMyWordsV2();
     seedMyWordsV3();
     review.forDate = "";
     saveProgress();
     syncLastHash = syncSnapshotHash();
-    /* a payload pushed by the oversized-photo fallback carries no
-       photos (photosOmitted): keep this device's photos untouched
-       instead of clearing the store for an empty set */
-    var photoStep = obj.photosOmitted? Promise.resolve() : restoreWordPhotos(obj.photos || {}, true);
-    return photoStep.then(function(){
-      syncApplying = false;
-      syncLSSet(SYNC_LAST_KEY, row.updated_at);
-      syncLSSet(SYNC_MOD_KEY, row.updated_at);
-      syncLSSet(SYNC_DIRTY_KEY, "0");
-      syncPendingRow = null;
-      render();
-      syncSetStatus("synced");
-      toast("已用云端数据更新本机");
-      return true;
-    }, function(){
-      syncApplying = false;
-      syncLSSet(SYNC_LAST_KEY, row.updated_at);
-      syncLSSet(SYNC_DIRTY_KEY, "0");
-      syncPendingRow = null;
-      render();
-      syncSetStatus("synced");
-      return true;
+    syncApplying = false;
+    syncLSSet(SYNC_LAST_KEY, row.updated_at);
+    /* photos union: keep this device's, add the cloud's, drop any a
+       tombstone says were deleted. A payload from the oversized-photo
+       fallback (photosOmitted) carries none — keep local untouched. */
+    var photoStep;
+    if(obj.photosOmitted){
+      photoStep = Promise.resolve(false);
+    } else {
+      var incoming = {};
+      Object.keys(obj.photos || {}).forEach(function(k){
+        if(!isDeletedKey("photo:"+k)) incoming[k] = obj.photos[k];
+      });
+      photoStep = collectWordPhotos().then(function(localPhotos){
+        var extra = Object.keys(localPhotos).some(function(k){
+          return !(k in incoming) && !isDeletedKey("photo:"+k);
+        });
+        var dels = Object.keys(localPhotos).filter(function(k){ return isDeletedKey("photo:"+k); });
+        return restoreWordPhotos(incoming, false).then(function(){
+          dels.forEach(function(k){
+            if(customWordImgs[k]){ URL.revokeObjectURL(customWordImgs[k]); delete customWordImgs[k]; }
+            wimgDel(k);
+          });
+          return extra;
+        });
+      }).catch(function(){ return false; });
+    }
+    return photoStep.then(function(extraPhotos){
+      var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName||"");
+      var playing = (typeof DL!=="undefined" && DL.open);
+      if(!playing){
+        ["ytPlaying","msPlaying","animPlaying","vidPlaying"].forEach(function(name){
+          var reg = window[name];
+          if(reg) for(var k in reg){ if(reg[k]) playing = true; }
+        });
+      }
+      if(!typing && !playing) render();
+      else { renderTimer(); updateVocabTab(); updateAnimTab(); updateVidTab(); }
+      if(mergeRes.changed) toast("已把云端和本机数据逐项合并，时长和进度都保留了");
+      return { mergeRes: mergeRes, extraPhotos: extraPhotos };
     });
   }, function(){ throw new Error("decrypt"); });
 }
 function syncNow(){
-  if(!syncEnabled() || syncBusy || syncPendingRow) return Promise.resolve(false);
+  if(!syncEnabled()) return Promise.resolve(false);
+  if(syncBusy){
+    /* a sync is still running (photos make it slow): retry shortly
+       instead of dropping this one */
+    scheduleSyncPush();
+    return Promise.resolve(false);
+  }
   var pwd = syncGetPwd();
   syncBusy = true;
   syncSetStatus("syncing");
@@ -9294,34 +10027,37 @@ function syncNow(){
       var row = rows.length? rows[0] : null;
       var last = syncLSGet(SYNC_LAST_KEY);
       var dirty = syncLSGet(SYNC_DIRTY_KEY)==="1";
-      if(row && !last){
-        /* first sync on this device: never silently overwrite either side */
-        return syncHasLocalData().then(function(has){
-          if(has){
-            syncPendingRow = row;
-            var ct = $("syncConflictText");
-            if(ct) ct.textContent = "第一次在这台设备开启同步：云端已经存了一份数据（更新于 "+syncFmtTime(row.updated_at)+"），这台设备上也已经有进度。选一份为准，另一份会被覆盖——选之前不会动任何数据。";
-            syncBusy = false;
-            syncSetStatus("conflict");
-            return false;
-          }
-          return syncApplyRow(row, pwd).then(function(){ syncBusy = false; return true; });
-        });
+      if(!row){
+        return syncPush(pwd).then(function(){ syncBusy = false; return true; });
       }
-      if(row && (!last || row.updated_at > last)){
-        if(dirty){
-          var mod = syncLSGet(SYNC_MOD_KEY) || "";
-          if(mod && mod > row.updated_at) return syncPush(pwd).then(function(){ syncBusy = false; return true; });
+      if(last && row.updated_at===last){
+        /* cloud copy is exactly the one last synced here: local data
+           already contains it, so unsynced local changes can go
+           straight up */
+        if(dirty) return syncPush(pwd).then(function(){ syncBusy = false; return true; });
+        syncBusy = false;
+        syncSetStatus("synced");
+        return true;
+      }
+      /* the cloud copy is not the one last synced here — newer, older
+         (a stale tab pushed last), or first sync on this device.
+         MERGE it into local data item by item, then push the merged
+         result back if it holds anything the cloud copy lacked, so
+         both devices converge on the union and no duration, count,
+         word or tick is ever rolled back by either side. */
+      return syncApplyRow(row, pwd).then(function(res){
+        if(res.mergeRes.differsFromSrc || res.extraPhotos || dirty){
+          return syncPush(pwd).then(function(){ syncBusy = false; return true; });
         }
-        return syncApplyRow(row, pwd).then(function(){ syncBusy = false; return true; });
-      }
-      if(dirty || !row) return syncPush(pwd).then(function(){ syncBusy = false; return true; });
-      syncBusy = false;
-      syncSetStatus("synced");
-      return true;
+        syncLSSet(SYNC_DIRTY_KEY, "0");
+        syncBusy = false;
+        syncSetStatus("synced");
+        return true;
+      });
     });
   }).catch(function(e){
     syncBusy = false;
+    syncLSSet(SYNC_DIRTY_KEY, "1"); /* retry the merge/push next time */
     syncSetStatus("failed", syncFailReason(e));
     return false;
   });
@@ -9332,7 +10068,6 @@ $("syncToggleBtn").addEventListener("click", function(){
   if(syncEnabled()){
     syncLSSet(SYNC_ON_KEY, "0");
     if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer = null; }
-    syncPendingRow = null;
     syncSetStatus("off");
     toast("已关闭云同步（本地进度照常保存）");
     return;
@@ -9349,36 +10084,25 @@ $("syncNowBtn").addEventListener("click", function(){
   if(!syncEnabled()){ toast("先输入同步密码，点「开启同步」"); return; }
   syncNow();
 });
-$("syncUseCloud").addEventListener("click", function(){
-  var row = syncPendingRow; if(!row) return;
-  syncPendingRow = null;
-  syncBusy = true;
-  syncSetStatus("syncing");
-  syncApplyRow(row, syncGetPwd()).then(function(){ syncBusy = false; }, function(e){
-    syncBusy = false;
-    syncSetStatus("failed", syncFailReason(e));
-  });
-});
-$("syncUseLocal").addEventListener("click", function(){
-  if(!syncPendingRow) return;
-  syncPendingRow = null;
-  syncBusy = true;
-  syncSetStatus("syncing");
-  syncPush(syncGetPwd()).then(function(){
-    syncBusy = false;
-    toast("已用本机数据覆盖云端");
-  }, function(e){
-    syncBusy = false;
-    syncSetStatus("failed", syncFailReason(e));
-  });
-});
 window.addEventListener("online", function(){
-  if(syncEnabled() && syncLSGet(SYNC_DIRTY_KEY)==="1") syncNow();
+  if(syncEnabled()) syncNow();
+});
+var syncLastFocusPull = 0;
+function syncPullOnReturn(){
+  if(!syncEnabled()) return;
+  var now = Date.now();
+  if(now - syncLastFocusPull < 15000) return;
+  syncLastFocusPull = now;
+  syncNow();
+}
+window.addEventListener("focus", syncPullOnReturn);
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState==="visible") syncPullOnReturn();
 });
 
-/* boot: arm the change hooks, paint the card, and (if sync is on) pull
-   first — a newer cloud copy replaces local data before anything is
-   uploaded. Runs after the initial render; never blocks local use. */
+/* boot: arm the change hooks, paint the card, and (if sync is on)
+   merge with the cloud copy before anything is uploaded. Runs after
+   the initial render; never blocks local use. */
 function syncInit(){
   syncLastHash = syncSnapshotHash();
   syncBooted = true;
