@@ -709,16 +709,16 @@
     <button class="boardtab" id="tabVid" role="tab" data-board="video">
       <div class="bt-k">板块五 · 家长自学</div>
       <div class="bt-t">视频学习</div>
-      <div class="bt-s">自己收藏 YouTube 视频 · 亲子场景 / 日常生活英语 · 粘贴链接添加 · 点封面播放 · 播完自动记遍数</div>
+      <div class="bt-s">自己收藏 YouTube 视频 · 亲子场景 / 日常生活英语 · 粘贴链接添加 · 点封面直接播放理解 · 再进精听复述</div>
       <div class="bt-bar"><i id="vidProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="vidProgText">还没添加视频</div>
     </button>
     <button class="boardtab" id="tabVocab" role="tab" data-board="vocab">
       <div class="bt-k">板块六 · 家长自学</div>
       <div class="bt-t">词汇</div>
-      <div class="bt-s">精听时点词查义 · 学习中 / 已掌握 · 句子卡按遗忘曲线复习</div>
+      <div class="bt-s">直接播放 / 精听时点词查义 · 学习中 / 已掌握 · 句子卡按遗忘曲线复习</div>
       <div class="bt-bar"><i id="vocabProgBar" style="width:0%"></i></div>
-      <div class="bt-p" id="vocabProgText">还没查过词 · 去视频学习精听里点一个词</div>
+      <div class="bt-p" id="vocabProgText">还没查过词 · 去视频学习里点字幕句的一个词</div>
     </button>
     <button class="boardtab" id="tabPlan" role="tab" data-board="plan">
       <div class="bt-k">板块七 · 自己规划</div>
@@ -968,6 +968,55 @@
             <button class="mini-btn" id="dlSegCancel">取消</button>
           </div>
         </div>
+      </div>
+    </div>
+    <!-- direct play （直接播放 · 先理解）: opened by a card's cover / 直接播放
+         button; the list above hides while it is open, same as 精听.
+         Stats at the top are THIS video's; below the player the current
+         subtitle sentence stays visible and follows playback, tap-a-word
+         pauses and looks the word up into 词汇. -->
+    <div id="vpView" style="display:none">
+      <div class="card">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="mini-btn" id="vpBack">← 返回视频列表</button>
+          <b id="vpTitle" style="font-size:18px;line-height:1.4"></b>
+          <button class="mini-btn accent" id="vpToDl" style="margin-left:auto;min-height:42px;padding:8px 20px;font-size:15px">理解了 · 进精听复述 →</button>
+        </div>
+        <div class="readstats" id="vpStats" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:14px 0 0"></div>
+        <div class="vidwrap" id="vpWrap" style="margin-top:14px"><div class="dlslot" id="vpYtSlot"></div><div class="dlmask on" id="vpMask" aria-hidden="true"></div></div>
+        <div class="dlmaskbar" id="vpMaskBar">
+          <span class="dllabel">遮挡字幕</span>
+          <button class="mini-btn on" id="vpMaskToggle">开 · 遮住视频自带字幕</button>
+          <span class="dllabel" style="margin-left:6px">高度</span>
+          <button class="mini-btn on" id="vpMaskStd">标准</button>
+          <button class="mini-btn" id="vpMaskTall">加高</button>
+          <span style="font-size:13px;color:var(--muted)">遮挡条只盖画面，不挡播放 / 暂停等操作</span>
+        </div>
+        <div class="vidnote" id="vpStatus">正在准备播放器…</div>
+        <div class="dlcur" id="vpSubBox">
+          <div class="dlcur-head" style="align-items:center">
+            <span id="vpIdxLabel">当前字幕句</span><span id="vpTimeLabel"></span>
+            <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="mini-btn" id="vpPrev">← 上一句</button>
+              <button class="mini-btn" id="vpReplay">重播这句</button>
+              <button class="mini-btn" id="vpNext">下一句 →</button>
+            </span>
+          </div>
+          <div class="dltext" id="vpText">正在抓取这个视频的英文字幕，视频可以先播…</div>
+          <div class="voc-phrasebar" id="vpVocabBar" style="display:none">
+            <button class="mini-btn on" id="vpVocabWordMode">点词查义</button>
+            <button class="mini-btn" id="vpVocabPhraseMode">选片语</button>
+            <span style="font-size:13px;color:var(--muted)" id="vpVocabHint">点当前句里的任意一个英文词，视频会暂停并查中文意思</span>
+            <button class="mini-btn accent" id="vpVocabPhraseGo" style="display:none">查这个片语</button>
+            <button class="mini-btn" id="vpVocabPhraseClear" style="display:none">清除选择</button>
+          </div>
+          <div class="voc-lookup" id="vpVocabBox" style="display:none"></div>
+          <div class="dlrow" id="vpCapRetryRow" style="display:none">
+            <button class="mini-btn" id="vpCapRetry">重新抓字幕</button>
+            <span style="font-size:13px;color:var(--muted)">还是抓不到的话，点上方「进精听复述」用粘贴字幕，粘好后这里也会显示当前句</span>
+          </div>
+        </div>
+        <p class="dlnote">先在这里直接播放、理解一遍：视频下方常显当前这一句字幕，跟着播放进度走；点任意一个英文词，视频会暂停并查中文意思，查过的词记为「学习中」（黄色）进词汇板块做句子卡，点「已掌握」变绿色，同一个词在别的视频里也是这个颜色；想查片语就点「选片语」再点第一个和最后一个词。画面里自带的字幕用上方「遮挡字幕」盖住，不干扰看下面这一句。理解一遍后，点上方「进精听复述」一句一句听、复述。直接播放的时长计入今日练习、总看板和学习时间轴；上方这个视频的今日 / 累计学习时长从这次更新后开始按视频记录（精听面板里的时间也算进这个视频的学习时长，「精听累计」单独显示），之前的观看遍数照常保留。</p>
       </div>
     </div>
   </div>
@@ -1627,10 +1676,10 @@ var BOARD_CONF = {
     kicker:"Yakka Dee! 共 7 季 · YouTube 可播 137 集（第 1–6 季每集教一个词「Can You Say X?」，第七季 Sounds 每集一个字母）· 每天 4 集 · 连续 35 天（12 月 23 日 – 1 月 26 日）看完，最后一天 1 集 · 视频直接嵌在页面里播放，播完自动记一遍",
     goalDefault:15, itemName:"集", libTitle:"全部 137 集" },
   video:{ title:"视频学习 · 我收藏的 YouTube 视频", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
-    kicker:"自己收藏的亲子场景、日常生活英语视频 · 粘贴链接就能添加 · 点封面就在卡片里播放，播完自动记一遍 · 能把内容讲给宝宝听了，就算学会",
+    kicker:"自己收藏的亲子场景、日常生活英语视频 · 粘贴链接就能添加 · 点封面直接播放理解一遍，下方常显当前字幕句可点词查义 · 理解后进精听一句一句复述 · 能把内容讲给宝宝听了，就算学会",
     goalDefault:15, itemName:"视频", libTitle:"" },
   vocab:{ title:"词汇 · 点词查义与句子卡复习", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
-    kicker:"精听时点过的词都在这里：一词一条记录，学习中黄色、已掌握绿色，跨视频一致 · 学习中的词自动做成句子卡，按 1、2、4、7、15、30 天复习",
+    kicker:"直接播放 / 精听时点过的词都在这里：一词一条记录，学习中黄色、已掌握绿色，跨视频一致 · 学习中的词自动做成句子卡，按 1、2、4、7、15、30 天复习",
     goalDefault:10, itemName:"词", libTitle:"" },
   dash:{ title:"总看板 · 全部板块汇总", start:"2026-01-01", end:"2027-12-31", total:0, unit:"",
     kicker:"只汇总，不记录：这里只读其他七个板块已经记下的数据，今天练了多少、目标到了多少，一页看全",
@@ -1653,7 +1702,7 @@ var state = {
   plays:{ listen:{}, sing:{} },           /* song idx -> listen / sing-along counts */
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
-  myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
+  myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   vocab:{},                               /* vocabulary board: normalized word/phrase -> {en, cn, cnEdited, status:"learning"|"mastered", createdAt, stage, due, reviews, lapses, sentence, sentStart, sentEnd, sentIdx, vidId, ytId, videoTitle} — one record per word across all videos, first-seen sentence kept as its sentence card; rides the snapshot (backup + cloud sync) */
@@ -1926,6 +1975,12 @@ function ensureReadDefaults(){
     v.cat = (v.cat==="daily"||v.cat==="other")? v.cat : "parent";
     v.plays = Math.max(0, +v.plays||0);
     v.learnedDate = typeof v.learnedDate==="string"? v.learnedDate : "";
+    v.watchSec = Math.max(0, +v.watchSec||0);
+    if(!v.watchDays || typeof v.watchDays!=="object" || Array.isArray(v.watchDays)) v.watchDays={};
+    for(var wdk in v.watchDays){
+      var wdv = Math.max(0, +v.watchDays[wdk]||0);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(wdk) && wdv) v.watchDays[wdk]=wdv; else delete v.watchDays[wdk];
+    }
   });
   /* deep listening: progress records + the caption cache (recordings
      themselves live in IndexedDB and are never part of the snapshot) */
@@ -2179,11 +2234,12 @@ window.addEventListener("storage", function(ev){
     if(state.board === "dash" && typeof renderDashboard === "function") renderDashboard();
     else if(state.board === "vocab" && typeof renderVocab === "function") renderVocab();
     else if(state.board === "plan" && typeof renderPlanTodos === "function") renderPlanTodos();
-    else if(state.board === "video" && typeof DL !== "undefined" && !DL.open && typeof renderVidList === "function"){
+    else if(state.board === "video" && typeof DL !== "undefined" && !DL.open && !(typeof VP !== "undefined" && VP.open) && typeof renderVidList === "function"){
       renderVidStats(); renderVidList(); updateVidTab();
     }
   }
-  if(typeof DL !== "undefined" && DL.open && typeof vocabPaintTokens === "function") vocabPaintTokens();
+  if(((typeof DL !== "undefined" && DL.open) || (typeof VP !== "undefined" && VP.open)) && typeof vocabPaintTokens === "function") vocabPaintTokens();
+  if(typeof VP !== "undefined" && VP.open && typeof vpRenderStats === "function") vpRenderStats();
 });
 window.addEventListener("beforeunload", function(){ bookTimerElapsed(); saveProgress(); });
 document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden"){ bookTimerElapsed(); saveProgress(); } });
@@ -2636,7 +2692,7 @@ function render(){
     $("hTitle").textContent = conf.title;
     $("hMeta").textContent = "已添加 "+vst.count+" 个视频 · 共播放 "+vst.total+" 次 · 已学会 "+vst.learned+" 个 · 本月已学会 "+vidMonthLearnedCount()+" / "+VID_MONTH_GOAL+" 个";
     $("hDate").textContent = fmtDate(todayISO());
-    $("hFocus").textContent = "粘贴链接添加自己想学的视频：亲子场景、日常生活英语都可以。点封面播放，播完自动记一遍；能把内容讲给宝宝听了，就点卡片上的「能讲给宝宝听了」记为学会。";
+    $("hFocus").textContent = "粘贴链接添加自己想学的视频：亲子场景、日常生活英语都可以。点封面先直接播放理解一遍（下方常显当前字幕句，点词查义），再进精听一句一句复述；播完自动记一遍。能把内容讲给宝宝听了，就点卡片上的「能讲给宝宝听了」记为学会。";
     $("hNotice").textContent = "链接支持 watch、youtu.be、shorts、live、embed 各种格式；标题不填会自动取 YouTube 上的标题。播放的时间按实际观看当天记进今日练习，也会汇总到总看板。";
     renderTimer(); renderVid();
     saveProgress();
@@ -2663,7 +2719,7 @@ function render(){
     $("hMeta").textContent = "学习中 "+vocSt2.learning+" 个 · 已掌握 "+vocSt2.mastered+" 个 · 今日待复习 "+vocSt2.due+" 张 · 累计精听 "+fmtDlTotal(vocSt2.deepSec);
     $("hDate").textContent = fmtDate(todayISO());
     $("hFocus").textContent = "先复习今天到期的句子卡：听原句、想起高亮词的意思、翻面看中文。下面的词表可以按状态筛选、搜索、改中文、改状态，也可以把词加入指物，练给宝宝听。";
-    $("hNotice").textContent = "词是在视频学习精听里点原句查出来的：查过默认「学习中」，同一个词不管在哪个视频出现都是同一条记录、同一个颜色。删掉视频不会删词，原句会留在这里。";
+    $("hNotice").textContent = "词是在视频学习里直接播放或精听时点字幕句查出来的：查过默认「学习中」，同一个词不管在哪个视频出现都是同一条记录、同一个颜色。删掉视频不会删词，原句会留在这里。";
     renderTimer(); renderVocab();
     saveProgress();
     $("footNote").textContent = "词汇守则：先理解一两个词就够，不必整句都懂；想 1–2 秒想不起来就翻面看，别卡住。一小时新标的学习中词别超过 10 个，标太多复习会堆成山——少而熟，比多而生强。";
@@ -3260,6 +3316,10 @@ function noteApiFailure(){
       setVidLearnNote(vidx, "视频播放器没加载成功（网络原因）。先看其他视频吧，这个下次打开再试；如果在别处看完了，回来点「看完一遍」照常记遍数。");
     }
   }
+  if(typeof VP!=="undefined" && VP.open){
+    var vpSt = document.getElementById("vpStatus");
+    if(vpSt) vpSt.textContent = "视频播放器没加载成功（网络原因）。先返回列表看其他视频吧，这个下次打开再试；字幕句在下面，照样能点词查义。";
+  }
   /* And the same for her own added songs on the song board. */
   if(typeof msPending!=="undefined"){
     for(var msidx in msPending){
@@ -3277,7 +3337,7 @@ function ensureYTApi(){
   document.head.appendChild(tag);
   setTimeout(function(){ if(ytApiState !== "ready"){ ytApiState = "failed"; noteApiFailure(); } }, 8000);
 }
-window.onYouTubeIframeAPIReady = function(){ ytApiState = "ready"; mountPlayers(); mountAnimPlayers(); mountVidPlayers(); mountMySongPlayers(); if(typeof dlMountPlayer==="function") dlMountPlayer(); };
+window.onYouTubeIframeAPIReady = function(){ ytApiState = "ready"; mountPlayers(); mountAnimPlayers(); mountMySongPlayers(); if(typeof dlMountPlayer==="function") dlMountPlayer(); if(typeof vpMountPlayer==="function") vpMountPlayer(); };
 /* THE one player-mount implementation, shared by every board (songs and
    animation alike): the YouTube IFrame API mounts the player directly on
    the card's slot node, with playerVars carrying origin +
@@ -4081,7 +4141,7 @@ $("animAllToggle").addEventListener("click", function(){ toggleAnimAllSection();
    exactly like the animation board. */
 var VID_CATS = { parent:"亲子场景", daily:"日常生活", other:"其他" };
 var VID_MONTH_GOAL = 2;
-var VIDLEARN_NOTE_DEFAULT = "点上面的封面就在卡片里播放，播完会自动记 1 遍，播放的时间也会计入今日练习。";
+var VIDLEARN_NOTE_DEFAULT = "点封面直接播放理解一遍：下方常显当前字幕句，点词查义保存到词汇；理解后进精听一句一句复述。播完自动记 1 遍，时长计入今日练习。";
 var vidPlayers = {}, vidPlaying = {}, vidPending = {}, vidTimers = {};
 var vidFilter = "all";   /* all | parent | daily | other — view state only, not saved */
 var vidEditId = null;    /* myVideos id whose card is showing the edit form */
@@ -4098,6 +4158,29 @@ function vidById(id){
   var list = state.myVideos||[];
   for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i];
   return null;
+}
+/* THIS video's study seconds: direct-play playing time (booked by the
+   shared 1s ticker for every id in vidPlaying) plus 精听 panel time
+   (booked by the 精听 ticker) both land here, per calendar day and in
+   total, on the video item itself — so they ride the snapshot, back up
+   and cloud-sync, and merge by max like every other duration. The
+   board-level minutes.video / timeline accounting is unchanged and
+   still booked alongside (see the ticker). */
+function vidWatchAdd(id, sec){
+  if(!id || !(sec > 0)) return;
+  var v = vidById(id); if(!v) return;
+  v.watchSec = Math.max(0, +v.watchSec || 0) + sec;
+  if(!v.watchDays || typeof v.watchDays !== "object") v.watchDays = {};
+  var iso = todayISO();
+  v.watchDays[iso] = Math.max(0, +v.watchDays[iso] || 0) + sec;
+}
+function vidWatchToday(v){ return Math.max(0, +((v && v.watchDays) || {})[todayISO()] || 0); }
+/* cumulative study time for display: never less than the 精听 total,
+   whose pre-panel seconds predate per-video recording */
+function vidWatchTotal(v){
+  if(!v) return 0;
+  var dst = (state.vidStudy || {})[v.id];
+  return Math.max(Math.max(0, +v.watchSec || 0), Math.max(0, +(dst && dst.totalSec) || 0));
 }
 function vidStats(){
   var count=0, total=0, watched=0, learned=0;
@@ -4157,73 +4240,19 @@ function teardownVidPlayers(){
   vidTimers = {};
 }
 function teardownVid(){
-  /* the deep-listening session (its own player, defined further down)
-     is torn down too, so nothing keeps playing inside a hidden view */
+  /* the deep-listening session and the direct-play panel (their own
+     players, defined further down) are torn down too, so nothing keeps
+     playing inside a hidden view */
   if(typeof dlTeardown==="function") dlTeardown();
+  if(typeof vpTeardown==="function") vpTeardown();
   teardownVidPlayers();
   var g = $("vidList"); if(g) g.innerHTML = "";
 }
-function vidFailSlot(id){
-  var slot = document.getElementById("ytvid-"+id);
-  var wrap = slot && slot.closest ? slot.closest(".vidwrap") : null;
-  if(wrap) wrap.innerHTML = '<div class="vidfail">这个视频暂时没法在页面里播放</div>';
-}
-function vidPlayerError(id, code){
-  delete vidPlayers[id]; delete vidPlaying[id]; delete vidPending[id];
-  clearTimeout(vidTimers[id]);
-  vidFailSlot(id);
-  setVidLearnNote(id, "这个视频没能在页面里播起来"+(code? "（YouTube 错误 "+code+"）":"")+"。先看其他视频吧，这个下次打开时再试；如果在别处看完了，回来点「看完一遍」照常记遍数。");
-}
-function mountVidPlayers(){
-  if(!(window.YT && YT.Player)) return;
-  var slots = document.querySelectorAll(".vidlearnslot[data-video-id]");
-  for(var i=0;i<slots.length;i++){
-    var el = slots[i];
-    if(el.dataset.ytInit) continue;
-    el.dataset.ytInit = "1";
-    (function(el){
-      var id = el.dataset.vkey;
-      try{
-        createBoardPlayer(el, {
-            onReady: function(ev){
-              vidPlayers[id] = ev.target;
-              delete vidPending[id];
-              clearTimeout(vidTimers[id]);
-              setVidLearnNote(id, VIDLEARN_NOTE_DEFAULT);
-              /* The player only exists because the cover was clicked:
-                 start playing right away. */
-              try{ ev.target.playVideo(); }catch(e){}
-            },
-            onStateChange: function(ev){
-              if(ev.data === YT.PlayerState.PLAYING){ vidPlaying[id] = true; }
-              else { delete vidPlaying[id]; }
-              if(ev.data === YT.PlayerState.ENDED){
-                bumpVid(id, 1);
-                var v = vidById(id);
-                toast("《"+(v? v.title : "视频")+"》看完啦，已自动记 1 遍（共 "+(v? v.plays : 0)+" 遍）");
-              }
-            },
-            onError: function(ev){ vidPlayerError(id, ev && ev.data); }
-        });
-      }catch(e){ vidPlayerError(id, null); }
-    })(el);
-  }
-}
-/* Clicking a cover swaps it for the real player, in place — the same
-   pattern as the animation board, via the shared createBoardPlayer. */
-function startVidVideo(id){
-  var wrap = document.getElementById("vidwrap-"+id);
-  if(!wrap || wrap.querySelector(".vidlearnslot")) return;
-  var v = vidById(id); if(!v) return;
-  wrap.innerHTML = '<div class="vidlearnslot" id="ytvid-'+id+'" data-video-id="'+v.vid+'" data-vkey="'+id+'" style="position:absolute;inset:0"></div>';
-  vidPending[id] = true;
-  clearTimeout(vidTimers[id]);
-  vidTimers[id] = setTimeout(function(){
-    if(vidPending[id]) setVidLearnNote(id, "视频播放器加载有点慢，还没就绪。等一会儿它自己会出来；一直不出来就先看其他视频，这个下次打开再试。");
-  }, 8000);
-  if(ytApiState==="failed") ytApiState="idle";
-  ensureYTApi(); mountVidPlayers();
-}
+/* Clicking a cover opens the direct-play panel （直接播放 · 先理解） —
+   stats for this video at the top, the current subtitle sentence under
+   the player, mask over the burned-in subtitles, then 进精听复述.
+   openVidPlay is defined with that panel, further down. */
+function startVidVideo(id){ openVidPlay(id); }
 function vidLearnRowInner(v){
   if(v.learnedDate){
     var d = parseISO(v.learnedDate);
@@ -4250,11 +4279,14 @@ function vidCardHTML(v){
     + '<div class="counts"><div class="cnt"><span>看了 <b data-cnt-vid="'+v.id+'">'+v.plays+'</b> 遍</span>'
     + '<span class="cntbtns"><button class="mini-btn accent" data-vid="1" data-vidid="'+v.id+'">看完一遍</button><button class="mini-btn" data-vid="-1" data-vidid="'+v.id+'">−1</button></span></div></div>'
     + '<div data-vidlearnrow="'+v.id+'">'+vidLearnRowInner(v)+'</div>';
+  if(vidWatchTotal(v) > 0){
+    html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">这个视频今日学习 '+fmtDlTotal(vidWatchToday(v))+' · 累计学习 '+fmtDlTotal(vidWatchTotal(v))+'</div>';
+  }
   var dst = (state.vidStudy||{})[v.id];
   if(dst && (dst.doneCount>0 || dst.pos>0 || dst.passes>0 || (dst.totalSec||0)>0)){
     html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">精听：进行到第 '+(dst.pos+1)+' 句 · 已完成 '+dst.doneCount+' 句'+(dst.passes? ' · 完整精听 '+dst.passes+' 遍' : '')+((dst.totalSec||0)>0? ' · 精听累计 '+fmtDlTotal(dst.totalSec) : '')+'</div>';
   }
-  html += '<div class="vidcardbtns"><button class="mini-btn accent" data-vidlisten="'+v.id+'">精听</button><button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
+  html += '<div class="vidcardbtns"><button class="mini-btn accent" data-vidplay="'+v.id+'">直接播放</button><button class="mini-btn" data-vidlisten="'+v.id+'">精听</button><button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
   if(vidEditId===v.id){
     html += '<div class="editbox open"><label>标题</label><input type="text" id="ved-title-'+v.id+'" value="'+escA(v.title)+'" />'
       + '<label>分类</label><select id="ved-cat-'+v.id+'" style="width:100%;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px">'
@@ -4264,6 +4296,7 @@ function vidCardHTML(v){
   return html + '</div>';
 }
 function renderVidList(){
+  if(typeof VP!=="undefined" && VP.open) return; /* panel open: never rebuild under it */
   var box = $("vidList"), empty = $("vidEmpty");
   if(!box) return;
   teardownVidPlayers();
@@ -4276,6 +4309,7 @@ function renderVidList(){
   }
 }
 function renderVid(){
+  if(typeof VP!=="undefined" && VP.open){ vpRenderStats(); return; }
   renderVidGoal();
   renderVidStats();
   renderVidFilters();
@@ -4331,7 +4365,7 @@ function addVideo(){
   var title = $("vidTitle").value.trim();
   var cat = $("vidCat").value;
   if(cat!=="daily" && cat!=="other") cat = "parent";
-  var item = { id:"v"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名视频", cat:cat, plays:0, learnedDate:"" };
+  var item = { id:"v"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名视频", cat:cat, plays:0, learnedDate:"", watchSec:0, watchDays:{} };
   state.myVideos.unshift(item);
   $("vidUrl").value = ""; $("vidTitle").value = ""; $("vidCat").value = "parent";
   msg.textContent = "";
@@ -4370,6 +4404,7 @@ function saveVidEdit(id){
   toast("已保存修改");
 }
 function deleteVid(id){
+  if(typeof VP!=="undefined" && VP.open && VP.vidId===id) vpTeardown();
   var v = vidById(id);
   if(vidPlayers[id]){ try{ vidPlayers[id].destroy(); }catch(e){} }
   delete vidPlayers[id]; delete vidPlaying[id]; delete vidPending[id];
@@ -4497,16 +4532,26 @@ function dlSaveMaskPref(){
   try{ localStorage.setItem(DL_MASK_KEY, JSON.stringify({ on:DL.maskOn, tall:DL.maskTall })); }catch(e){}
 }
 function dlApplyMask(){
-  var m = $("dlMask");
-  if(m){
-    m.classList.toggle("on", !!DL.maskOn);
-    m.classList.toggle("tall", !!DL.maskTall);
-  }
-  var tg = $("dlMaskToggle");
-  if(tg){ tg.classList.toggle("on", !!DL.maskOn); tg.textContent = DL.maskOn? "开 · 遮住视频自带字幕" : "关 · 显示视频自带字幕"; }
-  var s1 = $("dlMaskStd"), s2 = $("dlMaskTall");
-  if(s1) s1.classList.toggle("on", !!DL.maskOn && !DL.maskTall);
-  if(s2) s2.classList.toggle("on", !!DL.maskOn && !!DL.maskTall);
+  /* one shared mask preference (default ON) for both panels that show
+     a video picture: 精听 (dl*) and direct play (vp*) */
+  ["dl", "vp"].forEach(function(pre){
+    var m = $(pre + "Mask");
+    if(m){
+      m.classList.toggle("on", !!DL.maskOn);
+      m.classList.toggle("tall", !!DL.maskTall);
+    }
+    var tg = $(pre + "MaskToggle");
+    if(tg){ tg.classList.toggle("on", !!DL.maskOn); tg.textContent = DL.maskOn? "开 · 遮住视频自带字幕" : "关 · 显示视频自带字幕"; }
+    var s1 = $(pre + "MaskStd"), s2 = $(pre + "MaskTall");
+    if(s1) s1.classList.toggle("on", !!DL.maskOn && !DL.maskTall);
+    if(s2) s2.classList.toggle("on", !!DL.maskOn && !!DL.maskTall);
+  });
+}
+function dlToggleMask(){ DL.maskOn = !DL.maskOn; dlSaveMaskPref(); dlApplyMask(); }
+function dlSetMaskTall(tall){
+  if(DL.maskTall === tall && DL.maskOn) return;
+  DL.maskTall = tall; DL.maskOn = true;
+  dlSaveMaskPref(); dlApplyMask();
 }
 
 function fmtClock(sec){ sec = Math.max(0, Math.round(sec||0)); return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); }
@@ -4573,7 +4618,7 @@ function dlTimeTick(){
   var now = Date.now();
   var dt = (now - DL.timeLast) / 1000;
   DL.timeLast = now;
-  if(document.visibilityState === "visible" && dt > 0 && dt < 10){ DL.sessSec += dt; tlTick("video", dt, DL.video? ["精听《"+DL.video.title+"》"] : null); }
+  if(document.visibilityState === "visible" && dt > 0 && dt < 10){ DL.sessSec += dt; tlTick("video", dt, DL.video? ["精听《"+DL.video.title+"》"] : null); vidWatchAdd(DL.vidId, dt); }
   if(DL.vidId) dlStudyRec(DL.vidId).totalSec = Math.round(DL.timeBase + DL.sessSec);
   if(DL.sessSec - DL.timeSaved >= 15) dlTimeFlush();
   dlRenderTotalTime();
@@ -5113,6 +5158,7 @@ function dlFetchAndUse(){
 function openDeepListen(id){
   var v = vidById(id);
   if(!v) return;
+  if(typeof VP!=="undefined" && VP.open) vpTeardown();
   dlTeardown();
   var st = dlStudyRec(id);
   DL.open = true; DL.vidId = id; DL.video = v;
@@ -5247,7 +5293,7 @@ function dlRenderSentence(){
     tx.innerHTML = vocabSentenceHTML(cur.t); tx.className = "dltext";
     $("dlVocabBar").style.display = "";
     vocabRenderPhraseBar();
-    if(dlVocab.key) $("dlVocabBox").style.display = "";
+    if(dlVocab.key && dlVocab.surface === "dl") $("dlVocabBox").style.display = "";
   } else {
     tx.textContent = "先听这一句：听清每个词，特别留意连读和弱读的地方；然后用自己的话把意思说出来。";
     tx.className = "dltext hidden-text";
@@ -5554,20 +5600,11 @@ $("dlRecList").addEventListener("click", function(ev){
   recDel(key).then(function(){ dlRefreshRecUI(); dlSetStatus("这一条录音已删除，其他录音都还在。"); });
 });
 $("dlMaskToggle").addEventListener("click", function(){
-  DL.maskOn = !DL.maskOn;
-  dlSaveMaskPref(); dlApplyMask();
+  dlToggleMask();
   dlSetStatus(DL.maskOn? "遮挡字幕已开：视频自带的字幕被盖住了，先专心听。" : "遮挡字幕已关：视频自带的字幕露出来了。");
 });
-$("dlMaskStd").addEventListener("click", function(){
-  if(!DL.maskTall && DL.maskOn) return;
-  DL.maskTall = false; DL.maskOn = true;
-  dlSaveMaskPref(); dlApplyMask();
-});
-$("dlMaskTall").addEventListener("click", function(){
-  if(DL.maskTall && DL.maskOn) return;
-  DL.maskTall = true; DL.maskOn = true;
-  dlSaveMaskPref(); dlApplyMask();
-});
+$("dlMaskStd").addEventListener("click", function(){ dlSetMaskTall(false); });
+$("dlMaskTall").addEventListener("click", function(){ dlSetMaskTall(true); });
 dlApplyMask();
 $("dlPasteGo").addEventListener("click", function(){
   var text = $("dlPasteText").value.trim();
@@ -5619,6 +5656,304 @@ $("dlSegReset").addEventListener("click", function(){
   dlSetStatus("已恢复成自动按句号断的样子，不对的地方再点着改。");
 });
 
+/* ============================== DIRECT PLAY （直接播放 · 先理解） ==============================
+   Step one of her two-step flow: play the video straight through to
+   UNDERSTAND it first, then 进精听复述 sentence by sentence. Entry is a
+   card's cover / 「直接播放」 button; the board list hides and this
+   panel takes over, exactly like 精听.
+   - Stats at the top are THIS video's: 今日学习时长 / 累计学习时长
+     (per-video seconds on the item, see vidWatchAdd — direct-play
+     playing time plus 精听 panel time), 看了几遍， 精听累计， and the
+     学习中词数. Board-level 今日 / 总看板 / 时间轴 accounting is the
+     existing ticker's, unchanged: while this player plays, its seconds
+     book to minutes.video for the actual today and feed the timeline,
+     exactly as in-card playback did.
+   - The current subtitle sentence stays visible under the player and
+     follows playback. Captions are the SAME ones 精听 uses: the
+     vidSubs cache (her hand segmentation when she has made one, else
+     the auto-grouped list), fetched and cached here too when absent —
+     so a video first opened in direct play arrives in 精听 with its
+     captions ready for the segmentation step, and a pasted subtitle
+     from 精听 shows here. No captions: the video still plays, the
+     panel says so plainly and offers 重新抓字幕 / 进精听粘贴字幕.
+   - Tap-a-word (and 选片语） is the shared vocabulary lookup; tapping
+     pauses the video first so the sentence stays put.
+   - The burned-in subtitle mask is the shared one (default ON, same
+     preference as 精听）: picture subtitles covered, the readable
+     current sentence below. */
+var VP = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
+  sentences:null, idx:-1, capState:"loading", capNote:"", syncTick:null, statsKey:"" };
+function vpSetStatus(html){ var el = $("vpStatus"); if(el) el.innerHTML = html; }
+function vpRenderStats(){
+  var el = $("vpStats");
+  if(!el || !VP.vidId) return;
+  var v = vidById(VP.vidId) || VP.video;
+  if(!v) return;
+  VP.video = v;
+  var titleEl = $("vpTitle");
+  if(titleEl && titleEl.textContent !== v.title) titleEl.textContent = v.title;
+  var dst = (state.vidStudy || {})[VP.vidId];
+  var vals = [
+    [fmtDlTotal(vidWatchToday(v)), "这个视频今日学习时长"],
+    [fmtDlTotal(vidWatchTotal(v)), "这个视频累计学习时长"],
+    [(v.plays || 0) + " 遍", "看了几遍"],
+    [fmtDlTotal(dst ? dst.totalSec : 0), "精听累计"],
+    [vocabStats().learning + " 个", "学习中词数"]
+  ];
+  var key = vals.map(function(x){ return x[0]; }).join("|");
+  if(key === VP.statsKey) return;
+  VP.statsKey = key;
+  el.innerHTML = vals.map(function(x){
+    return '<div class="stat"><div class="sv" style="font-size:22px">' + x[0] + '</div><div class="sl">' + x[1] + '</div></div>';
+  }).join("");
+}
+function vpVocabCtx(){
+  var cur = (VP.sentences || [])[VP.idx];
+  if(!cur || !VP.video) return null;
+  return { sentence:cur.t, sentStart:cur.s, sentEnd:cur.e, sentIdx:VP.idx,
+    vidId:VP.vidId, ytId:VP.video.vid, videoTitle:VP.video.title };
+}
+/* the sentence list direct play shows for a cached entry: her hand
+   segmentation when it exists (same list 精听 plays), else the cached
+   auto-grouped list; an old-version cache is re-grouped in memory only
+   — persisting that re-split (and remapping 精听 progress) stays
+   精听's job when she opens it */
+function vpSentencesFromEntry(entry){
+  if(!entry || !entry.list || !entry.list.length) return null;
+  if(entry.marks && entry.marks.length && dlSegFrags(entry).length){
+    return dlBuildFromMarks(dlSegFrags(entry), dlMarksObj(entry.marks));
+  }
+  if(entry.v === DL_SEG_VER) return entry.list;
+  var regrouped = dlGroupCues((entry.raw && entry.raw.length) ? entry.raw : entry.list);
+  return regrouped && regrouped.length ? regrouped : entry.list;
+}
+function vpRenderSub(){
+  var tx = $("vpText"), label = $("vpIdxLabel"), time = $("vpTimeLabel");
+  var bar = $("vpVocabBar"), retry = $("vpCapRetryRow");
+  var nav = [$("vpPrev"), $("vpReplay"), $("vpNext")];
+  if(VP.capState === "loading"){
+    if(label) label.textContent = "当前字幕句";
+    if(time) time.textContent = "";
+    if(tx){ tx.textContent = "正在抓取这个视频的英文字幕，视频可以先播…"; tx.className = "dltext hidden-text"; }
+    if(bar) bar.style.display = "none";
+    if(retry) retry.style.display = "none";
+    nav.forEach(function(b){ if(b) b.disabled = true; });
+    return;
+  }
+  if(VP.capState === "none" || !VP.sentences || !VP.sentences.length){
+    if(label) label.textContent = "当前字幕句 · 没有字幕";
+    if(time) time.textContent = "";
+    if(tx){
+      tx.textContent = "没抓到这个视频的英文字幕（可能被 YouTube 拦住，或者这个视频没有英文字幕）。视频照常播放，画面自带的字幕可以用上方遮挡盖住；想逐句看原句，点上方「进精听复述」用粘贴字幕，粘好后这里也会显示当前句。";
+      tx.className = "dltext hidden-text";
+    }
+    if(bar) bar.style.display = "none";
+    if(retry) retry.style.display = "";
+    nav.forEach(function(b){ if(b) b.disabled = true; });
+    return;
+  }
+  var cur = VP.sentences[VP.idx] || VP.sentences[0];
+  if(label) label.textContent = "当前句 · 第 " + (VP.idx + 1) + " / " + VP.sentences.length + " 句";
+  if(time) time.textContent = fmtClock(cur.s) + " – " + fmtClock(cur.e);
+  if(tx){
+    dlVocab.tokens = vocabTokensOf(cur.t);
+    tx.innerHTML = vocabSentenceHTML(cur.t);
+    tx.className = "dltext";
+  }
+  if(bar) bar.style.display = "";
+  if(retry) retry.style.display = "none";
+  if(nav[0]) nav[0].disabled = VP.idx <= 0;
+  if(nav[1]) nav[1].disabled = false;
+  if(nav[2]) nav[2].disabled = VP.idx >= VP.sentences.length - 1;
+  vocabRenderPhraseBar();
+}
+function vpCapReady(){
+  VP.capState = "ready";
+  VP.idx = -1;
+  vpSyncSub(true);
+  vpSetStatus(VP.capNote + "，共 " + VP.sentences.length + " 句。当前句在视频下方跟着进度走，点词会暂停查义；理解一遍后点上方「进精听复述」。");
+}
+function vpLoadCaptions(id){
+  var cached = state.vidSubs && state.vidSubs[id];
+  var list = vpSentencesFromEntry(cached);
+  if(list && list.length){
+    VP.sentences = list;
+    VP.capNote = (cached.marks && cached.marks.length)
+      ? "字幕断句是你手动断的（和精听同一份）"
+      : (cached.src === "paste" ? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存");
+    vpCapReady();
+    return;
+  }
+  VP.capState = "loading";
+  VP.sentences = null;
+  vpRenderSub();
+  var vid = VP.video ? VP.video.vid : "";
+  dlFetchCaptions(vid).then(function(cues){
+    if(!VP.open || VP.vidId !== id) return;
+    var fetched = cues && cues.length ? dlGroupCues(cues) : null;
+    if(fetched && fetched.length){
+      if(!state.vidSubs) state.vidSubs = {};
+      var at = new Date().toISOString();
+      state.vidSubs[id] = { src:"auto", at:at, segAt:at, v:DL_SEG_VER, raw:cues, frags:cues, list:fetched };
+      markRevived("vidSubs:" + id);
+      saveProgress();
+      VP.sentences = fetched;
+      VP.capNote = "字幕是自动从 YouTube 抓取的（还没手动断句，进精听时会先让你断句）";
+      vpCapReady();
+    } else {
+      VP.capState = "none";
+      VP.sentences = null;
+      vpRenderSub();
+      vpSetStatus("没抓到英文字幕，视频照常播放。画面自带字幕可用上方遮挡盖住；逐句原句去精听粘贴字幕。");
+    }
+  });
+}
+/* follow playback: the sentence whose span contains the playhead (the
+   most recently started one during a gap), re-rendered only when it
+   actually changes so a lookup box / phrase selection is never wiped
+   mid-read; a sentence change clears any half-made phrase selection */
+function vpSyncSub(force){
+  if(VP.capState !== "ready" || !VP.sentences || !VP.sentences.length) return;
+  var t = 0;
+  if(VP.player && VP.playerReady){
+    try{ t = VP.player.getCurrentTime() || 0; }catch(e){ t = 0; }
+  }
+  var idx = dlIdxAtTime(VP.sentences, t);
+  if(force || idx !== VP.idx){
+    VP.idx = idx;
+    if(dlVocab.surface === "watch" && dlVocab.mode === "phrase"){
+      dlVocab.start = null; dlVocab.end = null;
+    }
+    vpRenderSub();
+  }
+}
+function openVidPlay(id){
+  var v = vidById(id);
+  if(!v) return;
+  if(typeof DL !== "undefined" && DL.open) dlTeardown();
+  vpTeardown();
+  teardownVidPlayers();
+  VP.open = true; VP.vidId = id; VP.video = v;
+  VP.player = null; VP.playerReady = false; VP.mountTries = 0;
+  VP.sentences = null; VP.idx = -1; VP.capState = "loading"; VP.capNote = ""; VP.statsKey = "";
+  vocabResetDlLookup();
+  dlVocab.surface = "watch";
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
+  $("vpView").style.display = "";
+  $("vpTitle").textContent = v.title;
+  vpSetStatus("正在准备播放器…");
+  $("vpWrap").innerHTML = '<div class="dlslot" id="vpYtSlot" data-video-id="' + v.vid + '"></div><div class="dlmask" id="vpMask" aria-hidden="true"></div>';
+  dlApplyMask();
+  vpRenderStats();
+  vpRenderSub();
+  clearInterval(VP.syncTick);
+  VP.syncTick = setInterval(function(){
+    if(!VP.open){ clearInterval(VP.syncTick); VP.syncTick = null; return; }
+    vpSyncSub(false);
+    vpRenderStats();
+  }, 250);
+  if(ytApiState === "failed") ytApiState = "idle";
+  ensureYTApi(); vpMountPlayer();
+  var pv = $("vpView");
+  if(pv && pv.scrollIntoView) pv.scrollIntoView({ behavior:"smooth", block:"start" });
+  vpLoadCaptions(id);
+}
+function vpMountPlayer(){
+  if(!VP.open) return;
+  if(!(window.YT && YT.Player)){
+    VP.mountTries++;
+    if(VP.mountTries <= 25) setTimeout(vpMountPlayer, 400);
+    else vpSetStatus("视频播放器没加载成功（网络原因）。先返回列表看其他视频吧，这个下次打开再试；字幕句在下面，照样能点词查义。");
+    return;
+  }
+  var el = $("vpYtSlot");
+  if(!el || el.dataset.ytInit) return;
+  el.dataset.ytInit = "1";
+  try{
+    createBoardPlayer(el, {
+      onReady: function(ev){
+        VP.player = ev.target; VP.playerReady = true;
+        /* the panel only opens because she tapped play: start right away */
+        try{ ev.target.playVideo(); }catch(e){}
+        vpSyncSub(true);
+      },
+      /* register with the video board's playing set, so the shared 1s
+         ticker books these seconds to today's video minutes, the
+         timeline and this video's own study time */
+      onStateChange: function(ev){
+        if(!window.YT) return;
+        if(ev.data === YT.PlayerState.PLAYING){ vidPlaying[VP.vidId] = true; }
+        else { delete vidPlaying[VP.vidId]; }
+        if(ev.data === YT.PlayerState.ENDED){
+          bumpVid(VP.vidId, 1);
+          var v = vidById(VP.vidId);
+          toast("《" + (v ? v.title : "视频") + "》看完啦，已自动记 1 遍（共 " + (v ? v.plays : 0) + " 遍）");
+          vpSetStatus("这一遍播完了。理解得差不多了就点上方「进精听复述」一句一句练；想再看一遍，拖回进度条开头就行。");
+          vpRenderStats();
+        }
+      },
+      onError: function(ev){
+        delete vidPlaying[VP.vidId];
+        vpSetStatus("这个视频没能在页面里播起来" + (ev && ev.data ? "（YouTube 错误 " + ev.data + "）" : "") + "。先返回列表看其他视频吧，这个下次打开再试；字幕句在下面，照样能点词查义。");
+      }
+    });
+  }catch(e){ vpSetStatus("播放器没加载成功，返回列表下次再试。"); }
+}
+/* Leaving （返回列表 / 进精听 / switching boards via teardownVid) stops
+   the player and the sync ticker, flushes this video's study seconds,
+   and restores the list UI. */
+function vpTeardown(){
+  var pv = $("vpView");
+  if(!VP.open){ if(pv) pv.style.display = "none"; return; }
+  VP.open = false;
+  clearInterval(VP.syncTick); VP.syncTick = null;
+  if(VP.player){ try{ VP.player.pauseVideo(); }catch(e){} try{ VP.player.destroy(); }catch(e){} VP.player = null; }
+  delete vidPlaying[VP.vidId];
+  VP.playerReady = false; VP.sentences = null; VP.idx = -1; VP.statsKey = "";
+  vocabResetDlLookup();
+  if(pv) pv.style.display = "none";
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = ""; });
+  saveProgress();
+}
+function vpGoSentence(i){
+  if(!VP.sentences || i < 0 || i >= VP.sentences.length) return;
+  VP.idx = i;
+  if(dlVocab.surface === "watch" && dlVocab.mode === "phrase"){ dlVocab.start = null; dlVocab.end = null; }
+  vpRenderSub();
+  if(VP.player && VP.playerReady){
+    try{
+      VP.player.seekTo(Math.max(0, VP.sentences[i].s + 0.01), true);
+      VP.player.playVideo();
+    }catch(e){}
+  }
+}
+$("vpBack").addEventListener("click", function(){
+  vpTeardown();
+  renderVidGoal(); renderVidStats(); renderVidFilters(); renderVidList(); updateVidTab();
+});
+$("vpToDl").addEventListener("click", function(){
+  var id = VP.vidId;
+  if(!id) return;
+  vpTeardown();
+  openDeepListen(id);
+});
+$("vpMaskToggle").addEventListener("click", function(){
+  dlToggleMask();
+  vpSetStatus(DL.maskOn? "遮挡字幕已开：视频自带的字幕被盖住了，看下面这一句就行。" : "遮挡字幕已关：视频自带的字幕露出来了。");
+});
+$("vpMaskStd").addEventListener("click", function(){ dlSetMaskTall(false); });
+$("vpMaskTall").addEventListener("click", function(){ dlSetMaskTall(true); });
+$("vpPrev").addEventListener("click", function(){ vpGoSentence(VP.idx - 1); });
+$("vpReplay").addEventListener("click", function(){ vpGoSentence(VP.idx); });
+$("vpNext").addEventListener("click", function(){ vpGoSentence(VP.idx + 1); });
+$("vpCapRetry").addEventListener("click", function(){
+  if(!VP.open || !VP.vidId) return;
+  vocabResetDlLookup();
+  dlVocab.surface = "watch";
+  vpSetStatus("正在重新抓取这个视频的英文字幕…");
+  vpLoadCaptions(VP.vidId);
+});
+
 /* ============================== VOCABULARY （词汇板块 · 点词查义 + 句子卡复习） ==============================
    ZeroStudy-style word learning, built into our own tool (no plugin):
    - In deep listening, the revealed original sentence is tap-a-word:
@@ -5654,7 +5989,7 @@ var vocabSearch = "";          /* list search text — view state only */
 var vocabEditKey = null;       /* vocab key whose row is editing its Chinese */
 var vocabDelKey = null;        /* vocab key whose row is asking 删除确认 */
 var vocabReview = { revealed:false, done:{}, doneDate:"" }; /* today's finished cards */
-var dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:0 };
+var dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:0, surface:"dl", ctx:null };
 
 function vocabKeyOf(text){
   return String(text || "").toLowerCase().replace(/[’‘]/g, "'")
@@ -6276,6 +6611,9 @@ function progressMergeFrom(srcSnap){
     var cur = mvById[v.id];
     if(!cur){ state.myVideos.push(v); mvById[v.id] = v; return; }
     cur.plays = Math.max(mgNum(cur.plays), mgNum(v.plays));
+    cur.watchSec = Math.max(mgNum(cur.watchSec), mgNum(v.watchSec));
+    if(!cur.watchDays || typeof cur.watchDays !== "object") cur.watchDays = {};
+    mgMaxInto(cur.watchDays, mgObj(v.watchDays));
     cur.learnedDate = [cur.learnedDate, v.learnedDate].filter(function(d){ return typeof d === "string" && d; }).sort()[0] || "";
     var win = mgNewer(cur, v);
     cur.title = win.title || cur.title;
@@ -6403,7 +6741,7 @@ function updateVocabTab(){
   bar.style.width = (st.total ? st.mastered / st.total * 100 : 0) + "%";
   txt.textContent = st.total
     ? ("学习中 " + st.learning + " 个 · 已掌握 " + st.mastered + " 个 · 今日待复习 " + st.due + " 张")
-    : "还没查过词 · 去视频学习精听里点一个词";
+    : "还没查过词 · 去视频学习里点字幕句的一个词";
 }
 
 /* ---- online translation (no key): Google free endpoint first,
@@ -6471,49 +6809,72 @@ function vocabSentenceHTML(text){
   out += esc(text.slice(last));
   return out;
 }
+/* ---- tap-a-word surfaces: 精听 (dl*) and direct play (vp*) share ONE
+   lookup state and one vocabulary; surface says which panel's sentence
+   / phrase bar / lookup box is live, ctx snapshots the sentence the
+   word was tapped in (direct play keeps moving, so the record's
+   sentence card must be the one at tap time) ---- */
+function vocabEls(surface){
+  var pre = surface === "watch" ? "vp" : "dl";
+  return { text:$(pre + "Text"), bar:$(pre + "VocabBar"), wordMode:$(pre + "VocabWordMode"),
+    phraseMode:$(pre + "VocabPhraseMode"), hint:$(pre + "VocabHint"),
+    go:$(pre + "VocabPhraseGo"), clear:$(pre + "VocabPhraseClear"), box:$(pre + "VocabBox") };
+}
 /* repaint token colours/selection in place (no sentence re-render, so
    the recording list and note box are never disturbed) */
 function vocabPaintTokens(){
-  var box = $("dlText");
-  if(!box) return;
-  var btns = box.querySelectorAll(".voc-word");
-  for(var i = 0; i < btns.length; i++){
-    var rec = vocabRec(vocabKeyOf(btns[i].getAttribute("data-voc-word") || ""));
-    btns[i].classList.toggle("voc-learning", !!rec && rec.status !== "mastered");
-    btns[i].classList.toggle("voc-mastered", !!rec && rec.status === "mastered");
-    btns[i].classList.toggle("voc-sel", !!vocabSelClass(+btns[i].getAttribute("data-voc-idx")));
-  }
+  ["dl", "watch"].forEach(function(surface){
+    var box = vocabEls(surface).text;
+    if(!box) return;
+    var btns = box.querySelectorAll(".voc-word");
+    for(var i = 0; i < btns.length; i++){
+      var rec = vocabRec(vocabKeyOf(btns[i].getAttribute("data-voc-word") || ""));
+      btns[i].classList.toggle("voc-learning", !!rec && rec.status !== "mastered");
+      btns[i].classList.toggle("voc-mastered", !!rec && rec.status === "mastered");
+      btns[i].classList.toggle("voc-sel", dlVocab.surface === surface && !!vocabSelClass(+btns[i].getAttribute("data-voc-idx")));
+    }
+  });
 }
 function vocabRenderPhraseBar(){
-  var wordBtn = $("dlVocabWordMode"), phraseBtn = $("dlVocabPhraseMode"),
-      hint = $("dlVocabHint"), go = $("dlVocabPhraseGo"), clear = $("dlVocabPhraseClear");
-  if(!wordBtn) return;
-  var phrase = dlVocab.mode === "phrase";
-  wordBtn.classList.toggle("on", !phrase);
-  phraseBtn.classList.toggle("on", phrase);
-  var hasSel = phrase && dlVocab.start != null;
-  var span = hasSel ? Math.abs((dlVocab.end == null ? dlVocab.start : dlVocab.end) - dlVocab.start) + 1 : 0;
-  go.style.display = hasSel ? "" : "none";
-  go.disabled = span < 2;
-  clear.style.display = hasSel ? "" : "none";
-  hint.textContent = !phrase
-    ? "点原句里的任意一个英文词，就能查中文意思（黄色=学习中，绿色=已掌握）"
-    : (dlVocab.start == null ? "选片语：先点片语的第一个词"
-      : span < 2 ? "再点片语的最后一个词"
-      : "已选 " + span + " 个词，点「查这个片语」");
+  ["dl", "watch"].forEach(function(surface){
+    var els = vocabEls(surface);
+    if(!els.wordMode) return;
+    var phrase = dlVocab.mode === "phrase";
+    els.wordMode.classList.toggle("on", !phrase);
+    els.phraseMode.classList.toggle("on", phrase);
+    var hasSel = phrase && dlVocab.start != null && dlVocab.surface === surface;
+    var span = hasSel ? Math.abs((dlVocab.end == null ? dlVocab.start : dlVocab.end) - dlVocab.start) + 1 : 0;
+    els.go.style.display = hasSel ? "" : "none";
+    els.go.disabled = span < 2;
+    els.clear.style.display = hasSel ? "" : "none";
+    els.hint.textContent = !phrase
+      ? (surface === "watch"
+          ? "点当前句里的任意一个英文词，视频会暂停并查中文意思（黄色=学习中，绿色=已掌握）"
+          : "点原句里的任意一个英文词，就能查中文意思（黄色=学习中，绿色=已掌握）")
+      : (dlVocab.start == null || dlVocab.surface !== surface ? "选片语：先点片语的第一个词"
+        : span < 2 ? "再点片语的最后一个词"
+        : "已选 " + span + " 个词，点「查这个片语」");
+  });
 }
 function vocabResetDlLookup(){
-  dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:dlVocab.token + 1 };
-  var box = $("dlVocabBox");
-  if(box){ box.style.display = "none"; box.innerHTML = ""; }
-}
-function dlVocabLookup(en){
-  var cur = (DL.sentences || [])[DL.idx];
-  if(!cur || !en) return;
-  var res = vocabEnsureRecord(en, {
-    sentence:cur.t, sentStart:cur.s, sentEnd:cur.e, sentIdx:DL.idx,
-    vidId:DL.vidId, ytId:DL.video ? DL.video.vid : "", videoTitle:DL.video ? DL.video.title : ""
+  dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:dlVocab.token + 1, surface:"dl", ctx:null };
+  ["dl", "watch"].forEach(function(surface){
+    var box = vocabEls(surface).box;
+    if(box){ box.style.display = "none"; box.innerHTML = ""; }
   });
+}
+function dlVocabCtx(){
+  var cur = (DL.sentences || [])[DL.idx];
+  if(!cur) return null;
+  return { sentence:cur.t, sentStart:cur.s, sentEnd:cur.e, sentIdx:DL.idx,
+    vidId:DL.vidId, ytId:DL.video ? DL.video.vid : "", videoTitle:DL.video ? DL.video.title : "" };
+}
+function dlVocabLookup(en, ctx, surface){
+  var useCtx = ctx || dlVocabCtx();
+  if(!useCtx || !en) return;
+  dlVocab.surface = surface || dlVocab.surface || "dl";
+  dlVocab.ctx = useCtx;
+  var res = vocabEnsureRecord(en, useCtx);
   dlVocab.key = res.key;
   dlVocab.msg = "";
   /* say plainly whether this tap added a word or the word was already
@@ -6530,6 +6891,7 @@ function dlVocabLookup(en){
   vocabPaintTokens();
   updateVocabTab();
   vocabRenderLookup();
+  if(typeof VP !== "undefined" && VP.open && typeof vpRenderStats === "function") vpRenderStats();
   if(!res.rec.cn) vocabFetchTranslation(res.key, res.rec.en);
 }
 function vocabFetchTranslation(key, en){
@@ -6554,7 +6916,9 @@ function vocabFetchTranslation(key, en){
   });
 }
 function vocabRenderLookup(){
-  var box = $("dlVocabBox");
+  var other = vocabEls(dlVocab.surface === "watch" ? "dl" : "watch").box;
+  if(other) other.style.display = "none";
+  var box = vocabEls(dlVocab.surface).box;
   if(!box) return;
   var rec = vocabRec(dlVocab.key);
   if(!rec){ box.style.display = "none"; box.innerHTML = ""; return; }
@@ -6567,7 +6931,7 @@ function vocabRenderLookup(){
   if(dlVocab.warn) html += '<div class="voc-warn">' + esc(dlVocab.warn) + '</div>';
   if(dlVocab.loading) html += '<div class="vl-msg">正在在线翻译…</div>';
   else if(dlVocab.msg) html += '<div class="vl-msg">' + esc(dlVocab.msg) + '</div>';
-  html += '<div class="voc-cnrow"><input type="text" id="dlVocabCn" value="' + escA(rec.cn) + '" placeholder="中文意思（可改）" autocomplete="off" aria-label="中文意思" />'
+  html += '<div class="voc-cnrow"><input type="text" id="' + (dlVocab.surface === "watch" ? "vp" : "dl") + 'VocabCn" value="' + escA(rec.cn) + '" placeholder="中文意思（可改）" autocomplete="off" aria-label="中文意思" />'
     + '<button class="mini-btn" data-voc-act="savecn">保存中文</button></div>';
   html += '<div class="voc-btns">'
     + '<button class="mini-btn' + (rec.status === "learning" ? " on-learning" : "") + '" data-voc-act="learning">学习中</button>'
@@ -6579,13 +6943,23 @@ function vocabRenderLookup(){
   box.innerHTML = html;
   box.style.display = "";
 }
-$("dlText").addEventListener("click", function(ev){
+function vocabWordTap(ev, surface){
   var btn = ev.target && ev.target.closest ? ev.target.closest(".voc-word") : null;
   if(!btn) return;
+  /* direct play: tapping a word pauses the video so the sentence she
+     is looking at stays put while she reads the meaning */
+  if(surface === "watch" && typeof VP !== "undefined" && VP.open && VP.player){
+    try{ VP.player.pauseVideo(); }catch(e){}
+  }
+  dlVocab.surface = surface;
+  var ctx = surface === "watch" ? vpVocabCtx() : dlVocabCtx();
+  if(!ctx) return;
   var idx = +btn.getAttribute("data-voc-idx");
   if(dlVocab.mode === "phrase"){
     if(dlVocab.start == null || (dlVocab.end != null && dlVocab.end !== dlVocab.start)){
       dlVocab.start = idx; dlVocab.end = idx;
+      dlVocab.ctx = ctx;
+      dlVocab.tokens = vocabTokensOf(ctx.sentence);
     } else {
       dlVocab.end = idx;
     }
@@ -6593,34 +6967,16 @@ $("dlText").addEventListener("click", function(ev){
     vocabRenderPhraseBar();
     return;
   }
-  dlVocabLookup(btn.getAttribute("data-voc-word") || "");
-});
-$("dlVocabWordMode").addEventListener("click", function(){
-  dlVocab.mode = "word"; dlVocab.start = null; dlVocab.end = null;
-  vocabPaintTokens(); vocabRenderPhraseBar();
-});
-$("dlVocabPhraseMode").addEventListener("click", function(){
-  dlVocab.mode = "phrase"; dlVocab.start = null; dlVocab.end = null;
-  vocabPaintTokens(); vocabRenderPhraseBar();
-});
-$("dlVocabPhraseClear").addEventListener("click", function(){
-  dlVocab.start = null; dlVocab.end = null;
-  vocabPaintTokens(); vocabRenderPhraseBar();
-});
-$("dlVocabPhraseGo").addEventListener("click", function(){
-  if(dlVocab.start == null) return;
-  var lo = Math.min(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
-  var hi = Math.max(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
-  if(hi - lo < 1) return;
-  dlVocabLookup(dlVocab.tokens.slice(lo, hi + 1).join(" "));
-});
-$("dlVocabBox").addEventListener("click", function(ev){
+  dlVocabLookup(btn.getAttribute("data-voc-word") || "", ctx, surface);
+}
+function vocabLookupAct(ev, surface){
   var btn = ev.target && ev.target.closest ? ev.target.closest("[data-voc-act]") : null;
   if(!btn || btn.disabled) return;
   var act = btn.getAttribute("data-voc-act"), key = dlVocab.key, rec = vocabRec(key);
+  var box = vocabEls(surface).box;
   if(act === "close"){
     dlVocab.key = ""; dlVocab.token++;
-    $("dlVocabBox").style.display = "none";
+    if(box) box.style.display = "none";
     return;
   }
   if(!rec) return;
@@ -6628,16 +6984,17 @@ $("dlVocabBox").addEventListener("click", function(ev){
     vocabSetStatus(key, act);
     vocabPaintTokens();
     vocabRenderLookup();
+    if(typeof VP !== "undefined" && VP.open && typeof vpRenderStats === "function") vpRenderStats();
     toast(act === "mastered" ? "「" + rec.en + "」已标为已掌握" : "「" + rec.en + "」已标为学习中，明天进句子卡复习");
   } else if(act === "savecn"){
-    var inp = $("dlVocabCn"), cn = inp ? inp.value.trim() : "";
+    var inp = $(surface === "watch" ? "vpVocabCn" : "dlVocabCn"), cn = inp ? inp.value.trim() : "";
     if(!cn){ toast("先填中文意思"); if(inp) inp.focus(); return; }
     vocabSaveCn(key, cn);
     dlVocab.msg = "";
     vocabRenderLookup();
     toast("已保存中文：" + rec.en + " = " + cn);
   } else if(act === "point"){
-    var res = addMyWordCore(rec.en, rec.cn || "", vocabIpaOf(key), "精听查词加入");
+    var res = addMyWordCore(rec.en, rec.cn || "", vocabIpaOf(key), surface === "watch" ? "直接播放查词加入" : "精听查词加入");
     if(!res.ok){ toast(res.dup.en + " 已经在指物词表里了，没有重复添加"); }
     else {
       saveProgress(); renderMyWords();
@@ -6648,10 +7005,37 @@ $("dlVocabBox").addEventListener("click", function(ev){
     var en = rec.en;
     vocabDelete(key);
     dlVocab.key = ""; dlVocab.token++;
-    $("dlVocabBox").style.display = "none";
+    if(box) box.style.display = "none";
     vocabPaintTokens();
+    if(typeof VP !== "undefined" && VP.open && typeof vpRenderStats === "function") vpRenderStats();
     toast("已删除「" + en + "」的标记");
   }
+}
+["dl", "watch"].forEach(function(surface){
+  var els = vocabEls(surface);
+  if(els.text) els.text.addEventListener("click", function(ev){ vocabWordTap(ev, surface); });
+  if(els.wordMode) els.wordMode.addEventListener("click", function(){
+    dlVocab.surface = surface;
+    dlVocab.mode = "word"; dlVocab.start = null; dlVocab.end = null;
+    vocabPaintTokens(); vocabRenderPhraseBar();
+  });
+  if(els.phraseMode) els.phraseMode.addEventListener("click", function(){
+    dlVocab.surface = surface;
+    dlVocab.mode = "phrase"; dlVocab.start = null; dlVocab.end = null;
+    vocabPaintTokens(); vocabRenderPhraseBar();
+  });
+  if(els.clear) els.clear.addEventListener("click", function(){
+    dlVocab.start = null; dlVocab.end = null;
+    vocabPaintTokens(); vocabRenderPhraseBar();
+  });
+  if(els.go) els.go.addEventListener("click", function(){
+    if(dlVocab.start == null) return;
+    var lo = Math.min(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
+    var hi = Math.max(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
+    if(hi - lo < 1) return;
+    dlVocabLookup(dlVocab.tokens.slice(lo, hi + 1).join(" "), dlVocab.ctx, surface);
+  });
+  if(els.box) els.box.addEventListener("click", function(ev){ vocabLookupAct(ev, surface); });
 });
 
 /* ---- vocab board ---- */
@@ -6753,7 +7137,7 @@ function renderVocabList(){
   }).join("");
   if(empty){
     if(!vocabAllKeys().length){
-      empty.textContent = "还没有查过词。去视频学习板块打开一个视频的精听，点「看原句」后点任意一个英文词，就会查到中文并记到这里。";
+      empty.textContent = "还没有查过词。去视频学习板块直接播放一个视频，点下方当前字幕句里的任意一个英文词，就会查到中文并记到这里。";
       empty.style.display = "block";
     } else if(!keys.length){
       empty.textContent = "这个筛选下没有词，换个状态或清掉搜索看看。";
@@ -6817,7 +7201,7 @@ function renderVocabReview(){
       if(r.status === "learning" && r.due && r.due > t && (!nextDue || r.due < nextDue)) nextDue = r.due;
     });
     var hint = !st.total
-      ? "还没有句子卡。去视频学习精听里点一个词查义，它就会变成第一张卡，明天出现在这里。"
+      ? "还没有句子卡。去视频学习直接播放时点一个词查义，它就会变成第一张卡，明天出现在这里。"
       : doneN
         ? "今天的句子卡复习完了，明天到期的会自己排进来，不用补。"
         : "今天没有到期的句子卡" + (nextDue ? "，下一批 " + (+nextDue.slice(5, 7)) + "月" + (+nextDue.slice(8, 10)) + "日到期" : "") + "。";
@@ -8813,6 +9197,8 @@ document.addEventListener("click", function(e){
   if(vidCancelBtn){ vidEditId = null; renderVidList(); return; }
   var vidDelBtn = e.target.closest("[data-viddel]");
   if(vidDelBtn){ deleteVid(vidDelBtn.dataset.viddel); return; }
+  var vidPlayBtn = e.target.closest("[data-vidplay]");
+  if(vidPlayBtn){ openVidPlay(vidPlayBtn.dataset.vidplay); return; }
   var vidListenBtn = e.target.closest("[data-vidlisten]");
   if(vidListenBtn){ openDeepListen(vidListenBtn.dataset.vidlisten); return; }
   var msCover = e.target.closest("[data-mscover]");
@@ -8983,6 +9369,9 @@ $("timerBtn").addEventListener("click", function(){
 var lastTimerSave = 0;
 setInterval(function(){
   var now=Date.now();
+  for(var vwk in vidPlaying){
+    if(vidPlaying[vwk] && !(typeof DL!=="undefined" && DL.open && DL.vidId===vwk)) vidWatchAdd(vwk, 1);
+  }
   if(state.timer.running){
     if(bookTimerElapsed()<=0) return;
     renderTimer();
@@ -9040,7 +9429,7 @@ setInterval(function(){
     /* while 精听 is open its own ticker feeds the timeline (panel time,
        retelling included), so playback seconds are not counted twice */
     if(!(typeof DL!=="undefined" && DL.open)) tlTick("video", 1, tlPlayingTitles("video"));
-    if(state.board==="video"){ renderTimer(); renderVidStats(); }
+    if(state.board==="video"){ renderTimer(); renderVidStats(); if(typeof VP!=="undefined" && VP.open) vpRenderStats(); }
     if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
   }
 }, 1000);
@@ -9995,7 +10384,7 @@ function syncApplyRow(row, pwd){
     }
     return photoStep.then(function(extraPhotos){
       var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName||"");
-      var playing = (typeof DL!=="undefined" && DL.open);
+      var playing = (typeof DL!=="undefined" && DL.open) || (typeof VP!=="undefined" && VP.open);
       if(!playing){
         ["ytPlaying","msPlaying","animPlaying","vidPlaying"].forEach(function(name){
           var reg = window[name];
