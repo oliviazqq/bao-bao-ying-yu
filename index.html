@@ -63,7 +63,7 @@
   .weekbars .wb.today span{color:var(--accent);font-weight:700}
 
   /* ---------- board switch ---------- */
-  .boards{display:grid;grid-template-columns:repeat(7,1fr);gap:14px;margin:22px 0 6px}
+  .boards{display:grid;grid-template-columns:repeat(8,1fr);gap:14px;margin:22px 0 6px}
   @media (max-width:1000px){.boards{grid-template-columns:1fr 1fr}}
   @media (max-width:560px){.boards{grid-template-columns:1fr}}
   .boardtab{border:2px solid var(--line2);background:var(--paper);border-radius:14px;padding:16px 20px;text-align:left;color:var(--ink)}
@@ -108,7 +108,7 @@
   /* ---------- layout ---------- */
   .cols{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:22px;margin-top:28px;align-items:start}
   @media (max-width:900px){.cols{grid-template-columns:1fr}.boards{grid-template-columns:1fr}h1{font-size:34px}.days{grid-template-columns:repeat(4,1fr)}}
-  /* Board switcher on narrow screens: the seven full-size cards would
+  /* Board switcher on narrow screens: the eight full-size cards would
      stack into a ~1300px column ABOVE the board content, and switching
      scrolls back to the top — the opened board ends up screens below
      the fold, so on a phone a tap looks like it did nothing ("点不开").
@@ -492,10 +492,10 @@
   .dashprog .dp-head b{color:var(--ink);font-variant-numeric:tabular-nums}
 
   /* ---------- study timeline (dashboard) ---------- */
-  :root{--tl-point:#dd7a26;--tl-song:#d95d8f;--tl-read:#3a7bd5;--tl-anim:#2e9e5b;--tl-video:#7c5cd6;--tl-plan:#9a7f63;
-    --tl-point-soft:#fbeedd;--tl-song-soft:#fbe7ef;--tl-read-soft:#e3edfb;--tl-anim-soft:#e0f2e6;--tl-video-soft:#ece6fb;--tl-plan-soft:#f3ead9}
-  @media (prefers-color-scheme: dark){:root{--tl-point:#f0a35e;--tl-song:#ef93b8;--tl-read:#82b1ec;--tl-anim:#6fce97;--tl-video:#b39df0;--tl-plan:#c4a87f;
-    --tl-point-soft:#453117;--tl-song-soft:#472634;--tl-read-soft:#233650;--tl-anim-soft:#1f3a29;--tl-video-soft:#322a52;--tl-plan-soft:#3a2f1e}}
+  :root{--tl-point:#dd7a26;--tl-song:#d95d8f;--tl-read:#3a7bd5;--tl-anim:#2e9e5b;--tl-video:#7c5cd6;--tl-vocab:#1f8a8a;--tl-plan:#9a7f63;
+    --tl-point-soft:#fbeedd;--tl-song-soft:#fbe7ef;--tl-read-soft:#e3edfb;--tl-anim-soft:#e0f2e6;--tl-video-soft:#ece6fb;--tl-vocab-soft:#ddf0f0;--tl-plan-soft:#f3ead9}
+  @media (prefers-color-scheme: dark){:root{--tl-point:#f0a35e;--tl-song:#ef93b8;--tl-read:#82b1ec;--tl-anim:#6fce97;--tl-video:#b39df0;--tl-vocab:#5fc4c4;--tl-plan:#c4a87f;
+    --tl-point-soft:#453117;--tl-song-soft:#472634;--tl-read-soft:#233650;--tl-anim-soft:#1f3a29;--tl-video-soft:#322a52;--tl-vocab-soft:#1e3838;--tl-plan-soft:#3a2f1e}}
   .tl-legend{display:flex;gap:8px 16px;flex-wrap:wrap;margin:2px 0 14px;font-size:13px;color:var(--ink2)}
   .tl-legend span{display:inline-flex;align-items:center;gap:6px}
   .tl-legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
@@ -619,6 +619,40 @@
   .dlseg-dur{color:var(--muted);font-size:12px;white-space:nowrap}
   @keyframes dlblink{50%{opacity:.2}}
   @media (prefers-reduced-motion: reduce){.dlrecdot.on{animation:none}}
+
+  /* ---------- vocabulary: tap-a-word lookup in deep listening + vocab board ---------- */
+  .voc-word{font:inherit;color:inherit;background:none;border:none;border-radius:6px;padding:1px 2px;margin:0 -1px;min-height:0;cursor:pointer;text-decoration:underline dotted var(--line2) 1px;text-underline-offset:4px}
+  .voc-word:hover{background:var(--accent-soft)}
+  .voc-word:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .voc-word.voc-learning{background:var(--gold-soft);box-shadow:inset 0 -2px 0 var(--gold);text-decoration:none}
+  .voc-word.voc-mastered{background:var(--green-soft);box-shadow:inset 0 -2px 0 var(--green);text-decoration:none}
+  .voc-word.voc-sel{background:var(--accent-soft);outline:2px solid var(--accent);outline-offset:0;text-decoration:none}
+  .voc-phrasebar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .voc-phrasebar .mini-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .voc-lookup{margin-top:12px;background:var(--paper);border:1px solid var(--line2);border-radius:12px;padding:14px 16px}
+  .voc-lookup .vl-en{font-family:"Noto Serif SC",serif;font-size:26px;font-weight:900;overflow-wrap:anywhere}
+  .voc-lookup .vl-ipa{color:var(--muted);font-size:15px;margin-left:8px}
+  .voc-badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 10px;margin-left:10px;vertical-align:3px;white-space:nowrap}
+  .voc-badge.learning{background:var(--gold-soft);border:1px solid var(--gold);color:#8a5d00}
+  @media (prefers-color-scheme: dark){.voc-badge.learning{color:var(--gold)}}
+  .voc-badge.mastered{background:var(--green-soft);border:1px solid var(--green);color:var(--green)}
+  .voc-lookup .vl-msg{font-size:14px;color:var(--accent);font-weight:700;margin-top:6px}
+  .voc-lookup .vl-msg:empty{display:none}
+  .voc-warn{background:var(--gold-soft);border:1px solid var(--gold);border-radius:12px;padding:12px 16px;margin:0 0 20px;font-size:15px}
+  .voc-lookup .voc-warn{margin:10px 0 0}
+  .voc-cnrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .voc-cnrow input{flex:1;min-width:180px;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:16px}
+  .voc-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .voc-btns .mini-btn.on-learning{background:var(--gold);border-color:var(--gold);color:#fff;font-weight:700}
+  .voc-btns .mini-btn.on-mastered{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+  .voc-hint{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.7}
+  mark.voc-hl{background:var(--gold-soft);color:inherit;border-radius:4px;padding:0 3px;box-shadow:inset 0 -2px 0 var(--gold);font-weight:700}
+  .voc-search{flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line2);border-radius:999px;background:var(--paper);color:var(--ink);font-size:15px}
+  .voc-sent{font-size:15px;color:var(--ink2);margin-top:3px;overflow-wrap:anywhere}
+  .voc-review-sent{font-size:22px;line-height:1.65;margin-top:10px;overflow-wrap:anywhere}
+  .voc-review-cn{font-size:20px;font-weight:700;margin-top:12px}
+  .voc-editrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .voc-editrow input{flex:1;min-width:180px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px}
 </style>
 </head>
 <body>
@@ -682,8 +716,15 @@
       <div class="bt-bar"><i id="vidProgBar" style="width:0%"></i></div>
       <div class="bt-p" id="vidProgText">还没添加视频</div>
     </button>
+    <button class="boardtab" id="tabVocab" role="tab" data-board="vocab">
+      <div class="bt-k">板块六 · 家长自学</div>
+      <div class="bt-t">词汇</div>
+      <div class="bt-s">精听时点词查义 · 学习中 / 已掌握 · 句子卡按遗忘曲线复习</div>
+      <div class="bt-bar"><i id="vocabProgBar" style="width:0%"></i></div>
+      <div class="bt-p" id="vocabProgText">还没查过词 · 去视频学习精听里点一个词</div>
+    </button>
     <button class="boardtab" id="tabPlan" role="tab" data-board="plan">
-      <div class="bt-k">板块六 · 自己规划</div>
+      <div class="bt-k">板块七 · 自己规划</div>
       <div class="bt-t">启蒙规划</div>
       <div class="bt-s">0–12 个月 · 四个阶段按月规划 · 细节记在飞书文档里，链接在板块顶部</div>
       <div class="bt-bar"><i id="planProgBar" style="width:0%"></i></div>
@@ -860,6 +901,14 @@
           <div class="dlcur">
             <div class="dlcur-head"><span id="dlIdxLabel"></span><span id="dlTimeLabel"></span><span class="dlplaycount" id="dlPlayCount"></span><span id="dlRecState" style="color:var(--accent);font-weight:700"></span></div>
             <div class="dltext hidden-text" id="dlText"></div>
+            <div class="voc-phrasebar" id="dlVocabBar" style="display:none">
+              <button class="mini-btn on" id="dlVocabWordMode">点词查义</button>
+              <button class="mini-btn" id="dlVocabPhraseMode">选片语</button>
+              <span style="font-size:13px;color:var(--muted)" id="dlVocabHint">点原句里的任意一个英文词，就能查中文意思</span>
+              <button class="mini-btn accent" id="dlVocabPhraseGo" style="display:none">查这个片语</button>
+              <button class="mini-btn" id="dlVocabPhraseClear" style="display:none">清除选择</button>
+            </div>
+            <div class="voc-lookup" id="dlVocabBox" style="display:none"></div>
             <div class="dl-note-wrap">
               <div class="dl-note-head"><label class="dl-note-label" for="dlNoteInput">没听清的地方</label><span class="dl-note-hint" id="dlNoteHint"></span></div>
               <textarea class="dl-note-input" id="dlNoteInput" rows="3" placeholder="记下没听清的地方…"></textarea>
@@ -889,7 +938,7 @@
             <button class="mini-btn" id="dlPrev">← 上一句</button>
             <button class="mini-btn accent" id="dlNext">这一句练完了 · 下一句 →</button>
           </div>
-          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。面板打开期间的时长计入上方「精听累计」（播放、复述、录音都算，关掉面板就停），视频卡片上也能看到这个视频一共精听了多久。听到想对宝宝说的词或句子，在当前句下面的「加入指物」框里填好（中文意思可填可不填），点按钮就进指物板块的「我添加的单词」，和自己加的词一样只出现在添加当天的「今天的新词」里，之后留在这里和全部词表里，学会后进复习；已经在词表里的不会重复添加。</p>
+          <p class="dlnote">练法：先听这一句（听不清就重听、放慢，留意连读和弱读）→ 用自己的话把意思说出来，点「录音复述」录下来 → 点「看原句」对照，看人家是怎么说的、自己漏了什么 → 点「下一句」继续。录音每录一次存一条、不会覆盖之前的，都列在上面可以逐条回听、逐条删除；录音只保存在这台设备的浏览器里，不进备份和云同步；精听进度和字幕会跟着进度一起保存、同步。当前句下面有「没听清的地方」记录框，边听边记，输入自动保存到这一句，切到别的句再回来还在，也跟着备份和云同步。视频画面里自带的字幕用上方「遮挡字幕」盖住，先听后看原句对照。看原句时每个英文词都能点：点一下在线查中文意思，查过的词默认记为「学习中」（黄色），点「已掌握」变绿色，同一个词在别的视频里再出现也是这个颜色；想查几个词连成的片语，点「选片语」再点第一个和最后一个词。学习中的词会自动进词汇板块做成句子卡，按 1、2、4、7、15、30 天复习。面板打开期间的时长计入上方「精听累计」（播放、复述、录音都算，关掉面板就停），视频卡片上也能看到这个视频一共精听了多久。听到想对宝宝说的词或句子，在当前句下面的「加入指物」框里填好（中文意思可填可不填），点按钮就进指物板块的「我添加的单词」，和自己加的词一样只出现在添加当天的「今天的新词」里，之后留在这里和全部词表里，学会后进复习；已经在词表里的不会重复添加。</p>
           <div class="dlrow" style="margin-top:16px">
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
@@ -923,6 +972,26 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- vocabulary board -->
+  <div id="vocabView" style="display:none;margin-top:28px">
+    <div class="readstats" id="vocabStats" style="grid-template-columns:repeat(auto-fit,minmax(168px,1fr))"></div>
+    <div class="voc-warn" id="vocabWarn" style="display:none"></div>
+    <div class="card">
+      <h2 class="sec">句子卡复习<span class="right" id="vocabReviewCount" style="color:var(--ink2)"></span></h2>
+      <div id="vocabReviewBox"></div>
+      <p style="font-size:13px;color:var(--muted);margin:12px 0 0">复习节奏和指物一样：新标的词第 1、2、4、7、15、30 天各复习一次。先听原句、想起高亮词的意思，再翻面看中文；会了进下一档，不会回到第 1 天，过完 30 天那一档自动变「已掌握」。</p>
+    </div>
+    <div class="card">
+      <h2 class="sec">我的词汇<span class="right" id="vocabListCount" style="color:var(--ink2)"></span></h2>
+      <div class="subtabs" id="vocabFilters"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+        <input type="search" class="voc-search" id="vocabSearch" placeholder="搜索英文或中文，如 milk / 牛奶" autocomplete="off" aria-label="搜索词汇" />
+      </div>
+      <div id="vocabList"></div>
+      <p id="vocabEmpty" style="color:var(--ink2);display:none"></p>
     </div>
   </div>
 
@@ -968,7 +1037,7 @@
           <button class="mini-btn" id="syncUseLocal">用本机覆盖云端</button>
         </div>
       </div>
-      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、启蒙规划、视频列表，以及你上传的单词照片。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
+      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、词汇与句子卡复习、启蒙规划、视频列表，以及你上传的单词照片。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
     </div>
     <div class="dashtotal" id="dashTotal"></div>
     <div class="card">
@@ -979,6 +1048,7 @@
         <span><i style="background:var(--tl-read)"></i>读书</span>
         <span><i style="background:var(--tl-anim)"></i>动画</span>
         <span><i style="background:var(--tl-video)"></i>视频学习</span>
+        <span><i style="background:var(--tl-vocab)"></i>词汇</span>
       </div>
       <div class="daynav" style="margin-top:0">
         <button id="tlPrevDay">前一天</button>
@@ -1064,7 +1134,7 @@
         </div>
         <input type="file" id="importFile" accept="application/json,.json" style="display:none" />
         <input type="file" id="wordImgFile" accept="image/*,.heic,.heif,image/heic,image/heif" style="display:none" />
-        <p style="font-size:13px;color:var(--muted);margin:10px 0 0">备份说明：导出的 JSON 包含全部进度和你上传的单词照片，导入时照片会自动恢复；<b>书文件不在备份内</b>（PDF / EPUB 本体太大），换设备后书需要重新导入，读书进度和重点句在备份里。</p>
+        <p style="font-size:13px;color:var(--muted);margin:10px 0 0">备份说明：导出的 JSON 包含全部进度（包括词汇、词状态和句子卡复习进度）和你上传的单词照片，导入时照片会自动恢复；<b>书文件不在备份内</b>（PDF / EPUB 本体太大），换设备后书需要重新导入，读书进度和重点句在备份里。</p>
         <p id="saveStatus" style="font-size:13px;color:var(--muted);margin:10px 0 0"></p>
       </div>
 
@@ -1570,8 +1640,11 @@ var BOARD_CONF = {
   video:{ title:"视频学习 · 我收藏的 YouTube 视频", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
     kicker:"自己收藏的亲子场景、日常生活英语视频 · 粘贴链接就能添加 · 点封面就在卡片里播放，播完自动记一遍 · 能把内容讲给宝宝听了，就算学会",
     goalDefault:15, itemName:"视频", libTitle:"" },
+  vocab:{ title:"词汇 · 点词查义与句子卡复习", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
+    kicker:"精听时点过的词都在这里：一词一条记录，学习中黄色、已掌握绿色，跨视频一致 · 学习中的词自动做成句子卡，按 1、2、4、7、15、30 天复习",
+    goalDefault:10, itemName:"词", libTitle:"" },
   dash:{ title:"总看板 · 全部板块汇总", start:"2026-01-01", end:"2027-12-31", total:0, unit:"",
-    kicker:"只汇总，不记录：这里只读其他六个板块已经记下的数据，今天练了多少、目标到了多少，一页看全",
+    kicker:"只汇总，不记录：这里只读其他七个板块已经记下的数据，今天练了多少、目标到了多少，一页看全",
     goalDefault:10, itemName:"", libTitle:"" },
   plan:{ title:"启蒙规划 · 0–12 个月总览", start:"2026-01-01", end:"2027-12-31", total:12, unit:"月",
     kicker:"0–12 个月 · 四个阶段：听觉安抚期 0–3 月 / 互动萌芽期 3–6 月 / 动作参与期 6–9 月 / 日常嵌入期 9–12 月 · 每月一张卡，自己规划、随时改 · 细节记在飞书文档里",
@@ -1582,9 +1655,9 @@ var INTERVALS = [1,2,4,7,15,30];
 /* ============================== STATE (persisted in browser localStorage) ============================== */
 var state = {
   board:"point",
-  sel:{ point:"2026-12-04", song:"2026-11-30", read:todayISO(), anim:todayISO(), video:todayISO(), plan:todayISO(), dash:todayISO() },
-  minutes:{ point:{}, song:{}, read:{}, anim:{}, video:{}, plan:{}, dash:{} }, /* iso -> seconds (read = reading seconds per day) */
-  goals:{ point:15, song:120, read:30, anim:15, video:15, plan:10, dash:10 },
+  sel:{ point:"2026-12-04", song:"2026-11-30", read:todayISO(), anim:todayISO(), video:todayISO(), vocab:todayISO(), plan:todayISO(), dash:todayISO() },
+  minutes:{ point:{}, song:{}, read:{}, anim:{}, video:{}, vocab:{}, plan:{}, dash:{} }, /* iso -> seconds (read = reading seconds per day) */
+  goals:{ point:15, song:120, read:30, anim:15, video:15, vocab:10, plan:10, dash:10 },
   learned:{ point:{}, song:{}, read:{} }, /* idx -> {date, stage, due, lapses, mastered, reviews} */
   revLog:{ point:{}, song:{}, read:{} },  /* iso -> {done, know, fuzzy, forgot} */
   moments:{},                             /* iso -> [bool x5] */
@@ -1594,6 +1667,8 @@ var state = {
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate}] — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
+  vocab:{},                               /* vocabulary board: normalized word/phrase -> {en, cn, cnEdited, status:"learning"|"mastered", createdAt, stage, due, reviews, lapses, sentence, sentStart, sentEnd, sentIdx, vidId, ytId, videoTitle} — one record per word across all videos, first-seen sentence kept as its sentence card; rides the snapshot (backup + cloud sync) */
+  vocabTrans:{},                          /* online-translation cache: normalized word/phrase -> Chinese meaning, so the same word is never translated twice; rides the snapshot too */
   plan:{ link:"", months:{} },            /* plan board: saved Feishu doc link + month idx (0-11) -> the user's own plan text */
   planTodos:{},                           /* plan board daily todos: iso -> [{t, done}] — one list per calendar day, added/ticked/deleted by the user herself */
   myWords:[],                             /* user's own extra words (point board): [{id,en,cn,ipa,note,learned,addedDate}] — shown in 今天的新词 only on addedDate (the day added; "" = added in the past, never in the day's new words), always in 我添加的单词 / the full word list, and in the review queue once learned; never in the 100-word schedule or its X/100 counts. addedDate rides the snapshot, so it backs up and syncs with the word */
@@ -1654,6 +1729,7 @@ var TL_BOARDS = {
   read: { name:"读书",     color:"var(--tl-read)",  soft:"var(--tl-read-soft)",  idle:"读书" },
   anim: { name:"动画",     color:"var(--tl-anim)",  soft:"var(--tl-anim-soft)",  idle:"陪宝宝看动画" },
   video:{ name:"视频学习", color:"var(--tl-video)", soft:"var(--tl-video-soft)", idle:"看视频学习" },
+  vocab:{ name:"词汇",     color:"var(--tl-vocab)", soft:"var(--tl-vocab-soft)", idle:"词汇复习" },
   plan: { name:"启蒙规划", color:"var(--tl-plan)",  soft:"var(--tl-plan-soft)",  idle:"启蒙规划" }
 };
 var TL_MERGE_MS = 5*60*1000;   /* same board again within 5 minutes = same stretch */
@@ -1727,6 +1803,7 @@ function tlTimerTitles(board){
     if(!idxs.length) return null;
     return ["今日新词 "+idxs.length+" 个："+idxs.map(function(i){ return WORDS[i][0]; }).join("、")];
   }
+  if(board==="vocab") return ["句子卡复习"];
   var t=tlPlayingTitles(board);
   return t.length? t : null;
 }
@@ -1786,7 +1863,7 @@ function renderTimeline(){
   } else {
     /* no stretches that day: show the per-board minute totals that
        do exist, and note when specific times began being recorded */
-    var order=["point","song","read","anim","video","plan"], boxes="";
+    var order=["point","song","read","anim","video","vocab","plan"], boxes="";
     order.forEach(function(b){
       var sec=dashSec(b, iso);
       if(sec>0) boxes += '<div class="tl-fb"><span class="tl-chip" style="background:'+TL_BOARDS[b].soft+'">'+TL_BOARDS[b].name+'</span> <b>'+fmtMin(sec)+'</b></div>';
@@ -1818,7 +1895,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     studySessions:state.studySessions, tlSince:state.tlSince,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
@@ -1827,7 +1904,7 @@ function ensureReadDefaults(){
   /* every board the timer can book to needs its minutes bucket and a
      goal, whatever vintage the restored snapshot is — a missing
      bucket made the timer tick throw and the bar never move */
-  ["point","song","read","anim","video","plan","dash"].forEach(function(bb){
+  ["point","song","read","anim","video","vocab","plan","dash"].forEach(function(bb){
     if(!state.minutes[bb] || typeof state.minutes[bb]!=="object") state.minutes[bb]={};
     if(!state.goals[bb]) state.goals[bb]=BOARD_CONF[bb].goalDefault;
     if(!state.sel[bb]) state.sel[bb]=todayISO();
@@ -1888,6 +1965,7 @@ function ensureReadDefaults(){
     if(Array.isArray(dvs.marks)) dvs.marks = dvs.marks.filter(function(i){ return typeof i==="number" && isFinite(i) && i>=0; });
     else delete dvs.marks;
   }
+  vocabSanitize();
   if(!state.minutes.plan) state.minutes.plan={};
   if(!state.goals.plan) state.goals.plan=10;
   if(!state.sel.plan) state.sel.plan=todayISO();
@@ -1961,7 +2039,7 @@ function ensureReadDefaults(){
 }
 function applySnapshot(d){
   if(!d || typeof d!=="object") return false;
-  if(d.board==="point"||d.board==="song"||d.board==="read"||d.board==="anim"||d.board==="video"||d.board==="plan"||d.board==="dash") state.board=d.board;
+  if(d.board==="point"||d.board==="song"||d.board==="read"||d.board==="anim"||d.board==="video"||d.board==="vocab"||d.board==="plan"||d.board==="dash") state.board=d.board;
   if(d.sel) state.sel=d.sel;
   if(d.goals) state.goals=d.goals;
   if(d.minutes) state.minutes=d.minutes;
@@ -1977,6 +2055,8 @@ function applySnapshot(d){
   if(d.plan) state.plan=d.plan;
   if(d.planTodos) state.planTodos=d.planTodos;
   if(d.myWords) state.myWords=d.myWords;
+  if(d.vocab && typeof d.vocab==="object") state.vocab=d.vocab;
+  if(d.vocabTrans && typeof d.vocabTrans==="object") state.vocabTrans=d.vocabTrans;
   if(d.mwLearned) state.mwLearned=d.mwLearned;
   if(d.mySongs) state.mySongs=d.mySongs;
   if(d.mySongTodos) state.mySongTodos=d.mySongTodos;
@@ -2270,7 +2350,7 @@ function renderDashboard(){
   var momToday=(state.moments[t]||[]).filter(Boolean).length;
 
   /* cumulative total, with the per-board split alongside */
-  var parts = [["儿歌", dashBoardAllSec("song")], ["动画", dashBoardAllSec("anim")], ["视频学习", dashBoardAllSec("video")], ["读书", dashBoardAllSec("read")], ["指物", dashBoardAllSec("point")]];
+  var parts = [["儿歌", dashBoardAllSec("song")], ["动画", dashBoardAllSec("anim")], ["视频学习", dashBoardAllSec("video")], ["词汇", dashBoardAllSec("vocab")], ["读书", dashBoardAllSec("read")], ["指物", dashBoardAllSec("point")]];
   $("dashTotal").innerHTML = '<div><div class="dt-label">累计总学习时长 · 全部板块历史合计</div>'
     + '<div class="dt-big">'+fmtMin(dashAllSec())+'</div></div>'
     + '<div class="dt-parts">'+parts.map(function(p){ return '<div>'+p[0]+'<b>'+fmtMin(p[1])+'</b></div>'; }).join("")+'</div>';
@@ -2353,6 +2433,15 @@ function renderDashboard(){
     + dashRowHTML("已学会（能讲给宝宝听）", vSt.learned+" 个")
     + dashRowHTML("累计观看时长", fmtMin(dashBoardAllSec("video"))),
     dashProgHTML("本月学会进度", vMonth+" / "+VID_MONTH_GOAL+" 个", vMonth, VID_MONTH_GOAL));
+  /* vocabulary: tap-a-word records + sentence-card review + immersion data */
+  var vocSt = vocabStats();
+  cards += dashCardHTML("板块六 · 家长自学", "词汇",
+    dashRowHTML("累计精听时长", fmtDlTotal(vocSt.deepSec))
+    + dashRowHTML("学习中", vocSt.learning+" 个")
+    + dashRowHTML("已掌握", vocSt.mastered+" 个")
+    + dashRowHTML("今日待复习句子卡", vocSt.due+" 张")
+    + dashRowHTML("估算词汇量", vocSt.mastered+" 个（按已掌握计）"),
+    dashProgHTML("词汇掌握进度", vocSt.mastered+" / "+vocSt.total, vocSt.mastered, vocSt.total));
   /* reading */
   var rSt = readBoardStats();
   cards += dashCardHTML("板块三 · 家长自学", "读书",
@@ -2364,7 +2453,7 @@ function renderDashboard(){
     + dashProgHTML("读完进度", rSt.finished+" / "+rSt.total+" 本", rSt.finished, rSt.total));
   /* plan */
   var plFilled = planFilledCount();
-  cards += dashCardHTML("板块六 · 自己规划", "启蒙规划",
+  cards += dashCardHTML("板块七 · 自己规划", "启蒙规划",
     dashRowHTML("已填写月份", plFilled+" / 12 个月")
     + dashRowHTML("飞书文档链接", (state.plan && state.plan.link)? "已保存" : "还没保存")
     + dashRowHTML("规划跨度", "0–12 个月 · 四个阶段"),
@@ -2397,6 +2486,8 @@ function render(){
   $("tabAnim").classList.toggle("on", b==="anim");
   $("tabVid").classList.toggle("on", b==="video");
   updateVidTab();
+  $("tabVocab").classList.toggle("on", b==="vocab");
+  updateVocabTab();
   $("tabPlan").classList.toggle("on", b==="plan");
   var planFilled = planFilledCount();
   $("planProgBar").style.width = (planFilled/12*100)+"%";
@@ -2418,10 +2509,11 @@ function render(){
     teardownAnim(); $("animView").style.display="none";
     teardownVid(); $("vidView").style.display="none";
     $("planView").style.display="none";
+    $("vocabView").style.display="none";
     $("dashView").style.display="block";
     $("hKicker").textContent = conf.kicker;
     $("hTitle").textContent = conf.title;
-    $("hMeta").textContent = "今日 "+dashDayMin(todayISO())+" 分钟 · 累计 "+fmtMin(dashAllSec())+" · 汇总 6 个板块";
+    $("hMeta").textContent = "今日 "+dashDayMin(todayISO())+" 分钟 · 累计 "+fmtMin(dashAllSec())+" · 汇总 7 个板块";
     $("hDate").textContent = fmtDate(todayISO());
     $("hFocus").textContent = "先看今日学习时间轴和今日总览，再看近 7 天趋势，最后逐个板块对目标——哪天没练不用补，看见就行。";
     $("hNotice").textContent = "这里的数字全部来自其他板块已经保存的记录：时长按实际练习当天记账；指物没有计时数据时，按今天点亮的指物时刻数算。";
@@ -2439,6 +2531,7 @@ function render(){
     teardownAnim(); $("animView").style.display="none";
     teardownVid(); $("vidView").style.display="none";
     $("planView").style.display="none";
+    $("vocabView").style.display="none";
     $("dashView").style.display="none";
     $("hKicker").textContent = conf.kicker;
     $("hTitle").textContent = conf.title;
@@ -2457,6 +2550,7 @@ function render(){
     $("mainCols").style.display="none"; $("libDetails").style.display="none";
     $("readingView").style.display="none";
     $("planView").style.display="none";
+    $("vocabView").style.display="none";
     $("dashView").style.display="none";
     teardownVid(); $("vidView").style.display="none";
     $("animView").style.display="block";
@@ -2479,6 +2573,7 @@ function render(){
     $("readingView").style.display="none";
     teardownAnim(); $("animView").style.display="none";
     $("planView").style.display="none";
+    $("vocabView").style.display="none";
     $("dashView").style.display="none";
     $("vidView").style.display="block";
     var vst = vidStats();
@@ -2493,6 +2588,28 @@ function render(){
     $("footNote").textContent = "视频学习守则：这是妈妈自己学的板块——看的时候跟读出声，学到的句子当天就用在宝宝身上；一个月学会 2 个就很好，不追数量。";
     return;
   }
+  if(b==="vocab"){
+    state.sel.vocab = todayISO();
+    $("weekPills").style.display="none"; $("dayCells").style.display="none"; $("dayNav").style.display="none";
+    $("mainCols").style.display="none"; $("libDetails").style.display="none";
+    $("readingView").style.display="none";
+    teardownAnim(); $("animView").style.display="none";
+    teardownVid(); $("vidView").style.display="none";
+    $("planView").style.display="none";
+    $("dashView").style.display="none";
+    $("vocabView").style.display="block";
+    var vocSt2 = vocabStats();
+    $("hKicker").textContent = conf.kicker;
+    $("hTitle").textContent = conf.title;
+    $("hMeta").textContent = "学习中 "+vocSt2.learning+" 个 · 已掌握 "+vocSt2.mastered+" 个 · 今日待复习 "+vocSt2.due+" 张 · 累计精听 "+fmtDlTotal(vocSt2.deepSec);
+    $("hDate").textContent = fmtDate(todayISO());
+    $("hFocus").textContent = "先复习今天到期的句子卡：听原句、想起高亮词的意思、翻面看中文。下面的词表可以按状态筛选、搜索、改中文、改状态，也可以把词加入指物，练给宝宝听。";
+    $("hNotice").textContent = "词是在视频学习精听里点原句查出来的：查过默认「学习中」，同一个词不管在哪个视频出现都是同一条记录、同一个颜色。删掉视频不会删词，原句会留在这里。";
+    renderTimer(); renderVocab();
+    saveProgress();
+    $("footNote").textContent = "词汇守则：先理解一两个词就够，不必整句都懂；想 1–2 秒想不起来就翻面看，别卡住。一小时新标的学习中词别超过 10 个，标太多复习会堆成山——少而熟，比多而生强。";
+    return;
+  }
   if(b==="plan"){
     state.sel.plan = todayISO();
     planTodoDay = todayISO();
@@ -2502,6 +2619,7 @@ function render(){
     teardownAnim(); $("animView").style.display="none";
     teardownVid(); $("vidView").style.display="none";
     $("dashView").style.display="none";
+    $("vocabView").style.display="none";
     $("planView").style.display="block";
     $("hKicker").textContent = conf.kicker;
     $("hTitle").textContent = conf.title;
@@ -2520,6 +2638,7 @@ function render(){
   teardownAnim(); $("animView").style.display="none";
   teardownVid(); $("vidView").style.display="none";
   $("planView").style.display="none";
+    $("vocabView").style.display="none";
   $("dashView").style.display="none";
 
   /* header */
@@ -2588,7 +2707,7 @@ function renderTimer(){
   /* week bars: the 7-day window of the segment that contains the selected day
      (reading board: simply the last 7 days ending today) */
   var win;
-  if(b==="read"||b==="anim"||b==="video"||b==="plan"||b==="dash"){ win = [addDays(todayISO(),-6), todayISO()]; }
+  if(b==="read"||b==="anim"||b==="video"||b==="vocab"||b==="plan"||b==="dash"){ win = [addDays(todayISO(),-6), todayISO()]; }
   else {
     var segs = b==="point"? POINT_SEGMENTS : SONG_SEGMENTS;
     var seg = segs[segmentOf(b, selIso)];
@@ -3950,12 +4069,15 @@ function renderVidGoal(){
 }
 function renderVidStats(){
   var el = $("vidStats"); if(!el) return;
-  var st = vidStats();
+  var st = vidStats(), voc = vocabStats();
   el.innerHTML = [
     [st.count+" 个", "已添加视频"],
     [st.total+" 遍", "累计播放遍数"],
     [fmtMin((state.minutes.video||{})[todayISO()]||0), "今日观看时长"],
-    [st.learned+" 个", "已学会（能讲给宝宝听了）"]
+    [st.learned+" 个", "已学会（能讲给宝宝听了）"],
+    [fmtDlTotal(voc.deepSec), "累计精听时长"],
+    [voc.learning+" 个", "学习中词（词汇板块）"],
+    [voc.mastered+" 个", "已掌握词 · 估算词汇量"]
   ].map(function(s){ return '<div class="stat"><div class="sv" style="font-size:22px">'+s[0]+'</div><div class="sl">'+s[1]+'</div></div>'; }).join("");
 }
 function renderVidFilters(){
@@ -4878,6 +5000,17 @@ function dlSegCancel(){
 function dlUseSentences(list){
   DL.sentences = list;
   if(DL.idx >= list.length) DL.idx = 0;
+  if(DL.pendingVocabJump){
+    var pj = DL.pendingVocabJump; DL.pendingVocabJump = null;
+    var prec = vocabRec(pj);
+    if(prec){
+      var pidx = (prec.sentIdx >= 0 && list[prec.sentIdx] && list[prec.sentIdx].t === prec.sentence)
+        ? prec.sentIdx : dlIdxAtTime(list, prec.sentStart || 0);
+      DL.idx = Math.max(0, Math.min(pidx, list.length - 1));
+      DL.showText = true;
+      dlSaveStudy();
+    }
+  }
   $("dlPaste").style.display = "none";
   $("dlMain").style.display = "";
   $("dlCapMeta").textContent = DL.capNote + " · 共 " + list.length + " 句";
@@ -4910,6 +5043,7 @@ function openDeepListen(id){
   dlTeardown();
   var st = dlStudyRec(id);
   DL.open = true; DL.vidId = id; DL.video = v;
+  vocabResetDlLookup();
   DL.player = null; DL.playerReady = false; DL.mountTries = 0;
   DL.sentences = null; DL.showText = false; DL.playing = false; DL.wantLoop = false; DL.loops = 0;
   DL.mode = st.mode === "seq"? "seq" : "repeat";
@@ -5013,6 +5147,7 @@ function dlTeardown(){
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} try{ DL.player.destroy(); }catch(e){} DL.player = null; }
   delete vidPlaying[DL.vidId];
   DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.sentences = null; DL.seg = null;
+  vocabResetDlLookup();
   dlRec.listToken++;
   (dlRec.urls || []).forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} });
   dlRec.urls = [];
@@ -5027,8 +5162,20 @@ function dlRenderSentence(){
   $("dlIdxLabel").textContent = "第 " + (DL.idx+1) + " 句" + (st.done[DL.idx]? " · 这句已完成" : "");
   $("dlTimeLabel").textContent = cur? (fmtClock(cur.s) + " – " + fmtClock(cur.e)) : "";
   var tx = $("dlText");
-  if(DL.showText && cur){ tx.textContent = cur.t; tx.className = "dltext"; }
-  else { tx.textContent = "先听这一句：听清每个词，特别留意连读和弱读的地方；然后用自己的话把意思说出来。"; tx.className = "dltext hidden-text"; }
+  if(DL.showText && cur){
+    /* the revealed sentence is tap-a-word: every English word is a button
+       coloured by its vocabulary status (learning yellow, mastered green) */
+    dlVocab.tokens = vocabTokensOf(cur.t);
+    tx.innerHTML = vocabSentenceHTML(cur.t); tx.className = "dltext";
+    $("dlVocabBar").style.display = "";
+    vocabRenderPhraseBar();
+    if(dlVocab.key) $("dlVocabBox").style.display = "";
+  } else {
+    tx.textContent = "先听这一句：听清每个词，特别留意连读和弱读的地方；然后用自己的话把意思说出来。";
+    tx.className = "dltext hidden-text";
+    $("dlVocabBar").style.display = "none";
+    $("dlVocabBox").style.display = "none";
+  }
   $("dlShow").textContent = DL.showText? "藏起原句" : "看原句";
   $("dlModeRepeat").classList.toggle("on", DL.mode === "repeat");
   $("dlModeSeq").classList.toggle("on", DL.mode === "seq");
@@ -5141,6 +5288,7 @@ function dlGoTo(i){
   var list = DL.sentences || [];
   if(i < 0 || i >= list.length) return;
   dlStopRecording(false);
+  vocabResetDlLookup();
   DL.idx = i; DL.showText = false; DL.loops = 0;
   dlPause();
   dlSaveStudy();
@@ -5388,6 +5536,745 @@ $("dlSegReset").addEventListener("click", function(){
   for(var k in DL.seg.auto) DL.seg.marks[k] = 1;
   dlRenderSeg();
   dlSetStatus("已恢复成自动按句号断的样子，不对的地方再点着改。");
+});
+
+/* ============================== VOCABULARY （词汇板块 · 点词查义 + 句子卡复习） ==============================
+   ZeroStudy-style word learning, built into our own tool (no plugin):
+   - In deep listening, the revealed original sentence is tap-a-word:
+     tapping a word looks it up online (Google Translate's free endpoint, falling
+     back to MyMemory; no key either way), caches the Chinese
+     meaning in state.vocabTrans so the same word is never translated
+     twice, and — when the network or the service fails — leaves a box
+     to fill the meaning in by hand. Meanings already known locally
+     （指物 100 词 / 我添加的单词， with their IPA) win over the network.
+     IPA is only ever shown from those local word lists, never invented.
+   - A looked-up word defaults to 「学习中」 (yellow); 「已掌握」 is green.
+     One record per normalized word/phrase in state.vocab, shared across
+     every video, so the colour is the same wherever the word reappears.
+     The first-seen sentence (plus video + timestamp) is kept as the
+     word's sentence card; deleting the video keeps the word and its
+     sentence, only the jump-back stops working （来源已删）.
+   - Phrases: 「选片语」 mode, tap the first and last word of the phrase,
+     then 「查这个片语」 — same lookup, same record shape.
+   - Sentence-card review on the vocab board: learning words come due
+     after 1/2/4/7/15/30 days (the same INTERVALS as pointing). Hear the
+     original sentence (jump back into the video at that sentence, or a
+     device-voice reading when the source is gone), recall the meaning,
+     flip to check; 会了 advances a stage, 不会 resets to day 1, and
+     passing the 30-day stage graduates the word to 已掌握.
+   - Marking-speed guard: more than 10 newly-marked learning words in an
+     hour earns a gentle warning (never a block) — marking faster than
+     she can review just piles up debt.
+   - Everything here (records, translation cache, review progress) rides
+     the normal snapshot, so it backs up and cloud-syncs like the rest.
+     Recordings stay on-device in their own IndexedDB, untouched. */
+var vocabFilter = "all";       /* all | learning | mastered — view state only */
+var vocabSearch = "";          /* list search text — view state only */
+var vocabEditKey = null;       /* vocab key whose row is editing its Chinese */
+var vocabDelKey = null;        /* vocab key whose row is asking 删除确认 */
+var vocabReview = { revealed:false, done:{}, doneDate:"" }; /* today's finished cards */
+var dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", warn:"", loading:false, token:0 };
+
+function vocabKeyOf(text){
+  return String(text || "").toLowerCase().replace(/[’‘]/g, "'")
+    .replace(/[^a-z0-9' -]+/g, " ").replace(/\s+/g, " ").trim();
+}
+function vocabRec(key){ return (state.vocab && state.vocab[key]) || null; }
+function vocabAllKeys(){ return Object.keys(state.vocab || {}); }
+function vocabDueKeys(){
+  var t = todayISO();
+  return vocabAllKeys().filter(function(k){
+    var r = state.vocab[k];
+    return r.status === "learning" && r.due && r.due <= t;
+  }).sort(function(a, b){
+    var ra = state.vocab[a], rb = state.vocab[b];
+    return ra.due < rb.due ? -1 : ra.due > rb.due ? 1 : (ra.createdAt || 0) - (rb.createdAt || 0);
+  });
+}
+function vocabHourNewCount(){
+  var since = Date.now() - 3600 * 1000, n = 0;
+  vocabAllKeys().forEach(function(k){
+    var r = state.vocab[k];
+    if(r.status === "learning" && (r.createdAt || 0) >= since) n++;
+  });
+  return n;
+}
+function vocabStats(){
+  var learning = 0, mastered = 0;
+  vocabAllKeys().forEach(function(k){
+    if(state.vocab[k].status === "mastered") mastered++; else learning++;
+  });
+  var deepSec = 0, vs = state.vidStudy || {};
+  for(var id in vs) deepSec += Math.max(0, +(vs[id] && vs[id].totalSec) || 0);
+  return { learning:learning, mastered:mastered, total:learning + mastered,
+           due:vocabDueKeys().length, deepSec:deepSec, hourNew:vocabHourNewCount() };
+}
+function vocabSpeedWarnText(n){
+  return "这一小时已经新标了 " + n + " 个学习中词，超过建议的 10 个了——标太多会复习不完。先把这几个记熟，剩下的词下次看视频再查也不迟。";
+}
+/* local meaning/IPA from the pointing word lists, when the word is one
+   she already has there — better than a machine translation, and the
+   only source of IPA we ever show */
+function vocabLocalInfo(key){
+  for(var i = 0; i < WORDS.length; i++){
+    if(vocabKeyOf(WORDS[i][0]) === key) return { cn:WORDS[i][1], ipa:WORDS[i][2] };
+  }
+  var list = state.myWords || [];
+  for(var j = 0; j < list.length; j++){
+    if(vocabKeyOf(list[j].en) === key) return { cn:list[j].cn || "", ipa:list[j].ipa || "" };
+  }
+  return null;
+}
+function vocabIpaOf(key){
+  var info = vocabLocalInfo(key);
+  return info ? (info.ipa || "") : "";
+}
+/* create-or-fetch the one record for a word/phrase; a brand-new record
+   starts as 学习中 with its first review tomorrow and keeps the sentence
+   it was first seen in as its card context */
+function vocabEnsureRecord(en, ctx){
+  if(!state.vocab || typeof state.vocab !== "object") state.vocab = {};
+  if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+  var key = vocabKeyOf(en);
+  var rec = state.vocab[key];
+  if(rec){
+    if(ctx && !rec.sentence){
+      rec.sentence = ctx.sentence || ""; rec.sentStart = ctx.sentStart || 0;
+      rec.sentEnd = ctx.sentEnd || 0; rec.sentIdx = ctx.sentIdx;
+      rec.vidId = ctx.vidId || ""; rec.ytId = ctx.ytId || ""; rec.videoTitle = ctx.videoTitle || "";
+    }
+    return { key:key, rec:rec, created:false };
+  }
+  var local = vocabLocalInfo(key);
+  rec = {
+    en:String(en || "").trim(),
+    cn:(local && local.cn) || state.vocabTrans[key] || "",
+    cnEdited:false, status:"learning", createdAt:Date.now(),
+    stage:0, due:addDays(todayISO(), INTERVALS[0]), reviews:0, lapses:0,
+    sentence:ctx ? (ctx.sentence || "") : "",
+    sentStart:ctx ? (ctx.sentStart || 0) : 0,
+    sentEnd:ctx ? (ctx.sentEnd || 0) : 0,
+    sentIdx:ctx ? ctx.sentIdx : -1,
+    vidId:ctx ? (ctx.vidId || "") : "",
+    ytId:ctx ? (ctx.ytId || "") : "",
+    videoTitle:ctx ? (ctx.videoTitle || "") : ""
+  };
+  state.vocab[key] = rec;
+  return { key:key, rec:rec, created:true };
+}
+function vocabSetStatus(key, status){
+  var rec = vocabRec(key);
+  if(!rec || rec.status === status) return;
+  rec.status = status;
+  if(status === "mastered"){ rec.due = ""; }
+  else { rec.stage = 0; rec.due = addDays(todayISO(), INTERVALS[0]); }
+  saveProgress();
+  updateVocabTab();
+}
+function vocabDelete(key){
+  if(state.vocab) delete state.vocab[key];
+  saveProgress();
+  updateVocabTab();
+}
+function vocabSaveCn(key, cn){
+  var rec = vocabRec(key);
+  if(!rec) return;
+  rec.cn = cn; rec.cnEdited = true;
+  if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+  state.vocabTrans[key] = cn;
+  saveProgress();
+}
+/* snapshot hygiene for restored vocab data (called from
+   ensureReadDefaults, so old saves and hand-edited backups stay safe) */
+function vocabSanitize(){
+  if(!state.vocab || typeof state.vocab !== "object") state.vocab = {};
+  if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+  for(var ck in state.vocabTrans){
+    if(typeof state.vocabTrans[ck] !== "string" || !state.vocabTrans[ck]) delete state.vocabTrans[ck];
+  }
+  for(var k in state.vocab){
+    var r = state.vocab[k];
+    if(!r || typeof r !== "object" || typeof r.en !== "string" || !r.en){ delete state.vocab[k]; continue; }
+    r.cn = typeof r.cn === "string" ? r.cn : "";
+    r.cnEdited = !!r.cnEdited;
+    r.status = r.status === "mastered" ? "mastered" : "learning";
+    r.createdAt = isFinite(+r.createdAt) && +r.createdAt > 0 ? +r.createdAt : Date.now();
+    r.stage = Math.max(0, Math.min(INTERVALS.length, Math.floor(+r.stage || 0)));
+    r.reviews = Math.max(0, Math.floor(+r.reviews || 0));
+    r.lapses = Math.max(0, Math.floor(+r.lapses || 0));
+    r.sentence = typeof r.sentence === "string" ? r.sentence : "";
+    r.sentStart = Math.max(0, +r.sentStart || 0);
+    r.sentEnd = Math.max(0, +r.sentEnd || 0);
+    r.sentIdx = isFinite(+r.sentIdx) ? Math.floor(+r.sentIdx) : -1;
+    r.vidId = typeof r.vidId === "string" ? r.vidId : "";
+    r.ytId = typeof r.ytId === "string" ? r.ytId : "";
+    r.videoTitle = typeof r.videoTitle === "string" ? r.videoTitle : "";
+    if(r.status === "mastered"){ r.due = ""; }
+    else if(typeof r.due !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.due)){
+      r.due = addDays(todayISO(), INTERVALS[Math.min(r.stage, INTERVALS.length - 1)]);
+    }
+  }
+}
+function updateVocabTab(){
+  var bar = $("vocabProgBar"), txt = $("vocabProgText");
+  if(!bar || !txt) return;
+  var st = vocabStats();
+  bar.style.width = (st.total ? st.mastered / st.total * 100 : 0) + "%";
+  txt.textContent = st.total
+    ? ("学习中 " + st.learning + " 个 · 已掌握 " + st.mastered + " 个 · 今日待复习 " + st.due + " 张")
+    : "还没查过词 · 去视频学习精听里点一个词";
+}
+
+/* ---- online translation (no key): Google free endpoint first,
+   MyMemory as fallback; anything that looks like an error/quota string, or just
+   echoes the query back, counts as a failure so she can fill it in ---- */
+function vocabFetchJSON(url){
+  if(!window.fetch) return Promise.resolve(null);
+  var ctrl = window.AbortController ? new AbortController() : null;
+  var to = setTimeout(function(){ if(ctrl) ctrl.abort(); }, 8000);
+  var opts = ctrl ? { signal:ctrl.signal } : {};
+  return fetch(url, opts).then(function(r){
+    clearTimeout(to);
+    return r && r.ok ? r.json() : null;
+  }).catch(function(){ clearTimeout(to); return null; });
+}
+function vocabCleanTrans(text, query){
+  if(typeof text !== "string") return "";
+  var t = text.replace(/\s+/g, " ").trim();
+  if(!t || t.length > 200) return "";
+  if(/MYMEMORY WARNING|QUERY LENGTH|INVALID|NO QUERY|PLEASE SELECT|YOU USED ALL|QUOTA/i.test(t)) return "";
+  if(vocabKeyOf(t) === vocabKeyOf(query)) return "";
+  return t;
+}
+function vocabTranslateOnline(text){
+  var q = encodeURIComponent(text);
+  /* Google's free endpoint first (MyMemory's anonymous daily quota is
+     small and its warning string must never reach her as a "meaning");
+     MyMemory is the fallback, and vocabCleanTrans rejects quota/error
+     strings from either */
+  return vocabFetchJSON("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=" + q)
+    .then(function(g){
+      if(g && Array.isArray(g[0])){
+        var joined = g[0].map(function(seg){ return seg && seg[0] ? seg[0] : ""; }).join("");
+        var cn = vocabCleanTrans(joined, text);
+        if(cn) return cn;
+      }
+      return vocabFetchJSON("https://api.mymemory.translated.net/get?q=" + q + "&langpair=en%7Czh-CN")
+        .then(function(d){
+          return d && d.responseData ? vocabCleanTrans(d.responseData.translatedText, text) : "";
+        });
+    });
+}
+
+/* ---- tap-a-word in the deep-listening sentence ---- */
+function vocabTokensOf(text){
+  return String(text || "").match(/[A-Za-z]+(?:['’][A-Za-z]+)?(?:-[A-Za-z]+)*/g) || [];
+}
+function vocabSelClass(idx){
+  if(dlVocab.mode !== "phrase" || dlVocab.start == null) return "";
+  var lo = Math.min(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
+  var hi = Math.max(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
+  return idx >= lo && idx <= hi ? " voc-sel" : "";
+}
+function vocabSentenceHTML(text){
+  var re = /[A-Za-z]+(?:['’][A-Za-z]+)?(?:-[A-Za-z]+)*/g, out = "", last = 0, m, idx = 0;
+  while((m = re.exec(text))){
+    out += esc(text.slice(last, m.index));
+    var rec = vocabRec(vocabKeyOf(m[0]));
+    var cls = "voc-word" + (rec ? (rec.status === "mastered" ? " voc-mastered" : " voc-learning") : "") + vocabSelClass(idx);
+    out += '<button type="button" class="' + cls + '" data-voc-idx="' + idx + '" data-voc-word="' + escA(m[0])
+      + '" aria-label="查词 ' + escA(m[0]) + '">' + esc(m[0]) + '</button>';
+    last = m.index + m[0].length;
+    idx++;
+  }
+  out += esc(text.slice(last));
+  return out;
+}
+/* repaint token colours/selection in place (no sentence re-render, so
+   the recording list and note box are never disturbed) */
+function vocabPaintTokens(){
+  var box = $("dlText");
+  if(!box) return;
+  var btns = box.querySelectorAll(".voc-word");
+  for(var i = 0; i < btns.length; i++){
+    var rec = vocabRec(vocabKeyOf(btns[i].getAttribute("data-voc-word") || ""));
+    btns[i].classList.toggle("voc-learning", !!rec && rec.status !== "mastered");
+    btns[i].classList.toggle("voc-mastered", !!rec && rec.status === "mastered");
+    btns[i].classList.toggle("voc-sel", !!vocabSelClass(+btns[i].getAttribute("data-voc-idx")));
+  }
+}
+function vocabRenderPhraseBar(){
+  var wordBtn = $("dlVocabWordMode"), phraseBtn = $("dlVocabPhraseMode"),
+      hint = $("dlVocabHint"), go = $("dlVocabPhraseGo"), clear = $("dlVocabPhraseClear");
+  if(!wordBtn) return;
+  var phrase = dlVocab.mode === "phrase";
+  wordBtn.classList.toggle("on", !phrase);
+  phraseBtn.classList.toggle("on", phrase);
+  var hasSel = phrase && dlVocab.start != null;
+  var span = hasSel ? Math.abs((dlVocab.end == null ? dlVocab.start : dlVocab.end) - dlVocab.start) + 1 : 0;
+  go.style.display = hasSel ? "" : "none";
+  go.disabled = span < 2;
+  clear.style.display = hasSel ? "" : "none";
+  hint.textContent = !phrase
+    ? "点原句里的任意一个英文词，就能查中文意思（黄色=学习中，绿色=已掌握）"
+    : (dlVocab.start == null ? "选片语：先点片语的第一个词"
+      : span < 2 ? "再点片语的最后一个词"
+      : "已选 " + span + " 个词，点「查这个片语」");
+}
+function vocabResetDlLookup(){
+  dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", warn:"", loading:false, token:dlVocab.token + 1 };
+  var box = $("dlVocabBox");
+  if(box){ box.style.display = "none"; box.innerHTML = ""; }
+}
+function dlVocabLookup(en){
+  var cur = (DL.sentences || [])[DL.idx];
+  if(!cur || !en) return;
+  var res = vocabEnsureRecord(en, {
+    sentence:cur.t, sentStart:cur.s, sentEnd:cur.e, sentIdx:DL.idx,
+    vidId:DL.vidId, ytId:DL.video ? DL.video.vid : "", videoTitle:DL.video ? DL.video.title : ""
+  });
+  dlVocab.key = res.key;
+  dlVocab.msg = "";
+  dlVocab.warn = "";
+  dlVocab.loading = false;
+  dlVocab.token++;
+  if(res.created && vocabHourNewCount() > 10) dlVocab.warn = vocabSpeedWarnText(vocabHourNewCount());
+  saveProgress();
+  vocabPaintTokens();
+  updateVocabTab();
+  vocabRenderLookup();
+  if(!res.rec.cn) vocabFetchTranslation(res.key, res.rec.en);
+}
+function vocabFetchTranslation(key, en){
+  var token = ++dlVocab.token;
+  dlVocab.loading = true;
+  vocabRenderLookup();
+  vocabTranslateOnline(en).then(function(cn){
+    if(token !== dlVocab.token) return;
+    dlVocab.loading = false;
+    var rec = vocabRec(key);
+    if(cn){
+      if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+      state.vocabTrans[key] = cn;
+      if(rec && !rec.cn && !rec.cnEdited) rec.cn = cn;
+      dlVocab.msg = "";
+    } else {
+      dlVocab.msg = "在线翻译没连上（或这个词没查到），可以在下面手动填中文意思保存。";
+    }
+    saveProgress();
+    if(dlVocab.key === key) vocabRenderLookup();
+    if(state.board === "vocab") renderVocabList();
+  });
+}
+function vocabRenderLookup(){
+  var box = $("dlVocabBox");
+  if(!box) return;
+  var rec = vocabRec(dlVocab.key);
+  if(!rec){ box.style.display = "none"; box.innerHTML = ""; return; }
+  var ipa = vocabIpaOf(dlVocab.key);
+  var inPoint = !!findExistingWord(rec.en);
+  var html = '<div><span class="vl-en">' + esc(rec.en) + '</span>'
+    + (ipa ? '<span class="vl-ipa">' + esc(ipa) + '</span>' : '')
+    + '<span class="voc-badge ' + rec.status + '">' + (rec.status === "mastered" ? "已掌握" : "学习中") + '</span></div>';
+  if(dlVocab.warn) html += '<div class="voc-warn">' + esc(dlVocab.warn) + '</div>';
+  if(dlVocab.loading) html += '<div class="vl-msg">正在在线翻译…</div>';
+  else if(dlVocab.msg) html += '<div class="vl-msg">' + esc(dlVocab.msg) + '</div>';
+  html += '<div class="voc-cnrow"><input type="text" id="dlVocabCn" value="' + escA(rec.cn) + '" placeholder="中文意思（可改）" autocomplete="off" aria-label="中文意思" />'
+    + '<button class="mini-btn" data-voc-act="savecn">保存中文</button></div>';
+  html += '<div class="voc-btns">'
+    + '<button class="mini-btn' + (rec.status === "learning" ? " on-learning" : "") + '" data-voc-act="learning">学习中</button>'
+    + '<button class="mini-btn' + (rec.status === "mastered" ? " on-mastered" : "") + '" data-voc-act="mastered">已掌握</button>'
+    + '<button class="mini-btn" data-voc-act="point"' + (inPoint ? " disabled" : "") + '>' + (inPoint ? "已在指物词表" : "＋ 加入指物") + '</button>'
+    + '<button class="mini-btn" data-voc-act="delete">删除标记</button>'
+    + '<button class="mini-btn" data-voc-act="close">关闭</button></div>';
+  html += '<div class="voc-hint">查过的词默认记为「学习中」，明天起进词汇板块的句子卡复习；点「已掌握」就不进复习。中文意思不对就改掉保存，下次查同一个词会直接用你改的。</div>';
+  box.innerHTML = html;
+  box.style.display = "";
+}
+$("dlText").addEventListener("click", function(ev){
+  var btn = ev.target && ev.target.closest ? ev.target.closest(".voc-word") : null;
+  if(!btn) return;
+  var idx = +btn.getAttribute("data-voc-idx");
+  if(dlVocab.mode === "phrase"){
+    if(dlVocab.start == null || (dlVocab.end != null && dlVocab.end !== dlVocab.start)){
+      dlVocab.start = idx; dlVocab.end = idx;
+    } else {
+      dlVocab.end = idx;
+    }
+    vocabPaintTokens();
+    vocabRenderPhraseBar();
+    return;
+  }
+  dlVocabLookup(btn.getAttribute("data-voc-word") || "");
+});
+$("dlVocabWordMode").addEventListener("click", function(){
+  dlVocab.mode = "word"; dlVocab.start = null; dlVocab.end = null;
+  vocabPaintTokens(); vocabRenderPhraseBar();
+});
+$("dlVocabPhraseMode").addEventListener("click", function(){
+  dlVocab.mode = "phrase"; dlVocab.start = null; dlVocab.end = null;
+  vocabPaintTokens(); vocabRenderPhraseBar();
+});
+$("dlVocabPhraseClear").addEventListener("click", function(){
+  dlVocab.start = null; dlVocab.end = null;
+  vocabPaintTokens(); vocabRenderPhraseBar();
+});
+$("dlVocabPhraseGo").addEventListener("click", function(){
+  if(dlVocab.start == null) return;
+  var lo = Math.min(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
+  var hi = Math.max(dlVocab.start, dlVocab.end == null ? dlVocab.start : dlVocab.end);
+  if(hi - lo < 1) return;
+  dlVocabLookup(dlVocab.tokens.slice(lo, hi + 1).join(" "));
+});
+$("dlVocabBox").addEventListener("click", function(ev){
+  var btn = ev.target && ev.target.closest ? ev.target.closest("[data-voc-act]") : null;
+  if(!btn || btn.disabled) return;
+  var act = btn.getAttribute("data-voc-act"), key = dlVocab.key, rec = vocabRec(key);
+  if(act === "close"){
+    dlVocab.key = ""; dlVocab.token++;
+    $("dlVocabBox").style.display = "none";
+    return;
+  }
+  if(!rec) return;
+  if(act === "learning" || act === "mastered"){
+    vocabSetStatus(key, act);
+    vocabPaintTokens();
+    vocabRenderLookup();
+    toast(act === "mastered" ? "「" + rec.en + "」已标为已掌握" : "「" + rec.en + "」已标为学习中，明天进句子卡复习");
+  } else if(act === "savecn"){
+    var inp = $("dlVocabCn"), cn = inp ? inp.value.trim() : "";
+    if(!cn){ toast("先填中文意思"); if(inp) inp.focus(); return; }
+    vocabSaveCn(key, cn);
+    dlVocab.msg = "";
+    vocabRenderLookup();
+    toast("已保存中文：" + rec.en + " = " + cn);
+  } else if(act === "point"){
+    var res = addMyWordCore(rec.en, rec.cn || "", vocabIpaOf(key), "精听查词加入");
+    if(!res.ok){ toast(res.dup.en + " 已经在指物词表里了，没有重复添加"); }
+    else {
+      saveProgress(); renderMyWords();
+      toast("已加入指物：" + rec.en + "（进今天的新词）");
+    }
+    vocabRenderLookup();
+  } else if(act === "delete"){
+    var en = rec.en;
+    vocabDelete(key);
+    dlVocab.key = ""; dlVocab.token++;
+    $("dlVocabBox").style.display = "none";
+    vocabPaintTokens();
+    toast("已删除「" + en + "」的标记");
+  }
+});
+
+/* ---- vocab board ---- */
+function vocabHighlight(sentence, en){
+  var text = String(sentence || ""), needle = String(en || "");
+  if(!text) return "";
+  var i = text.toLowerCase().indexOf(needle.toLowerCase());
+  if(i < 0 || !needle) return esc(text);
+  return esc(text.slice(0, i)) + '<mark class="voc-hl">' + esc(text.slice(i, i + needle.length)) + '</mark>' + esc(text.slice(i + needle.length));
+}
+function vocabSourceText(rec){
+  var v = rec.vidId ? vidById(rec.vidId) : null;
+  if(v) return "《" + v.title + "》" + (rec.sentStart ? " · " + fmtClock(rec.sentStart) : "");
+  if(rec.videoTitle) return "《" + rec.videoTitle + "》 · 来源视频已删除";
+  return "来源视频已删除";
+}
+function vocabDueText(rec){
+  if(rec.status === "mastered") return "已掌握，不进复习";
+  var t = todayISO();
+  if(rec.due && rec.due <= t) return "今日待复习 · 第 " + (rec.stage + 1) + " 档";
+  var d = parseISO(rec.due);
+  return "下次复习 " + (d.getMonth() + 1) + "月" + d.getDate() + "日 · 第 " + (rec.stage + 1)
+    + " 档（间隔 " + INTERVALS[Math.min(rec.stage, INTERVALS.length - 1)] + " 天）";
+}
+function renderVocabStats(){
+  var el = $("vocabStats");
+  if(!el) return;
+  var st = vocabStats();
+  el.innerHTML = [
+    [fmtDlTotal(st.deepSec), "累计精听时长"],
+    [st.learning + " 个", "学习中"],
+    [st.mastered + " 个", "已掌握"],
+    [st.due + " 张", "今日待复习句子卡"],
+    [st.mastered + " 个", "估算词汇量（按已掌握计）"]
+  ].map(function(s){ return '<div class="stat"><div class="sv" style="font-size:22px">' + s[0] + '</div><div class="sl">' + s[1] + '</div></div>'; }).join("");
+  var warn = $("vocabWarn");
+  if(warn){
+    if(st.hourNew > 10){ warn.textContent = vocabSpeedWarnText(st.hourNew); warn.style.display = ""; }
+    else warn.style.display = "none";
+  }
+}
+function renderVocabFilters(){
+  var el = $("vocabFilters");
+  if(!el) return;
+  var st = vocabStats();
+  el.innerHTML = [["all", "全部（" + st.total + "）"], ["learning", "学习中（" + st.learning + "）"], ["mastered", "已掌握（" + st.mastered + "）"]]
+    .map(function(f){
+      return '<button class="subtab' + (vocabFilter === f[0] ? " on" : "") + '" data-vocfilter="' + f[0] + '">' + f[1] + '</button>';
+    }).join("");
+}
+function renderVocabList(){
+  var box = $("vocabList"), empty = $("vocabEmpty"), count = $("vocabListCount");
+  if(!box) return;
+  var q = vocabSearch.trim().toLowerCase();
+  var keys = vocabAllKeys().filter(function(k){
+    var r = state.vocab[k];
+    if(vocabFilter !== "all" && r.status !== vocabFilter) return false;
+    if(q && r.en.toLowerCase().indexOf(q) < 0 && (r.cn || "").indexOf(q) < 0) return false;
+    return true;
+  }).sort(function(a, b){
+    var ra = state.vocab[a], rb = state.vocab[b];
+    if(ra.status !== rb.status) return ra.status === "learning" ? -1 : 1;
+    return (rb.createdAt || 0) - (ra.createdAt || 0);
+  });
+  if(count) count.textContent = keys.length ? ("显示 " + keys.length + " 个") : "";
+  box.innerHTML = keys.map(function(k){
+    var r = state.vocab[k], ipa = vocabIpaOf(k);
+    var created = r.createdAt ? new Date(r.createdAt) : null;
+    var html = '<div class="mwrow" data-voc-row="' + escA(k) + '"><div class="mw-main">'
+      + '<span class="mw-en">' + esc(r.en) + '</span>'
+      + (ipa ? '<span style="color:var(--muted);font-size:14px;margin-left:8px">' + esc(ipa) + '</span>' : '')
+      + '<span class="voc-badge ' + r.status + '">' + (r.status === "mastered" ? "已掌握" : "学习中") + '</span>'
+      + '<span class="mw-cn">' + (r.cn ? esc(r.cn) : '<span style="color:var(--muted)">还没填中文</span>') + '</span>';
+    if(r.sentence) html += '<div class="voc-sent">' + vocabHighlight(r.sentence, r.en) + '</div>';
+    html += '<div class="mw-meta">' + esc(vocabSourceText(r)) + ' · ' + vocabDueText(r)
+      + (created ? ' · ' + (created.getMonth() + 1) + '月' + created.getDate() + '日查的' : '')
+      + (r.reviews ? ' · 已复习 ' + r.reviews + ' 次' : '') + '</div>';
+    if(vocabEditKey === k){
+      html += '<div class="voc-editrow"><input type="text" data-voc-cn-input value="' + escA(r.cn) + '" placeholder="中文意思" autocomplete="off" aria-label="中文意思" />'
+        + '<button class="mini-btn accent" data-voc-row-act="savecn" data-key="' + escA(k) + '">保存</button>'
+        + '<button class="mini-btn" data-voc-row-act="canceledit" data-key="' + escA(k) + '">取消</button></div>';
+    }
+    html += '</div><div class="mw-actions">'
+      + '<button class="mini-btn" data-voc-row-act="editcn" data-key="' + escA(k) + '">改中文</button>'
+      + (r.status === "learning"
+          ? '<button class="mini-btn" data-voc-row-act="mastered" data-key="' + escA(k) + '">标已掌握</button>'
+          : '<button class="mini-btn" data-voc-row-act="learning" data-key="' + escA(k) + '">标学习中</button>')
+      + (findExistingWord(r.en)
+          ? '<button class="mini-btn" disabled>已在指物</button>'
+          : '<button class="mini-btn" data-voc-row-act="point" data-key="' + escA(k) + '">加入指物</button>')
+      + (r.vidId && vidById(r.vidId)
+          ? '<button class="mini-btn" data-voc-row-act="jump" data-key="' + escA(k) + '">跳回原句</button>' : '')
+      + (vocabDelKey === k
+          ? '<button class="mini-btn accent" data-voc-row-act="delconfirm" data-key="' + escA(k) + '">确认删除？</button>'
+            + '<button class="mini-btn" data-voc-row-act="delcancel" data-key="' + escA(k) + '">不删了</button>'
+          : '<button class="mini-btn" data-voc-row-act="delete" data-key="' + escA(k) + '">删除</button>')
+      + '</div></div>';
+    return html;
+  }).join("");
+  if(empty){
+    if(!vocabAllKeys().length){
+      empty.textContent = "还没有查过词。去视频学习板块打开一个视频的精听，点「看原句」后点任意一个英文词，就会查到中文并记到这里。";
+      empty.style.display = "block";
+    } else if(!keys.length){
+      empty.textContent = "这个筛选下没有词，换个状态或清掉搜索看看。";
+      empty.style.display = "block";
+    } else empty.style.display = "none";
+  }
+}
+/* jump back into the source video's deep listening at the card's
+   sentence; if that video was never hand-segmented, the segmentation
+   step comes first (her rule) and the jump lands right after */
+function vocabJumpToSentence(key){
+  var rec = vocabRec(key);
+  if(!rec) return;
+  var v = rec.vidId ? vidById(rec.vidId) : null;
+  if(!v){ toast("来源视频已删除，原句还留在这张卡上"); return; }
+  switchBoard("video");
+  openDeepListen(v.id);
+  if(DL.sentences && DL.sentences.length){
+    var idx = (rec.sentIdx >= 0 && DL.sentences[rec.sentIdx] && DL.sentences[rec.sentIdx].t === rec.sentence)
+      ? rec.sentIdx : dlIdxAtTime(DL.sentences, rec.sentStart || 0);
+    DL.idx = Math.max(0, Math.min(idx, DL.sentences.length - 1));
+    DL.showText = true;
+    dlSaveStudy();
+    dlRenderSentence();
+    if(DL.playerReady) dlPlaySentence(false);
+    dlSetStatus("这是「" + rec.en + "」第一次出现的那一句（第 " + (DL.idx + 1) + " 句），正在播放这一句。");
+  } else {
+    DL.pendingVocabJump = key;
+    toast("这个视频还没手动断句，先断句，断完会自动跳到「" + rec.en + "」那一句");
+  }
+}
+function vocabSpeakSentence(key){
+  var rec = vocabRec(key);
+  if(!rec || !rec.sentence) return;
+  if(!window.speechSynthesis){
+    toast("这个浏览器不能朗读，原句就在卡上，读出声也一样");
+    return;
+  }
+  try{
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(rec.sentence);
+    u.lang = "en-US";
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  }catch(e){ toast("朗读没启动，原句就在卡上，读出声也一样"); }
+}
+function renderVocabReview(){
+  var box = $("vocabReviewBox"), count = $("vocabReviewCount");
+  if(!box) return;
+  var t = todayISO();
+  if(vocabReview.doneDate !== t){ vocabReview.done = {}; vocabReview.doneDate = t; vocabReview.revealed = false; }
+  var due = vocabDueKeys().filter(function(k){ return !vocabReview.done[k]; });
+  var doneN = Object.keys(vocabReview.done).length;
+  if(count) count.textContent = due.length ? ("今日待复习 " + due.length + " 张" + (doneN ? " · 已复习 " + doneN + " 张" : ""))
+    : (doneN ? ("今天已复习 " + doneN + " 张") : "");
+  if(!due.length){
+    var st = vocabStats();
+    var nextDue = "";
+    vocabAllKeys().forEach(function(k){
+      var r = state.vocab[k];
+      if(r.status === "learning" && r.due && r.due > t && (!nextDue || r.due < nextDue)) nextDue = r.due;
+    });
+    var hint = !st.total
+      ? "还没有句子卡。去视频学习精听里点一个词查义，它就会变成第一张卡，明天出现在这里。"
+      : doneN
+        ? "今天的句子卡复习完了，明天到期的会自己排进来，不用补。"
+        : "今天没有到期的句子卡" + (nextDue ? "，下一批 " + (+nextDue.slice(5, 7)) + "月" + (+nextDue.slice(8, 10)) + "日到期" : "") + "。";
+    box.innerHTML = '<div class="voc-review-sent" style="font-size:20px;font-weight:700">'
+      + (doneN ? "今天的复习做完了" : "今天没有到期的复习") + '</div>'
+      + '<div style="color:var(--ink2);font-size:15px;margin-top:6px">' + hint + '</div>';
+    return;
+  }
+  var key = due[0], rec = vocabRec(key), ipa = vocabIpaOf(key);
+  var hasSource = !!(rec.vidId && vidById(rec.vidId));
+  var html = '<div style="font-size:14px;color:var(--ink2)">第 1 / ' + due.length + ' 张 · 第 ' + (rec.stage + 1)
+    + ' 档（间隔 ' + INTERVALS[Math.min(rec.stage, INTERVALS.length - 1)] + ' 天）'
+    + (rec.due < t ? ' · 已逾期 ' + diffDays(t, rec.due) + ' 天，顺延到今天，没关系' : '')
+    + ' · ' + esc(vocabSourceText(rec)) + '</div>';
+  html += '<div class="voc-review-sent">' + vocabHighlight(rec.sentence || rec.en, rec.en) + '</div>';
+  html += '<div style="font-size:15px;color:var(--ink2);margin-top:8px">先听原句，想起高亮词 <b>' + esc(rec.en) + '</b> 的意思，再翻面看中文。</div>';
+  html += '<div class="voc-btns">'
+    + (hasSource
+        ? '<button class="mini-btn" data-voc-rev="jump" data-key="' + escA(key) + '">▶ 听原句（跳回视频）</button>'
+        : '<button class="mini-btn" data-voc-rev="speak" data-key="' + escA(key) + '">▶ 朗读原句</button>')
+    + (hasSource ? '<button class="mini-btn" data-voc-rev="speak" data-key="' + escA(key) + '">朗读原句</button>' : '');
+  if(!vocabReview.revealed){
+    html += '<button class="mini-btn accent" data-voc-rev="reveal" data-key="' + escA(key) + '" style="padding:8px 24px;font-size:15px">翻面看中文</button></div>';
+  } else {
+    html += '</div><div class="voc-review-cn">' + esc(rec.en) + (ipa ? ' <span style="color:var(--muted);font-size:15px;font-weight:400">' + esc(ipa) + '</span>' : '')
+      + ' = ' + (rec.cn ? esc(rec.cn) : '<span style="color:var(--muted)">还没填中文，到下面词表里补上</span>') + '</div>';
+    var nextText = rec.stage >= INTERVALS.length - 1
+      ? "会了就过完 30 天这一档，自动变已掌握"
+      : "会了进下一档，下次间隔 " + INTERVALS[rec.stage + 1] + " 天";
+    html += '<div class="voc-btns">'
+      + '<button class="mini-btn accent" data-voc-rev="know" data-key="' + escA(key) + '" style="padding:8px 28px;font-size:15px">会了</button>'
+      + '<button class="mini-btn" data-voc-rev="forgot" data-key="' + escA(key) + '" style="padding:8px 24px;font-size:15px">不会 · 回到第 1 天</button>'
+      + '<span style="font-size:13px;color:var(--muted)">' + nextText + '</span></div>';
+  }
+  box.innerHTML = html;
+}
+function vocabAnswerReview(key, know){
+  var rec = vocabRec(key);
+  if(!rec) return;
+  rec.reviews++;
+  var graduated = false;
+  if(know){
+    rec.stage++;
+    if(rec.stage >= INTERVALS.length){
+      rec.status = "mastered";
+      rec.due = "";
+      graduated = true;
+    } else {
+      rec.due = addDays(todayISO(), INTERVALS[rec.stage]);
+    }
+  } else {
+    rec.stage = 0;
+    rec.lapses++;
+    rec.due = addDays(todayISO(), INTERVALS[0]);
+  }
+  vocabReview.done[key] = 1;
+  vocabReview.revealed = false;
+  try{ tlAct("vocab", "句子卡复习", "张", rec.en); }catch(e){}
+  saveProgress();
+  updateVocabTab();
+  renderVocab();
+  if(graduated) toast("「" + rec.en + "」过完 30 天复习，已掌握了");
+  else if(!know) toast("「" + rec.en + "」回到第 1 天，明天再见");
+}
+function renderVocab(){
+  renderVocabStats();
+  renderVocabReview();
+  renderVocabFilters();
+  renderVocabList();
+}
+$("vocabFilters").addEventListener("click", function(ev){
+  var btn = ev.target && ev.target.closest ? ev.target.closest("[data-vocfilter]") : null;
+  if(!btn) return;
+  vocabFilter = btn.getAttribute("data-vocfilter");
+  renderVocabFilters();
+  renderVocabList();
+});
+$("vocabSearch").addEventListener("input", function(){
+  vocabSearch = $("vocabSearch").value;
+  renderVocabList();
+});
+$("vocabReviewBox").addEventListener("click", function(ev){
+  var btn = ev.target && ev.target.closest ? ev.target.closest("[data-voc-rev]") : null;
+  if(!btn) return;
+  var act = btn.getAttribute("data-voc-rev"), key = btn.getAttribute("data-key");
+  if(act === "reveal"){ vocabReview.revealed = true; renderVocabReview(); }
+  else if(act === "jump") vocabJumpToSentence(key);
+  else if(act === "speak") vocabSpeakSentence(key);
+  else if(act === "know") vocabAnswerReview(key, true);
+  else if(act === "forgot") vocabAnswerReview(key, false);
+});
+$("vocabList").addEventListener("click", function(ev){
+  var btn = ev.target && ev.target.closest ? ev.target.closest("[data-voc-row-act]") : null;
+  if(!btn || btn.disabled) return;
+  var act = btn.getAttribute("data-voc-row-act"), key = btn.getAttribute("data-key"), rec = vocabRec(key);
+  if(act === "jump"){ vocabJumpToSentence(key); return; }
+  if(!rec && act !== "delconfirm") return;
+  if(act === "editcn"){
+    vocabEditKey = key; vocabDelKey = null;
+    renderVocabList();
+    var inp = document.querySelector('[data-voc-row="' + key + '"] input[data-voc-cn-input]');
+    if(inp){ inp.focus(); inp.select(); }
+  } else if(act === "canceledit"){
+    vocabEditKey = null;
+    renderVocabList();
+  } else if(act === "savecn"){
+    var row = btn.closest("[data-voc-row]");
+    var input = row ? row.querySelector("input[data-voc-cn-input]") : null;
+    var cn = input ? input.value.trim() : "";
+    if(!cn){ toast("先填中文意思"); if(input) input.focus(); return; }
+    vocabSaveCn(key, cn);
+    vocabEditKey = null;
+    renderVocabList();
+    toast("已保存中文：" + rec.en + " = " + cn);
+  } else if(act === "learning" || act === "mastered"){
+    vocabSetStatus(key, act);
+    renderVocab();
+    toast(act === "mastered" ? "「" + rec.en + "」已标为已掌握" : "「" + rec.en + "」已标为学习中，明天进句子卡复习");
+  } else if(act === "point"){
+    var res = addMyWordCore(rec.en, rec.cn || "", vocabIpaOf(key), "词汇板块加入");
+    if(!res.ok) toast(res.dup.en + " 已经在指物词表里了，没有重复添加");
+    else { saveProgress(); renderMyWords(); toast("已加入指物：" + rec.en + "（进今天的新词）"); }
+    renderVocabList();
+  } else if(act === "delete"){
+    vocabDelKey = key; vocabEditKey = null;
+    renderVocabList();
+  } else if(act === "delcancel"){
+    vocabDelKey = null;
+    renderVocabList();
+  } else if(act === "delconfirm"){
+    var en = rec ? rec.en : key;
+    vocabDelKey = null;
+    vocabDelete(key);
+    renderVocab();
+    toast("已删除「" + en + "」");
+  }
+});
+$("vocabList").addEventListener("keydown", function(ev){
+  if(ev.key !== "Enter") return;
+  var inp = ev.target && ev.target.closest ? ev.target.closest("input[data-voc-cn-input]") : null;
+  if(!inp) return;
+  ev.preventDefault();
+  var row = inp.closest("[data-voc-row]");
+  var saveBtn = row ? row.querySelector('[data-voc-row-act="savecn"]') : null;
+  if(saveBtn) saveBtn.click();
 });
 
 /* ============================== PER-SONG TODO CHECKLIST ============================== */
@@ -7116,6 +8003,7 @@ function switchBoard(b){
   state.board=b;
   if(b==="dash"){ state.sel.dash=todayISO(); tlDay=todayISO(); }
   if(b==="read") state.sel.read=todayISO();
+  if(b==="vocab") state.sel.vocab=todayISO();
   if(b==="point" || b==="song") review.forDate="";
   render();
   if(window.innerWidth<=900){
@@ -7132,6 +8020,7 @@ $("tabSong").addEventListener("click", function(e){ e.__tabHandled=true; switchB
 $("tabRead").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("read"); });
 $("tabAnim").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("anim"); });
 $("tabVid").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("video"); });
+$("tabVocab").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("vocab"); });
 $("tabPlan").addEventListener("click", function(e){ e.__tabHandled=true; switchBoard("plan"); });
 /* Backup activation path: if a tab button's own listener ever fails to
    fire on a touch browser, this delegated listener on the tab bar
