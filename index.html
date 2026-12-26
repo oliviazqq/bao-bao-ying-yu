@@ -539,6 +539,7 @@
   .vidaddmsg{color:var(--accent);font-weight:700;font-size:15px;min-height:24px;margin:10px 0 0}
   .vidcardbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
   .vidcardbtns .mini-btn{min-height:36px}
+  .vidcardbtns .mini-btn.on{background:var(--green-soft);border-color:var(--green);color:var(--green);font-weight:700}
 
   /* my own songs （儿歌板块 · 我添加的儿歌）: two-field add form and the
      player slot swapped in when a card's cover is clicked */
@@ -1023,7 +1024,7 @@
         </select>
       </div>
       <div class="mwform2">
-        <span style="font-size:14px;color:var(--ink2)">支持 watch?v=、youtu.be、shorts、live、embed 各种链接格式，粘贴整段分享文字也能认出里面的链接。</span>
+        <span style="font-size:14px;color:var(--ink2)">支持 watch?v=、youtu.be、shorts、live、embed 各种链接格式，粘贴整段分享文字也能认出里面的链接。插件抓到字幕或断好句的视频会自动归到「可精听」分类，也可以点卡片上的「标记可精听」手动标记。</span>
         <button class="mini-btn accent" id="vidAddBtn" style="min-height:42px;padding:8px 22px;font-size:15px">＋ 添加视频</button>
       </div>
       <p class="vidaddmsg" id="vidAddMsg"></p>
@@ -1116,7 +1117,7 @@
         </div>
         <div id="dlPaste" style="display:none">
           <div style="font-weight:700;margin-top:14px">粘贴字幕（兜底）</div>
-          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">插件抓到过这个视频的字幕时，精听会自动用它，不用粘贴。没有插件字幕、自动抓也没成功时用这个兜底：在 YouTube 打开这个视频的文字稿 / 字幕，复制全文粘到下面，工具会帮你切成一句一句。带时间戳的（SRT、VTT，或每行前面有 0:05 这种时间）会按时间对齐；没有时间戳就按视频时长平均分段，精听时用「上一句 / 下一句」手动推进即可。</p>
+          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">插件抓到过这个视频的字幕时，精听会自动用它，不用粘贴。没有插件字幕、自动抓也没成功时用这个兜底：在 YouTube 打开这个视频的文字稿 / 字幕，复制全文粘到下面，工具会帮你切成一句一句。带时间戳的（SRT、VTT、每行前面的 0:05，或时间单独一行）会把时间保留下来准确对齐，逐句播放从句首播到句尾自动停；没有时间戳的字幕只能按每句字数估算分配时间，逐句播放可能和画面对不准——想准确一句一句听，优先用插件抓字幕，或粘贴带时间戳的字幕。</p>
           <textarea id="dlPasteText" placeholder="把英文字幕全文粘贴到这里"></textarea>
           <div class="dlrow">
             <button class="mini-btn accent" id="dlPasteGo">用这份字幕开始精听</button>
@@ -1128,7 +1129,7 @@
              in time order, tap one to mark "a sentence ends here" -->
         <div id="dlSeg" style="display:none">
           <div style="font-weight:700;margin-top:14px">先断句，再精听</div>
-          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">字幕原本是一小段一小段的，下面按时间顺序全列出来。<b>点某一段 = 一句话到这里结束</b>（再点一次取消这个标记）。已经先自动预断了一遍（会参考停顿），也可以点「按句号断句」只按句号合并成完整句；不对的地方点着改过来，下面会实时预览断好的句子。断好后点「断句完成，开始精听」，之后这个视频就按你断的句子播。</p>
+          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">字幕原本是一小段一小段的，下面按时间顺序全列出来，每段左边是它在视频里的开始时间。<b>点某一段 = 一句话到这里结束</b>（再点一次取消这个标记）。已经先自动预断了一遍（会参考停顿），也可以点「按句号断句」只按句号合并成完整句，每句的时间是首段开始到末段结束；不对的地方点着改过来，下面会实时预览断好的句子和起止时间。断好后点「断句完成，开始精听」，之后这个视频就按你断的句子一句一句播、到句尾自动停。</p>
           <div class="dlrow">
             <button class="mini-btn accent" id="dlSegPunct">按句号断句</button>
             <span style="font-size:13px;color:var(--muted)">只按 . ? ! 把小段合并成完整句，断完还能点着改，再确认</span>
@@ -1914,10 +1915,10 @@ var state = {
   plays:{ listen:{}, sing:{} },           /* song idx -> listen / sing-along counts */
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
-  myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
+  myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other; deepMark/deepMarkAt is her manual 可精听 mark (true in, false explicitly out, absent automatic from plugin captions / cached or segmented subtitles); learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
-  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste"|"plugin", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
-  pluginCaptions:{},                      /* captions the Chrome plugin grabbed on YouTube, keyed by YouTube id: ytId -> {ytId, segments:[{s,e,t}] (seconds), updatedAt, source:"plugin"} — the plugin writes this same shape into the cloud-sync snapshot and, on this device, into localStorage baby-plugin-captions-v1 (+ a baby-plugin-captions window event). 精听 / direct play prefer these over fetching or pasting; rides the snapshot, so it backs up and cloud-syncs (merged per ytId, newer updatedAt wins) */
+  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste"|"plugin", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends, estimated:true when the captions had no timestamps and s/e are word-count estimates — once marks exist, list is rebuilt from frags+marks (sentence s = first fragment s, e = last fragment e) and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
+  pluginCaptions:{},                      /* captions the Chrome plugin grabbed on YouTube, keyed by YouTube id: ytId -> {ytId, segments:[{s,e,t}] (seconds), updatedAt, source:"plugin"} — the plugin writes this same shape into the cloud-sync snapshot and, on this device, into localStorage baby-plugin-captions-v1 (+ a baby-plugin-captions window event). 精听 / direct play prefer these over fetching or pasting; rides the snapshot, so it backs up and cloud-syncs (merged per ytId, newer updatedAt wins, real s/e timing beats estimated) */
   vocab:{},                               /* vocabulary board: normalized word/phrase -> {en, cn, cnEdited, status:"learning"|"mastered", createdAt, stage, due, reviews, lapses, sentence, sentStart, sentEnd, sentIdx, vidId, ytId, videoTitle} — one record per word across all videos, first-seen sentence kept as its sentence card; rides the snapshot (backup + cloud sync) */
   vocabTrans:{},                          /* online-translation cache: normalized word/phrase -> Chinese meaning, so the same word is never translated twice; rides the snapshot too */
   vocabLog:{},                            /* vocab review log: iso -> {done, know, forgot} — feeds 记忆固化 (streak / 今日复习 / 记忆率); merged per day by max like revLog; rides the snapshot */
@@ -2181,31 +2182,174 @@ function pluginCapTime(v){
   }
   return 0;
 }
-function pluginCleanSegments(segs){
-  if(!Array.isArray(segs)) return [];
-  var out = [], seen = {};
-  segs.forEach(function(c){
-    if(!c || typeof c !== "object") return;
-    var t = typeof c.t === "string" ? c.t.replace(/\s+/g, " ").trim() : "";
+/* ---- caption cue times: keep the s/e data, strip only timestamp TEXT ----
+   A cue is {s, e, t} with s/e in seconds — that timing is what makes
+   sentence-by-sentence 精听 possible (seek to s, pause at e), so it is
+   carried through every step untouched whenever it exists. Only when a
+   timestamp is literally written inside the text ("0:01 Hello.",
+   "[00:01:23] How are you?") is that text removed, keeping s/e.
+   Cues arriving with no usable start times at all (untimed paste,
+   a plugin capture without times) get sequential times estimated from
+   word count at a normal speaking rate, flagged `estimated` so the UI
+   can say so plainly and a later timed capture can replace them. */
+function dlParseClockText(v){
+  if(typeof v === "number" && isFinite(v) && v >= 0) return v;
+  if(typeof v !== "string") return null;
+  var s = v.trim();
+  if(/^\d+(?:\.\d+)?$/.test(s)) return parseFloat(s);
+  var m = /^(?:(\d{1,3}):)?(\d{1,2}):([0-5]\d)(?:[.,](\d+))?$/.exec(s);
+  if(!m) return null;
+  return (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) +
+    (m[4] ? parseFloat("0." + m[4]) : 0);
+}
+function dlStripTimestampText(t){
+  t = String(t || "");
+  /* SRT/VTT ranges written into the text */
+  t = t.replace(/\b\d{1,3}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\s*-->\s*\d{1,3}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\b/g, " ");
+  /* bracketed timestamps: [0:05] (00:01:23) 【0:05】 */
+  t = t.replace(/[\[\(【]\s*\d{1,3}:\d{2}(?::\d{2})?(?:[.,]\d+)?\s*[\]\)】]/g, " ");
+  /* bare three-part timestamps, at the start, after punctuation, or
+     standing between words — including glued ("world.00:01:23How") */
+  t = t.replace(/(^|[\s.!?…。])\d{1,3}:[0-5]\d:[0-5]\d(?:[.,]\d+)?(?=$|[\sA-Z])/g, "$1 ");
+  /* bare two-part timestamps in the same positions ("0:01 Hello.",
+     "Hello. 0:05 How are you?", "Hello 0:05 world") — but a real clock
+     time the sentence is talking about ("at 3:30", "it is 3:30") stays */
+  t = t.replace(/(^|[\s.!?…。])\d{1,3}:[0-5]\d(?:[.,]\d+)?(?=$|[\sA-Z])/g,
+    function(m, prefix, offset, str){
+      var before = str.slice(0, offset).trim();
+      var last = (before.match(/([A-Za-z']+)$/) || [])[1] || "";
+      if(/^(at|around|about|by|until|till|from|to|before|after|is|was|time)$/i.test(last)) return m;
+      return prefix + " ";
+    });
+  return t.replace(/\s+/g, " ").replace(/\s+([.!?,;:])/g, "$1")
+    .replace(/^[\s\-–—|:]+/, "").replace(/[\s\-–—|]+$/, "").trim();
+}
+function dlCueWordCount(t){
+  var ws = String(t || "").trim().split(/\s+/).filter(Boolean);
+  return Math.max(1, ws.length);
+}
+function dlCueEstDur(t){ return Math.min(30, Math.max(1, dlCueWordCount(t) * 0.42)); }
+/* Normalize any cue-ish list into [{s, e, t}] sorted by start, with
+   timestamp text stripped from t and s/e preserved. Alternate field
+   shapes a capture might carry (start/end, startMs/endMs,
+   tStartMs/dDurationMs, text) are read too, so timing is never lost
+   to a naming difference. Missing ends come from the next cue's
+   start; missing starts are estimated sequentially by word count.
+   Returns {cues, estimated, map} — map[oldIndex] is the cue's new
+   index (or -1 when its text was empty / only a timestamp), which is
+   how hand-set 断句 marks survive the cleaning. */
+function dlCleanCuesInfo(cues){
+  var items = [], map = [];
+  (Array.isArray(cues) ? cues : []).forEach(function(c, oldIdx){
+    map[oldIdx] = -1;
+    if(c == null) return;
+    var rawT = typeof c === "string" ? c :
+      (typeof c.t === "string" ? c.t :
+       typeof c.text === "string" ? c.text :
+       typeof c.caption === "string" ? c.caption :
+       typeof c.utf8 === "string" ? c.utf8 : "");
+    var t = dlStripTimestampText(rawT.replace(/<[^>]+>/g, " "));
     if(!t) return;
-    var s = +c.s;
-    if(!isFinite(s) || s < 0) s = 0;
-    var e = +c.e;
-    if(!isFinite(e) || e <= s) e = s + 2;
-    var key = s + "|" + e + "|" + t;
+    var s = null, e = null;
+    if(typeof c === "object"){
+      s = dlParseClockText(c.s != null ? c.s :
+            c.start != null ? c.start :
+            c.startTime != null ? c.startTime :
+            c.startMs != null ? (+c.startMs) / 1000 :
+            c.tStartMs != null ? (+c.tStartMs) / 1000 : null);
+      e = dlParseClockText(c.e != null ? c.e :
+            c.end != null ? c.end :
+            c.endTime != null ? c.endTime :
+            c.endMs != null ? (+c.endMs) / 1000 : null);
+      if(e == null && s != null){
+        var dur = c.dur != null ? +c.dur :
+                  c.duration != null ? +c.duration :
+                  c.dDurationMs != null ? (+c.dDurationMs) / 1000 : null;
+        if(dur != null && isFinite(dur) && dur > 0) e = s + dur;
+      }
+    }
+    items.push({ s:s, e:e, t:t, oldIdx:oldIdx, ord:items.length });
+  });
+  if(!items.length) return { cues:[], estimated:false, map:map };
+  /* every start identical (all 0, say) is not timing, it is the
+     absence of timing wearing a number — estimate instead */
+  var allSameStart = items.length > 1 && items.every(function(x){
+    return x.s != null && x.s === items[0].s;
+  });
+  var estimated = allSameStart || items.some(function(x){ return x.s == null; });
+  if(allSameStart) items.forEach(function(x){ x.s = null; x.e = null; });
+  var cursor = 0;
+  items.forEach(function(x, i){
+    if(x.s == null){ x.s = cursor; }
+    if(x.e == null || x.e <= x.s){
+      var next = items[i + 1];
+      x.e = (next && next.s != null && next.s > x.s && next.s - x.s <= 30)
+        ? next.s : x.s + dlCueEstDur(x.t);
+    }
+    if(x.e <= x.s) x.e = x.s + dlCueEstDur(x.t);
+    cursor = Math.max(cursor, x.e);
+  });
+  items.sort(function(a, b){ return a.s - b.s || a.e - b.e || a.ord - b.ord; });
+  items.forEach(function(x, i){ map[x.oldIdx] = i; });
+  return { cues:items.map(function(x){ return { s:x.s, e:x.e, t:x.t }; }),
+           estimated:estimated, map:map };
+}
+function dlCleanCues(cues){ return dlCleanCuesInfo(cues).cues; }
+/* remap hand-set sentence-end marks through a cleaning map: a mark on
+   a dropped (timestamp-only) fragment moves to the fragment before it */
+function dlRemapMarks(marks, map){
+  var out = {}, prev = -1;
+  var sorted = (marks || []).slice().sort(function(a, b){ return a - b; });
+  var newIdxOf = {};
+  (map || []).forEach(function(n, o){ newIdxOf[o] = n; });
+  var lastKeptBefore = {};
+  var last = -1;
+  (map || []).forEach(function(n, o){ if(n >= 0) last = n; lastKeptBefore[o] = last; });
+  sorted.forEach(function(m){
+    var n = newIdxOf[m];
+    if(n == null || n < 0) n = lastKeptBefore[m];
+    if(n != null && n >= 0) out[n] = 1;
+  });
+  return Object.keys(out).map(Number).sort(function(a, b){ return a - b; });
+}
+/* does this stored entry's timing look estimated rather than real?
+   (flagged at import, all-zero starts, or an old untimed paste spread
+   in equal slices) — a timed plugin capture may replace such an
+   entry even over hand segmentation, because real s/e is the whole
+   point of 精听 */
+function dlEntryEstimated(entry){
+  if(!entry) return false;
+  if(entry.estimated) return true;
+  var frags = (entry.frags && entry.frags.length) ? entry.frags :
+              (entry.raw && entry.raw.length) ? entry.raw : (entry.list || []);
+  if(frags.length > 1 && frags.every(function(f){ return (+f.s || 0) === (+frags[0].s || 0); })) return true;
+  if(entry.src === "paste" && frags.length > 2 && entry.list &&
+     frags.length === entry.list.length){
+    var d0 = (+frags[0].e || 0) - (+frags[0].s || 0);
+    if(d0 > 0 && frags.every(function(f){
+      return Math.abs(((+f.e || 0) - (+f.s || 0)) - d0) < 0.01;
+    })) return true;
+  }
+  return false;
+}
+function pluginCleanSegments(segs){
+  var out = [], seen = {};
+  dlCleanCues(segs).forEach(function(c){
+    var key = c.s + "|" + c.e + "|" + c.t;
     if(seen[key]) return;
     seen[key] = 1;
-    out.push({ s:s, e:e, t:t });
+    out.push(c);
   });
-  out.sort(function(a, b){ return a.s - b.s || a.e - b.e; });
   return out;
 }
 function pluginCleanEntry(ytId, entry){
   if(!ytId || typeof ytId !== "string" || !entry || typeof entry !== "object") return null;
+  var info = dlCleanCuesInfo(entry.segments);
   var segs = pluginCleanSegments(entry.segments);
   if(!segs.length) return null;
   return { ytId:ytId, segments:segs,
     updatedAt:(entry.updatedAt != null && pluginCapTime(entry.updatedAt)) ? entry.updatedAt : 0,
+    estimated:!!(entry.estimated || info.estimated),
     source:"plugin" };
 }
 function pluginCleanMap(map){
@@ -2219,7 +2363,10 @@ function pluginCleanMap(map){
 }
 /* merge an incoming pluginCaptions map into state, per ytId, newer
    updatedAt wins (a tie keeps what this device already has, so two
-   devices holding the same capture never push at each other).
+   devices holding the same capture never push at each other) — with
+   one exception: a capture with real s/e timing always beats an
+   estimated-time one for the same video, whichever is newer, because
+   real timing is what makes the video 可精听 sentence by sentence.
    Returns the ytIds whose stored entry actually changed. */
 function pluginMergeCaptions(map){
   if(!state.pluginCaptions || typeof state.pluginCaptions !== "object" || Array.isArray(state.pluginCaptions)){
@@ -2230,8 +2377,11 @@ function pluginMergeCaptions(map){
   var incoming = pluginCleanMap(map);
   Object.keys(incoming).forEach(function(ytId){
     var cur = state.pluginCaptions[ytId];
-    if(!cur || pluginCapTime(incoming[ytId].updatedAt) > pluginCapTime(cur.updatedAt)){
-      state.pluginCaptions[ytId] = incoming[ytId];
+    var inc = incoming[ytId];
+    if(!cur || (cur.estimated && !inc.estimated) ||
+       (!(inc.estimated && !cur.estimated) &&
+        pluginCapTime(inc.updatedAt) > pluginCapTime(cur.updatedAt))){
+      state.pluginCaptions[ytId] = inc;
       changed.push(ytId);
     }
   });
@@ -2253,7 +2403,9 @@ function pluginCaptionFor(ytId){
   if(!ytId || typeof ytId !== "string") return null;
   var inState = pluginCleanEntry(ytId, (state.pluginCaptions || {})[ytId]);
   var inLocal = pluginLocalCaptions()[ytId] || null;
-  if(inLocal && (!inState || pluginCapTime(inLocal.updatedAt) > pluginCapTime(inState.updatedAt))){
+  if(inLocal && (!inState || (inState.estimated && !inLocal.estimated) ||
+     (!(inLocal.estimated && !inState.estimated) &&
+      pluginCapTime(inLocal.updatedAt) > pluginCapTime(inState.updatedAt)))){
     if(pluginMergeOne(ytId, inLocal)) saveProgress();
     return inLocal;
   }
@@ -2325,6 +2477,11 @@ function ensureReadDefaults(){
       var wdv = Math.max(0, +v.watchDays[wdk]||0);
       if(/^\d{4}-\d{2}-\d{2}$/.test(wdk) && wdv) v.watchDays[wdk]=wdv; else delete v.watchDays[wdk];
     }
+    /* 可精听 manual mark: true = she marked it, false = she explicitly
+       moved it out (overrides auto-inclusion), absent = automatic */
+    if(v.deepMark !== true && v.deepMark !== false) delete v.deepMark;
+    v.deepMarkAt = Math.max(0, +v.deepMarkAt || 0);
+    if(!v.deepMarkAt) delete v.deepMarkAt;
   });
   /* deep listening: progress records + the caption cache (recordings
      themselves live in IndexedDB and are never part of the snapshot) */
@@ -2348,22 +2505,32 @@ function ensureReadDefaults(){
   for(var dvk in state.vidSubs){
     var dvs = state.vidSubs[dvk];
     if(!dvs || !Array.isArray(dvs.list)){ delete state.vidSubs[dvk]; continue; }
-    var cleanCues = function(arr){
-      return arr.filter(function(s){ return s && typeof s.t==="string" && s.t.trim(); })
-        .map(function(s){
-          var cs = Math.max(0, +s.s||0), ce = +s.e||0;
-          return { s:cs, e:(ce>cs? ce : cs+2), t:s.t.replace(/\s+/g, " ").trim() };
-        });
-    };
-    dvs.list = cleanCues(dvs.list);
+    /* stored captions are cleaned on load too: timestamp TEXT inside
+       t is stripped, real s/e timing is kept, untimed cues get
+       word-count estimated times (flagged), and hand-set marks are
+       remapped if a timestamp-only fragment drops out */
+    var listInfo = dlCleanCuesInfo(dvs.list);
+    var rawInfo = Array.isArray(dvs.raw) && dvs.raw.length ? dlCleanCuesInfo(dvs.raw) : null;
+    var fragInfo = Array.isArray(dvs.frags) && dvs.frags.length ? dlCleanCuesInfo(dvs.frags) : null;
+    dvs.list = listInfo.cues;
     if(!dvs.list.length){ delete state.vidSubs[dvk]; continue; }
     dvs.src = (dvs.src==="paste" || dvs.src==="plugin")? dvs.src : "auto";
-    if(Array.isArray(dvs.raw)) dvs.raw = cleanCues(dvs.raw);
+    if(rawInfo && rawInfo.cues.length) dvs.raw = rawInfo.cues;
     else delete dvs.raw;
-    if(Array.isArray(dvs.frags)) dvs.frags = cleanCues(dvs.frags);
+    if(fragInfo && fragInfo.cues.length) dvs.frags = fragInfo.cues;
     else delete dvs.frags;
-    if(Array.isArray(dvs.marks)) dvs.marks = dvs.marks.filter(function(i){ return typeof i==="number" && isFinite(i) && i>=0; });
-    else delete dvs.marks;
+    if(Array.isArray(dvs.marks)){
+      var markInfo = (fragInfo && fragInfo.cues.length) ? fragInfo :
+                     (rawInfo && rawInfo.cues.length) ? rawInfo : listInfo;
+      dvs.marks = dlRemapMarks(
+        dvs.marks.filter(function(i){ return typeof i==="number" && isFinite(i) && i>=0; }),
+        markInfo.map);
+      if(!dvs.marks.length) delete dvs.marks;
+    } else delete dvs.marks;
+    var srcInfo = (fragInfo && fragInfo.cues.length) ? fragInfo :
+                  (rawInfo && rawInfo.cues.length) ? rawInfo : listInfo;
+    if(dvs.estimated || srcInfo.estimated) dvs.estimated = true;
+    else delete dvs.estimated;
     if(dvs.pluginUpdatedAt != null && !pluginCapTime(dvs.pluginUpdatedAt)) delete dvs.pluginUpdatedAt;
   }
   /* plugin captions: absent in older snapshots — default empty, and
@@ -2599,7 +2766,7 @@ window.addEventListener("storage", function(ev){
     else if(state.board === "vocab" && typeof renderVocab === "function") renderVocab();
     else if(state.board === "plan" && typeof renderPlanTodos === "function") renderPlanTodos();
     else if(state.board === "video" && typeof DL !== "undefined" && !DL.open && !(typeof VP !== "undefined" && VP.open) && typeof renderVidList === "function"){
-      renderVidStats(); renderVidList(); updateVidTab();
+      renderVidStats(); renderVidFilters(); renderVidList(); updateVidTab();
     }
   }
   if(((typeof DL !== "undefined" && DL.open) || (typeof VP !== "undefined" && VP.open)) && typeof vocabPaintTokens === "function") vocabPaintTokens();
@@ -4508,7 +4675,7 @@ var VID_CATS = { parent:"亲子场景", daily:"日常生活", other:"其他" };
 var VID_MONTH_GOAL = 2;
 var VIDLEARN_NOTE_DEFAULT = "点封面直接播放理解一遍：下方常显当前字幕句，点词查义保存到词汇；理解后进精听一句一句复述。播完自动记 1 遍，时长计入今日练习。";
 var vidPlayers = {}, vidPlaying = {}, vidPending = {}, vidTimers = {};
-var vidFilter = "all";   /* all | parent | daily | other — view state only, not saved */
+var vidFilter = "all";   /* all | deep （可精听） | parent | daily | other — view state only, not saved */
 var vidEditId = null;    /* myVideos id whose card is showing the edit form */
 
 function parseYTId(s){
@@ -4588,11 +4755,58 @@ function renderVidStats(){
     [voc.mastered+" 个", "已掌握词 · 估算词汇量"]
   ].map(function(s){ return '<div class="stat"><div class="sv" style="font-size:22px">'+s[0]+'</div><div class="sl">'+s[1]+'</div></div>'; }).join("");
 }
+/* ---- 可精听 category ----
+   A video is 可精听 when it can be listened to sentence by sentence:
+   the plugin has captured its captions, or captions are already
+   cached / hand-segmented （已断句） here, or she marked it by hand.
+   It overlaps the topic categories （亲子场景 / 日常生活 / 其他） rather
+   than replacing them, so the filter is its own tab. Manual marking
+   is tri-state on the video: deepMark true forces it in, false
+   explicitly moves it out even when it qualifies automatically,
+   absent means automatic. */
+function vidDeepAutoReason(v, localCaps){
+  if(!v) return "";
+  var sub = (state.vidSubs || {})[v.id];
+  if(sub && sub.marks && sub.marks.length && sub.list && sub.list.length) return "已断句";
+  var cap = (state.pluginCaptions || {})[v.vid] ||
+            (localCaps ? localCaps[v.vid] : null);
+  if(cap && cap.segments && cap.segments.length) return "插件字幕已抓到";
+  if(sub && sub.list && sub.list.length) return "有字幕";
+  var dst = (state.vidStudy || {})[v.id];
+  if(dst && (dst.doneCount > 0 || dst.pos > 0 || dst.passes > 0)) return "已在精听";
+  return "";
+}
+function vidIsDeep(v, localCaps){
+  if(!v) return false;
+  if(v.deepMark === true) return true;
+  if(v.deepMark === false) return false;
+  return !!vidDeepAutoReason(v, localCaps);
+}
+function toggleVidDeep(id){
+  var v = vidById(id); if(!v) return;
+  var localCaps = pluginLocalCaptions();
+  var auto = vidDeepAutoReason(v, localCaps);
+  if(vidIsDeep(v, localCaps)){
+    v.deepMark = false;
+    toast(auto ? "《"+v.title+"》已移出可精听（"+auto+"，点「标记可精听」可以恢复）"
+               : "已取消《"+v.title+"》的可精听标记");
+  } else {
+    v.deepMark = true;
+    toast("《"+v.title+"》已标记为可精听");
+  }
+  v.deepMarkAt = Date.now();
+  saveProgress();
+  renderVidFilters(); renderVidList();
+}
 function renderVidFilters(){
   var el = $("vidFilters"); if(!el) return;
-  var counts = { all:0, parent:0, daily:0, other:0 };
-  (state.myVideos||[]).forEach(function(v){ counts.all++; counts[v.cat]++; });
-  el.innerHTML = [["all","全部"],["parent","亲子场景"],["daily","日常生活"],["other","其他"]].map(function(f){
+  var counts = { all:0, deep:0, parent:0, daily:0, other:0 };
+  var localCaps = pluginLocalCaptions();
+  (state.myVideos||[]).forEach(function(v){
+    counts.all++; counts[v.cat]++;
+    if(vidIsDeep(v, localCaps)) counts.deep++;
+  });
+  el.innerHTML = [["all","全部"],["deep","可精听"],["parent","亲子场景"],["daily","日常生活"],["other","其他"]].map(function(f){
     return '<button class="subtab'+(vidFilter===f[0]?" on":"")+'" data-vidfilter="'+f[0]+'">'+f[1]+'（'+counts[f[0]]+'）</button>';
   }).join("");
 }
@@ -4635,9 +4849,15 @@ function vidStudySummary(){
   for(var k in vs){ nv++; nd += vs[k].doneCount||0; np += vs[k].passes||0; }
   return nv? (nv+" 个视频在精听 · 共完成 "+nd+" 句"+(np? " · 完整精听 "+np+" 遍" : "")) : "还没开始精听";
 }
-function vidCardHTML(v){
+function vidCardHTML(v, localCaps){
+  var deepAuto = vidDeepAutoReason(v, localCaps);
+  var deep = vidIsDeep(v, localCaps);
+  var deepChip = deep
+    ? ' <span class="chip learned">可精听'+(deepAuto ? " · "+deepAuto : " · 手动标记")+'</span>'
+    : (v.deepMark === false && deepAuto
+        ? ' <span class="chip">已手动移出可精听</span>' : "");
   var html = '<div class="item'+(v.learnedDate?" learned":"")+'" data-vidcard="'+v.id+'">'
-    + '<div class="songno">'+VID_CATS[v.cat]+'</div>'
+    + '<div class="songno">'+VID_CATS[v.cat]+deepChip+'</div>'
     + '<div class="en" style="font-size:20px" data-vidtitle="'+v.id+'">'+esc(v.title)+'</div>'
     + '<div class="vidwrap" id="vidwrap-'+v.id+'"><div class="animcover" data-vidcover="'+v.id+'" role="button" tabindex="0" aria-label="播放这个视频" style="background-image:url(\'https://i.ytimg.com/vi/'+v.vid+'/hqdefault.jpg\')"><span class="animplay" aria-hidden="true"></span></div></div>'
     + '<div class="vidnote" data-vlearnnote="'+v.id+'">'+VIDLEARN_NOTE_DEFAULT+'</div>'
@@ -4651,7 +4871,9 @@ function vidCardHTML(v){
   if(dst && (dst.doneCount>0 || dst.pos>0 || dst.passes>0 || (dst.totalSec||0)>0)){
     html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">精听：进行到第 '+(dst.pos+1)+' 句 · 已完成 '+dst.doneCount+' 句'+(dst.passes? ' · 完整精听 '+dst.passes+' 遍' : '')+((dst.totalSec||0)>0? ' · 精听累计 '+fmtDlTotal(dst.totalSec) : '')+'</div>';
   }
-  html += '<div class="vidcardbtns"><button class="mini-btn accent" data-vidplay="'+v.id+'">直接播放</button><button class="mini-btn" data-vidlisten="'+v.id+'">精听</button><button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
+  html += '<div class="vidcardbtns"><button class="mini-btn accent" data-vidplay="'+v.id+'">直接播放</button><button class="mini-btn" data-vidlisten="'+v.id+'">精听</button>'
+    + '<button class="mini-btn'+(deep?" on":"")+'" data-viddeep="'+v.id+'">'+(deep?"取消可精听":"标记可精听")+'</button>'
+    + '<button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
   if(vidEditId===v.id){
     html += '<div class="editbox open"><label>标题</label><input type="text" id="ved-title-'+v.id+'" value="'+escA(v.title)+'" />'
       + '<label>分类</label><select id="ved-cat-'+v.id+'" style="width:100%;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px">'
@@ -4665,10 +4887,15 @@ function renderVidList(){
   var box = $("vidList"), empty = $("vidEmpty");
   if(!box) return;
   teardownVidPlayers();
-  var list = (state.myVideos||[]).filter(function(v){ return vidFilter==="all" || v.cat===vidFilter; });
-  box.innerHTML = list.map(vidCardHTML).join("");
+  var localCaps = pluginLocalCaptions();
+  var list = (state.myVideos||[]).filter(function(v){
+    return vidFilter==="all" ||
+      (vidFilter==="deep" ? vidIsDeep(v, localCaps) : v.cat===vidFilter);
+  });
+  box.innerHTML = list.map(function(v){ return vidCardHTML(v, localCaps); }).join("");
   if(empty){
     if(!(state.myVideos||[]).length){ empty.textContent = "还没有添加视频。在上面的表单里粘贴一个 YouTube 链接，点「＋ 添加视频」，它就会出现在这里。"; empty.style.display = "block"; }
+    else if(!list.length && vidFilter==="deep"){ empty.textContent = "还没有可精听的视频。插件抓到字幕、或已经断好句的视频会自动归到这里；也可以在任意视频卡片上点「标记可精听」。"; empty.style.display = "block"; }
     else if(!list.length){ empty.textContent = "这个分类下还没有视频，换个分类看看，或在上面添加一个。"; empty.style.display = "block"; }
     else empty.style.display = "none";
   }
@@ -5115,10 +5342,11 @@ var DL_SEG_VER = 2;
    at the right time; a sentence's start/end are its first/last words. */
 function dlGroupCues(cues){
   var words = [];
-  (cues || []).slice().sort(function(a, b){ return (a.s||0) - (b.s||0); }).forEach(function(c){
-    var t = (c.t || "").replace(/\s+/g, " ").trim();
-    if(!t) return;
-    var ws = t.split(" "), s0 = c.s || 0, e0 = (c.e != null && c.e > s0)? c.e : s0 + 2;
+  /* clean first: timestamp text out of t, real s/e kept, missing
+     times estimated sequentially — sentences always carry timing */
+  dlCleanCues(cues).forEach(function(c){
+    var t = c.t;
+    var ws = t.split(" "), s0 = c.s || 0, e0 = (c.e != null && c.e > s0)? c.e : s0 + dlCueEstDur(t);
     var step = (e0 - s0) / ws.length;
     for(var i = 0; i < ws.length; i++) words.push({ w:ws[i], s:s0 + step*i, e:s0 + step*(i+1) });
   });
@@ -5150,8 +5378,8 @@ function dlParseJson3Cues(d){
     for(var j=0;j<ev.segs.length;j++) t += ev.segs[j].utf8 || "";
     t = t.replace(/\s+/g, " ").trim();
     if(!t) continue;
-    var s = (ev.tStartMs||0)/1000;
-    cues.push({ s:s, e:s + (ev.dDurationMs||2400)/1000, t:t });
+    var s = ev.tStartMs != null ? ev.tStartMs/1000 : null;
+    cues.push({ s:s, e:(s != null && ev.dDurationMs) ? s + ev.dDurationMs/1000 : null, t:t });
   }
   return cues;
 }
@@ -5167,7 +5395,12 @@ function dlFetchText(url, opts){
 function dlTryJson3(url){
   return dlFetchText(url).then(function(txt){
     if(!txt) return null;
-    try{ var cues = dlParseJson3Cues(JSON.parse(txt)); return cues.length? cues : null; }
+    try{
+      var info = dlCleanCuesInfo(dlParseJson3Cues(JSON.parse(txt)));
+      if(!info.cues.length) return null;
+      info.cues.estimated = info.estimated; /* in-memory flag for the entry */
+      return info.cues;
+    }
     catch(e){ return null; }
   });
 }
@@ -5236,17 +5469,32 @@ function dlFetchCaptions(vid){
    segmentation step again, with progress carried over by time. */
 function dlCapNoteFor(entry, segmented){
   var src = entry && entry.src;
-  if(src === "plugin") return segmented? "字幕来自插件抓取，断句是你手动断的" : "字幕来自插件抓取";
-  if(src === "paste") return segmented? "字幕是你粘贴的那份，断句是你手动断的" : "字幕是你粘贴的那份";
-  return segmented? "字幕来自上次抓取的缓存，断句是你手动断的" : "字幕是自动从 YouTube 抓取的";
+  var note;
+  if(src === "plugin") note = segmented? "字幕来自插件抓取，断句是你手动断的" : "字幕来自插件抓取";
+  else if(src === "paste") note = segmented? "字幕是你粘贴的那份，断句是你手动断的" : "字幕是你粘贴的那份";
+  else note = segmented? "字幕来自上次抓取的缓存，断句是你手动断的" : "字幕是自动从 YouTube 抓取的";
+  if(dlEntryEstimated(entry)){
+    note += " · 这份字幕没有时间戳，句子时间是按字数估算的，逐句播放可能和画面对不准";
+  }
+  return note;
 }
 function dlSameCues(a, b){
   return JSON.stringify(pluginCleanSegments(a)) === JSON.stringify(pluginCleanSegments(b));
 }
-/* adopt the plugin captions for this video into its vidSubs entry.
-   Returns true when the entry now holds the plugin captions (freshly
-   adopted or already there), false when there are none — or when she
-   already hand-segmented a fetched/pasted copy, which wins. */
+function dlSameCueTexts(a, b){
+  var ta = dlCleanCues(a).map(function(c){ return c.t; });
+  var tb = dlCleanCues(b).map(function(c){ return c.t; });
+  return ta.length > 0 && JSON.stringify(ta) === JSON.stringify(tb);
+}
+/* adopt the plugin captions for this video into its vidSubs entry,
+   segments' s/e carried in full as the fragment timing. Returns true
+   when the entry now holds usable captions (freshly adopted or
+   already there), false when there are none — or when she already
+   hand-segmented a timed fetched/pasted copy, which wins. The one
+   exception: a hand-segmented copy whose times are only estimated
+   (untimed paste) does NOT block a timed plugin capture, because
+   without real s/e she cannot listen sentence by sentence at all;
+   she re-segments the timed copy (one tap 按句号断句） instead. */
 function dlPreparePluginCaptions(id, v){
   if(!id || !v || !v.vid) return false;
   var cap = pluginCaptionFor(v.vid);
@@ -5254,12 +5502,27 @@ function dlPreparePluginCaptions(id, v){
   if(!state.vidSubs || typeof state.vidSubs !== "object") state.vidSubs = {};
   var cur = state.vidSubs[id];
   var hasMarks = !!(cur && cur.marks && cur.marks.length && dlSegFrags(cur).length);
-  if(hasMarks && cur.src !== "plugin") return false;
+  if(hasMarks && cur.src !== "plugin" && !(dlEntryEstimated(cur) && !cap.estimated)) return false;
+  if(hasMarks && cap.estimated && !dlEntryEstimated(cur)) return true; /* keep her timed segmentation */
   if(cur && cur.src === "plugin" && dlSameCues(dlSegFrags(cur), cap.segments)){
-    if(pluginCapTime(cur.pluginUpdatedAt) !== pluginCapTime(cap.updatedAt)){
+    if(pluginCapTime(cur.pluginUpdatedAt) !== pluginCapTime(cap.updatedAt) ||
+       !!cur.estimated !== !!cap.estimated){
       cur.pluginUpdatedAt = cap.updatedAt;
+      if(cap.estimated) cur.estimated = true; else delete cur.estimated;
       saveProgress();
     }
+    return true;
+  }
+  /* same fragment texts, fresher timing: refresh s/e under her marks
+     instead of forcing a re-segmentation */
+  if(hasMarks && dlSameCueTexts(dlSegFrags(cur), cap.segments)){
+    cur.src = "plugin";
+    cur.raw = cap.segments;
+    cur.frags = cap.segments;
+    cur.list = dlBuildFromMarks(cap.segments, dlMarksObj(cur.marks));
+    cur.pluginUpdatedAt = cap.updatedAt;
+    if(cap.estimated) cur.estimated = true; else delete cur.estimated;
+    saveProgress();
     return true;
   }
   var list = dlGroupCues(cap.segments);
@@ -5268,6 +5531,7 @@ function dlPreparePluginCaptions(id, v){
   var at = new Date(pluginCapTime(cap.updatedAt) || Date.now()).toISOString();
   state.vidSubs[id] = { src:"plugin", at:at, segAt:at, v:DL_SEG_VER,
     raw:cap.segments, frags:cap.segments, list:list, pluginUpdatedAt:cap.updatedAt };
+  if(cap.estimated) state.vidSubs[id].estimated = true;
   markRevived("vidSubs:" + id);
   if(oldList && JSON.stringify(oldList) !== JSON.stringify(list)){
     var st = dlStudyRec(id);
@@ -5303,6 +5567,15 @@ function pluginHandleExternalCaptions(detail){
   if(typeof VP !== "undefined" && VP.open && VP.video &&
      changed.indexOf(VP.video.vid) >= 0 && VP.capState !== "ready"){
     vpLoadCaptions(VP.vidId);
+    return;
+  }
+  /* captions just landed for a listed video: it auto-joins 可精听，
+     so refresh the filter counts and cards when the list is showing */
+  var vv = $("vidView");
+  if(vv && vv.style.display !== "none" &&
+     !(typeof DL !== "undefined" && DL.open) &&
+     !(typeof VP !== "undefined" && VP.open)){
+    renderVidFilters(); renderVidList();
   }
 }
 function dlParseTimeStr(s){
@@ -5310,14 +5583,43 @@ function dlParseTimeStr(s){
   for(var i=0;i<p.length;i++) v = v*60 + (parseFloat(p[i])||0);
   return v;
 }
-/* Paste fallback parser: SRT/VTT cue ranges win; then lines carrying a
-   leading timestamp; timed cues go through the same sentence-boundary
+/* Split one pasted line at inline timestamp anchors, keeping each
+   anchor as timing DATA (not text): "0:01 Hello. [0:05] How are
+   you?" → [{s:1,t:"Hello."},{s:5,t:"How are you?"}]. A timestamp
+   alone on a line yields {s, t:""} and the following lines fill it.
+   A real clock time the sentence talks about ("at 3:30") is not an
+   anchor. Leading text before the first anchor gets s:null. */
+function dlSplitInlineTimed(line){
+  var re = /(^|[\s.!?…。])[\[\(【]?\s*(\d{1,3}:[0-5]\d(?::[0-5]\d)?(?:[.,]\d+)?)\s*[\]\)】]?(?=$|\s|[A-Z])/g;
+  var parts = [], lastEnd = 0, curS = null, m;
+  while((m = re.exec(line)) !== null){
+    var isThreePart = m[2].split(":").length > 2;
+    if(!isThreePart){
+      var before = line.slice(0, m.index).trim();
+      var last = (before.match(/([A-Za-z']+)$/) || [])[1] || "";
+      if(/^(at|around|about|by|until|till|from|to|before|after|is|was|time)$/i.test(last)) continue;
+    }
+    parts.push({ s:curS, t:line.slice(lastEnd, m.index + m[1].length) });
+    curS = dlParseClockText(m[2]);
+    lastEnd = m.index + m[0].length;
+  }
+  parts.push({ s:curS, t:line.slice(lastEnd) });
+  return parts.filter(function(p){ return p.s != null || p.t.trim(); });
+}
+/* Paste fallback parser. Timing found in the paste is kept as data:
+   SRT/VTT cue ranges win; then timestamp anchors (line-leading,
+   timestamp-alone lines from a YouTube transcript copy, or inline
+   between sentences) become each fragment's start, its end the next
+   fragment's start. Timed cues go through the same sentence-boundary
    grouping as fetched captions and are returned as `raw` too, so the
-   cache can re-split them later. Otherwise plain text is split into
-   sentences (an over-long unpunctuated run is chunked by word count)
-   and spread evenly over the video duration (dur<=0 → a nominal 5s
-   per sentence; the user advances by hand either way).
-   Returns { list, raw } — raw is null for the plain-text path. */
+   cache can re-split them later.
+   Plain text with NO timestamps cannot be aligned to the picture, so
+   it is split into sentences and given estimated times proportional
+   to each sentence's word count over the video duration (or a normal
+   speaking rate when the duration is unknown), flagged estimated —
+   the UI says plainly that per-sentence playback may not line up and
+   a timed/plugin subtitle is the accurate route.
+   Returns { list, raw, estimated } — raw is null for plain text. */
 function dlParsePasted(text, dur){
   text = String(text || "");
   var re = /((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?)\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?)/g, m, matches = [];
@@ -5331,22 +5633,46 @@ function dlParsePasted(text, dur){
       var t = text.slice(mm.from, end).split(/\r?\n/).filter(function(ln){
         var s = ln.trim();
         return s && !/^\d+$/.test(s) && s !== "WEBVTT";
-      }).join(" ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      }).join(" ").replace(/<[^>]+>/g, " ");
+      t = dlStripTimestampText(t);
       if(t) cues.push({ s:mm.s, e:mm.e, t:t });
     });
-    if(cues.length) return { list:dlGroupCues(cues), raw:cues };
+    if(cues.length){
+      var clean = dlCleanCues(cues);
+      return { list:dlGroupCues(clean), raw:clean, estimated:false };
+    }
   }
-  var lines = text.split(/\r?\n/), timed = [], plain = [];
-  lines.forEach(function(ln){
-    var mm2 = /^\s*\[?((?:\d{1,2}:)?\d{1,2}:\d{2})\]?\s*(.+)$/.exec(ln);
-    if(mm2) timed.push({ s:dlParseTimeStr(mm2[1]), t:mm2[2].trim() });
-    else if(ln.trim()) plain.push(ln.trim());
+  var timed = [], plain = [];
+  text.split(/\r?\n/).forEach(function(ln){
+    var trimmed = ln.trim();
+    if(!trimmed || trimmed === "WEBVTT" || /^\d+$/.test(trimmed)) return;
+    dlSplitInlineTimed(ln).forEach(function(p){
+      var t = dlStripTimestampText(p.t.replace(/<[^>]+>/g, " "));
+      if(p.s != null){
+        timed.push({ s:p.s, t:t });
+      } else if(t){
+        if(timed.length){
+          var lastCue = timed[timed.length - 1];
+          lastCue.t = lastCue.t ? lastCue.t + " " + t : t;
+        } else plain.push(t);
+      }
+    });
   });
-  if(timed.length >= 2){
-    timed.forEach(function(c, i){ c.e = i+1 < timed.length? timed[i+1].s : c.s + 4; });
-    return { list:dlGroupCues(timed), raw:timed };
+  var timedCues = timed.filter(function(c){ return c.t; });
+  var monotonic = timedCues.length >= 2 &&
+    timedCues[timedCues.length - 1].s > timedCues[0].s &&
+    timedCues.every(function(c, i){ return i === 0 || c.s >= timedCues[i - 1].s; });
+  if(monotonic){
+    if(plain.length) timedCues[0].t = plain.join(" ") + " " + timedCues[0].t;
+    timedCues.forEach(function(c, i){
+      c.e = i + 1 < timedCues.length && timedCues[i + 1].s > c.s
+        ? timedCues[i + 1].s : c.s + dlCueEstDur(c.t);
+    });
+    var cleanTimed = dlCleanCues(timedCues);
+    return { list:dlGroupCues(cleanTimed), raw:cleanTimed, estimated:false };
   }
-  var joined = timed.length? timed.map(function(c){ return c.t; }).join(" ") : plain.join(" ");
+  var joined = dlStripTimestampText(
+    plain.concat(timedCues.map(function(c){ return c.t; })).join(" "));
   var parts = joined.match(/[^.!?…]+[.!?…]*["'”’)]?\s*/g) || [];
   var sents = parts.map(function(x){ return x.trim(); }).filter(Boolean);
   if(!sents.length && joined.trim()) sents = [joined.trim()];
@@ -5359,9 +5685,21 @@ function dlParsePasted(text, dur){
     else for(var i = 0; i < ws.length; i += 28) chunked.push(ws.slice(i, i + 28).join(" "));
   });
   sents = chunked;
-  var total = dur && dur > 10? dur : sents.length * 5;
-  var each = total / Math.max(1, sents.length);
-  return { list:sents.map(function(t, i){ return { s:i*each, e:(i+1)*each, t:t }; }), raw:null };
+  if(!sents.length) return { list:[], raw:null, estimated:true };
+  /* estimated timing by word count: a long sentence gets a long slot,
+     a short one a short slot (+1 word of pause between sentences) */
+  var weights = sents.map(function(t){ return dlCueWordCount(t) + 1; });
+  var totalWeight = weights.reduce(function(a, b){ return a + b; }, 0);
+  var totalWords = sents.reduce(function(a, t){ return a + dlCueWordCount(t); }, 0);
+  var total = dur && dur > 10 ? dur : Math.max(totalWords * 0.42, sents.length * 1.5);
+  var acc = 0;
+  var list = sents.map(function(t, i){
+    var s = total * acc / totalWeight;
+    acc += weights[i];
+    var e = total * acc / totalWeight;
+    return { s:s, e:Math.max(e, s + 0.8), t:t };
+  });
+  return { list:list, raw:null, estimated:true };
 }
 
 /* ---- progress carry-over when a cached list is re-split ----
@@ -5465,15 +5803,25 @@ function dlSegFrags(entry){
 function dlMarksObj(arr){ var o = {}; (arr || []).forEach(function(i){ o[i] = 1; }); return o; }
 function dlMarksArr(o){ return Object.keys(o || {}).map(Number).sort(function(a, b){ return a - b; }); }
 function dlBuildFromMarks(frags, marks){
+  /* clean first (timestamp text out, s/e kept, missing times
+     estimated), remapping marks if a fragment drops out; each
+     sentence then spans its first fragment's s to its last one's e */
+  var info = dlCleanCuesInfo(frags || []);
+  var clean = info.cues;
+  var cleanMarks = dlMarksObj(dlRemapMarks(dlMarksArr(marks || {}), info.map));
   var out = [], cur = null;
-  (frags || []).forEach(function(f, i){
-    var t = (f.t || "").replace(/\s+/g, " ").trim();
-    if(!t) return;
-    if(!cur) cur = { s:f.s || 0, e:(f.e != null? f.e : f.s || 0), t:t };
-    else { cur.t += " " + t; if((f.e || 0) > cur.e) cur.e = f.e || 0; }
-    if(marks[i] || i === frags.length - 1){ out.push(cur); cur = null; }
+  clean.forEach(function(f, i){
+    if(!cur) cur = { s:f.s || 0, e:(f.e != null? f.e : f.s || 0), t:f.t };
+    else { cur.t += " " + f.t; if((f.e || 0) > cur.e) cur.e = f.e || 0; }
+    if(cleanMarks[i] || i === clean.length - 1){
+      if(cur.e <= cur.s) cur.e = cur.s + dlCueEstDur(cur.t);
+      out.push(cur); cur = null;
+    }
   });
-  if(cur) out.push(cur);
+  if(cur){
+    if(cur.e <= cur.s) cur.e = cur.s + dlCueEstDur(cur.t);
+    out.push(cur);
+  }
   return out;
 }
 /* Prefill: the fragment each auto-grouped sentence ends in. A boundary
@@ -5506,8 +5854,10 @@ function dlAutoMarks(frags, sentences){
    for auto captions) are left untouched rather than collapsed into
    one giant sentence. */
 function dlSplitFragByPunct(f){
-  var t = (f.t || "").replace(/\s+/g, " ").trim();
-  if(!t) return [f];
+  var clean = dlCleanCues([f]);
+  if(!clean.length) return [];
+  f = clean[0];
+  var t = f.t;
   var re = /[.!?]+["'”’)\]]*(?=\s|$)/g, pieces = [], start = 0, m;
   while((m = re.exec(t)) !== null){
     var end = m.index + m[0].length;
@@ -5518,7 +5868,7 @@ function dlSplitFragByPunct(f){
   if(start < t.length) pieces.push({ a:start, b:t.length, t:t.slice(start).trim() });
   pieces = pieces.filter(function(p){ return p.t; });
   if(pieces.length <= 1) return [f];
-  var s0 = f.s || 0, e0 = (f.e != null && f.e > s0)? f.e : s0;
+  var s0 = f.s || 0, e0 = (f.e != null && f.e > s0)? f.e : s0 + dlCueEstDur(t);
   return pieces.map(function(p){
     return { s:s0 + (e0 - s0) * p.a / t.length,
              e:s0 + (e0 - s0) * p.b / t.length, t:p.t };
@@ -5526,14 +5876,21 @@ function dlSplitFragByPunct(f){
 }
 function dlSegByPunct(){
   var seg = DL.seg; if(!seg) return;
+  /* clean once more before segmenting: timestamp text out of the
+     fragments, their s/e timing kept (estimated only if absent) */
+  var info = dlCleanCuesInfo(seg.frags);
+  if(info.estimated) seg.estimated = true;
   var frags = [], marks = {}, ends = 0;
-  seg.frags.forEach(function(f){
+  info.cues.forEach(function(f){
     dlSplitFragByPunct(f).forEach(function(p){
       frags.push(p);
       if(/[.!?]["'”’)\]]*$/.test((p.t || "").trim())){ marks[frags.length - 1] = 1; ends++; }
     });
   });
   if(!ends){
+    seg.frags = frags;
+    seg.marks = dlMarksObj(dlRemapMarks(dlMarksArr(seg.marks), info.map));
+    dlRenderSeg();
     dlSetStatus("这份字幕里没有句号（. ? !），没法按句号断句，还是原来的断法——点某一段手动标句末，或者点「恢复自动断句」。");
     return;
   }
@@ -5543,23 +5900,72 @@ function dlSegByPunct(){
   var entry = state.vidSubs && state.vidSubs[DL.vidId];
   seg.auto = dlAutoMarks(frags, entry? entry.list : []); /* indices shift if fragments split; keep 恢复自动断句 aligned */
   dlRenderSeg();
-  dlSetStatus("已按句号（. ? !）断好，共 " + dlBuildFromMarks(frags, marks).length + " 句，每句的时间是首段开始到末段结束。不对的地方点着改：点一段 = 句末，再点一次取消（像 Mr. 这种误断，点掉句末标记就合并回去了）。改完点「断句完成，开始精听」。");
+  dlSetStatus("已按句号（. ? !）断好，共 " + dlBuildFromMarks(frags, marks).length + " 句，每句从首段的开始时间播到末段的结束时间" +
+    (seg.estimated ? "（这份字幕没有时间戳，时间是按字数估算的，可能和画面对不准）" : "") +
+    "。不对的地方点着改：点一段 = 句末，再点一次取消（像 Mr. 这种误断，点掉句末标记就合并回去了）。改完点「断句完成，开始精听」。");
 }
 function dlOpenSeg(fromMain){
   var entry = state.vidSubs && state.vidSubs[DL.vidId];
   if(!entry) return;
-  var frags = dlSegFrags(entry);
+  var rawFrags = dlSegFrags(entry);
+  if(!rawFrags.length) return;
+  /* stored captions are cleaned when segmentation opens too:
+     timestamp text stripped, real s/e kept, missing times estimated
+     by word count — and the cleaned fragments are saved back, with
+     her marks remapped, so the fix sticks */
+  var info = dlCleanCuesInfo(rawFrags);
+  var frags = info.cues;
   if(!frags.length) return;
-  var auto = dlAutoMarks(frags, entry.list);
-  var marks = (entry.marks && entry.marks.length)? dlMarksObj(entry.marks) : auto;
-  DL.seg = { frags:frags, marks:marks, auto:auto, fromMain:!!fromMain };
-  DL.capNote = dlCapNoteFor(entry, !!(entry.marks && entry.marks.length));
+  /* an old untimed paste was spread in equal slices per sentence:
+     reallocate the same span by word count so long sentences get
+     long slots and short ones short slots */
+  if(entry.src === "paste" && frags.length > 2 && entry.list &&
+     frags.length === entry.list.length){
+    var d0 = frags[0].e - frags[0].s;
+    if(d0 > 0 && frags.every(function(f){ return Math.abs((f.e - f.s) - d0) < 0.01; })){
+      var spanS = frags[0].s, span = frags[frags.length - 1].e - spanS;
+      var wts = frags.map(function(f){ return dlCueWordCount(f.t) + 1; });
+      var wTotal = wts.reduce(function(a, b){ return a + b; }, 0), wAcc = 0;
+      frags = frags.map(function(f, i){
+        var s = spanS + span * wAcc / wTotal;
+        wAcc += wts[i];
+        var e = spanS + span * wAcc / wTotal;
+        return { s:s, e:Math.max(e, s + 0.8), t:f.t };
+      });
+      entry.estimated = true;
+    }
+  }
+  var estimated = !!(entry.estimated || info.estimated || dlEntryEstimated(entry));
+  var savedMarks = (entry.marks && entry.marks.length)
+    ? dlRemapMarks(entry.marks, info.map) : null;
+  var changed = JSON.stringify(frags) !== JSON.stringify(rawFrags) ||
+    (savedMarks && JSON.stringify(savedMarks) !== JSON.stringify(entry.marks)) ||
+    estimated !== !!entry.estimated;
+  if(changed){
+    entry.frags = frags;
+    if(savedMarks && savedMarks.length){
+      entry.marks = savedMarks;
+      entry.list = dlBuildFromMarks(frags, dlMarksObj(savedMarks));
+    } else if(entry.list && entry.list.length === frags.length &&
+              dlSameCueTexts(entry.list, frags)){
+      entry.list = frags;
+    }
+    if(estimated) entry.estimated = true; else delete entry.estimated;
+    saveProgress();
+  }
+  var auto = dlAutoMarks(frags, dlCleanCues(entry.list || []));
+  var marks = (savedMarks && savedMarks.length)? dlMarksObj(savedMarks) : auto;
+  DL.seg = { frags:frags, marks:marks, auto:auto, fromMain:!!fromMain, estimated:estimated };
+  DL.capNote = dlCapNoteFor(entry, !!(savedMarks && savedMarks.length));
   dlPause();
   $("dlMain").style.display = "none";
   $("dlPaste").style.display = "none";
   $("dlSeg").style.display = "";
   dlRenderSeg();
   dlSetStatus((entry.src === "plugin"? "字幕来自插件抓取，不用再粘贴。" : "") +
+    (estimated
+      ? "这份字幕没有时间戳，左边的时间是按字数估算的，逐句播放可能和画面对不准；用插件抓字幕或粘贴带时间戳的字幕，就能准确一句一句听。"
+      : "每小段左边是它在视频里的开始时间，断好的句子会从首段开始播到末段结束。") +
     "先断句，断完再精听：点「按句号断句」只按 . ? ! 合并成完整句，或者点某一段手动标句末（再点一次取消）。下面能实时看到断好的句子。");
   var sv = $("dlSeg");
   if(sv && sv.scrollIntoView) sv.scrollIntoView({ behavior:"smooth", block:"start" });
@@ -5584,7 +5990,8 @@ function dlRenderSeg(){
     ph += '<div class="dlseg-sent"><span class="dlseg-no">' + (i+1) + '.</span><span class="dlseg-stxt">' + esc(s.t) + '</span><span class="dlseg-dur">' + fmtClock(s.s) + "–" + fmtClock(s.e) + " · " + Math.max(1, Math.round(s.e - s.s)) + ' 秒</span></div>';
   });
   $("dlSegPreview").innerHTML = ph || '<div class="dlseg-sent">还没有句子</div>';
-  $("dlSegCount").textContent = "共 " + seg.frags.length + " 小段 · 现在断成 " + sents.length + " 句";
+  $("dlSegCount").textContent = "共 " + seg.frags.length + " 小段 · 现在断成 " + sents.length + " 句" +
+    (seg.estimated ? " · 时间为按字数估算" : " · 时间来自字幕");
 }
 function dlSegDone(){
   var seg = DL.seg; if(!seg) return;
@@ -5598,6 +6005,7 @@ function dlSegDone(){
   entry.frags = seg.frags;
   entry.marks = dlMarksArr(seg.marks);
   entry.list = newList;
+  if(seg.estimated) entry.estimated = true; else delete entry.estimated;
   entry.v = DL_SEG_VER;
   entry.segAt = new Date().toISOString(); /* when she last hand-segmented; decides whose 断句 wins a merge */
   DL.seg = null;
@@ -5607,7 +6015,9 @@ function dlSegDone(){
   saveProgress();
   DL.capNote = dlCapNoteFor(entry, true);
   dlUseSentences(newList);
-  dlSetStatus("断句保存好了，共 " + newList.length + " 句，精听就按你断的句子一句一句播。" + (hadProgress? "之前的精听进度按时间对上了，接着第 " + (DL.idx+1) + " 句听，录音也跟着对上了。" : "从第 1 句开始：先听，用自己的话复述，再看原句对照。"));
+  dlSetStatus("断句保存好了，共 " + newList.length + " 句，精听就按你断的句子一句一句播，每句从它的开始时间播到结束时间自动停。" +
+    (entry.estimated ? "这份字幕没有时间戳，时间是按字数估算的，可能和画面对不准；插件抓到带时间的字幕后会换成准确时间。" : "") +
+    (hadProgress? "之前的精听进度按时间对上了，接着第 " + (DL.idx+1) + " 句听，录音也跟着对上了。" : "从第 1 句开始：先听，用自己的话复述，再看原句对照。"));
 }
 function dlSegCancel(){
   var fromMain = !!(DL.seg && DL.seg.fromMain);
@@ -5624,7 +6034,13 @@ function dlSegCancel(){
 
 /* ---- session ---- */
 function dlUseSentences(list){
-  DL.sentences = list;
+  /* sentences always carry s/e here (cleaned/estimated upstream);
+     clean once more so a stored list can never reach playback
+     without timing or with timestamp text inside */
+  DL.sentences = dlCleanCues(list);
+  list = DL.sentences;
+  var entry = state.vidSubs && state.vidSubs[DL.vidId];
+  DL.estimated = dlEntryEstimated(entry);
   if(DL.idx >= list.length) DL.idx = 0;
   if(DL.pendingVocabJump){
     var pj = DL.pendingVocabJump; DL.pendingVocabJump = null;
@@ -5671,9 +6087,10 @@ function dlFetchAndUse(){
       if(!state.vidSubs) state.vidSubs = {};
       var fetchAt = new Date().toISOString();
       state.vidSubs[id] = { src:"auto", at:fetchAt, segAt:fetchAt, v:DL_SEG_VER, raw:cues, frags:cues, list:list };
+      if(cues.estimated) state.vidSubs[id].estimated = true;
       markRevived("vidSubs:"+id);
       saveProgress();
-      DL.capNote = "字幕是自动从 YouTube 抓取的";
+      DL.capNote = dlCapNoteFor(state.vidSubs[id], false);
       dlOpenSeg(false);
     } else {
       dlSetStatus("自动抓字幕没成功（可能被 YouTube 拦住，或者这个视频没有英文字幕）。播放器可以照常看；要逐句精听，可以先用插件在 YouTube 打开这个视频抓字幕，回来打开精听会自动用它；或者用下面的粘贴字幕兜底——在 YouTube 打开这个视频的文字稿，复制全文粘进来就行。");
@@ -5813,7 +6230,7 @@ function dlRenderSentence(){
   var doneN = Object.keys(st.done || {}).length;
   $("dlProg").innerHTML = "精听进度：<b>第 " + (DL.idx+1) + " / " + list.length + " 句</b> · 已完成 <b>" + doneN + "</b> 句 · 完整精听 <b>" + (st.passes||0) + "</b> 遍";
   $("dlIdxLabel").textContent = "第 " + (DL.idx+1) + " 句" + (st.done[DL.idx]? " · 这句已完成" : "");
-  $("dlTimeLabel").textContent = cur? (fmtClock(cur.s) + " – " + fmtClock(cur.e)) : "";
+  $("dlTimeLabel").textContent = cur? (fmtClock(cur.s) + " – " + fmtClock(cur.e) + (DL.estimated ? " · 估算时间" : "")) : "";
   var tx = $("dlText");
   if(DL.showText && cur){
     /* the revealed sentence is tap-a-word: every English word is a button
@@ -5899,11 +6316,15 @@ function dlBumpPlayCount(){
   saveProgress();
   dlRenderPlayCount();
 }
+/* per-sentence playback: seek to the sentence's start s, play, and
+   dlWatchTick pauses the moment the playhead reaches its end e */
 function dlPlaySentence(isLoop){
   var cur = (DL.sentences || [])[DL.idx];
   if(!cur || !DL.player) return;
+  if(!(cur.e > cur.s)) cur.e = cur.s + dlCueEstDur(cur.t);
   if(!isLoop) DL.loops = 0;
   DL.wantLoop = DL.mode === "repeat";
+  DL.playStartedAt = Date.now();
   try{
     DL.player.seekTo(Math.max(0, cur.s + 0.01), true);
     DL.player.setPlaybackRate(DL.rate || 1);
@@ -5918,7 +6339,13 @@ function dlWatchTick(){
   if(!cur) return;
   var t;
   try{ t = DL.player.getCurrentTime(); }catch(e){ return; }
-  if(typeof t === "number" && t >= cur.e - 0.05) dlSentenceEnd();
+  if(typeof t !== "number" || !isFinite(t)) return;
+  /* right after a seek the playhead may still report the previous
+     position, far past this sentence's end — that is not the sentence
+     finishing, so give the seek a moment to land before pausing */
+  if(t >= cur.e - 0.05 && t - cur.e > 2 &&
+     DL.playStartedAt && Date.now() - DL.playStartedAt < 1500) return;
+  if(t >= cur.e - 0.05) dlSentenceEnd();
 }
 function dlSentenceEnd(){
   DL.playing = false;
@@ -6147,12 +6574,13 @@ $("dlPasteGo").addEventListener("click", function(){
   var pasteAt = new Date().toISOString();
   var entry = { src:"paste", at:pasteAt, segAt:pasteAt, v:DL_SEG_VER, list:list };
   if(parsed.raw) entry.raw = parsed.raw;
+  if(parsed.estimated) entry.estimated = true;
   entry.frags = (parsed.raw && parsed.raw.length)? parsed.raw : list;
   state.vidSubs[DL.vidId] = entry;
   markRevived("vidSubs:"+DL.vidId);
   DL.idx = 0;
   saveProgress();
-  DL.capNote = "字幕是你粘贴的那份";
+  DL.capNote = dlCapNoteFor(entry, false);
   dlOpenSeg(false);
 });
 $("dlRetryCap").addEventListener("click", function(){ $("dlPaste").style.display = "none"; dlFetchAndUse(); });
@@ -6254,9 +6682,9 @@ function vpSentencesFromEntry(entry){
   if(entry.marks && entry.marks.length && dlSegFrags(entry).length){
     return dlBuildFromMarks(dlSegFrags(entry), dlMarksObj(entry.marks));
   }
-  if(entry.v === DL_SEG_VER) return entry.list;
+  if(entry.v === DL_SEG_VER) return dlCleanCues(entry.list);
   var regrouped = dlGroupCues((entry.raw && entry.raw.length) ? entry.raw : entry.list);
-  return regrouped && regrouped.length ? regrouped : entry.list;
+  return regrouped && regrouped.length ? regrouped : dlCleanCues(entry.list);
 }
 function vpRenderSub(){
   var tx = $("vpText"), label = $("vpIdxLabel"), time = $("vpTimeLabel");
@@ -6318,6 +6746,7 @@ function vpLoadCaptions(id){
       : (cached.src === "plugin"
           ? "字幕来自插件抓取（还没手动断句，进精听时会先让你断句）"
           : (cached.src === "paste" ? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存"));
+    if(dlEntryEstimated(cached)) VP.capNote += " · 这份字幕没有时间戳，句子时间是按字数估算的，可能和画面对不准";
     vpCapReady();
     return;
   }
@@ -6334,6 +6763,7 @@ function vpLoadCaptions(id){
       if(!state.vidSubs) state.vidSubs = {};
       var at = new Date().toISOString();
       state.vidSubs[id] = { src:"auto", at:at, segAt:at, v:DL_SEG_VER, raw:cues, frags:cues, list:fetched };
+      if(cues.estimated) state.vidSubs[id].estimated = true;
       markRevived("vidSubs:" + id);
       saveProgress();
       VP.sentences = fetched;
@@ -7184,6 +7614,13 @@ function progressMergeFrom(srcSnap){
     cur.title = win.title || cur.title;
     cur.cat = win.cat || cur.cat;
     cur.updatedAt = Math.max(mgNum(cur.updatedAt), mgNum(v.updatedAt)) || cur.updatedAt;
+    /* 可精听 manual mark: the newer explicit mark/unmark wins, so a
+       manual move-out on one device is not undone by the other */
+    if(mgNum(v.deepMarkAt) > mgNum(cur.deepMarkAt)){
+      if(v.deepMark === true || v.deepMark === false) cur.deepMark = v.deepMark;
+      else delete cur.deepMark;
+      cur.deepMarkAt = mgNum(v.deepMarkAt);
+    }
   });
 
   /* vocabulary + 精听： the merges that already existed */
@@ -10217,6 +10654,8 @@ document.addEventListener("click", function(e){
   if(vidLearnBtn){ toggleVidLearned(vidLearnBtn.dataset.vidlearn); return; }
   var vidFilterBtn = e.target.closest("[data-vidfilter]");
   if(vidFilterBtn){ vidFilter = vidFilterBtn.dataset.vidfilter; renderVidFilters(); renderVidList(); return; }
+  var vidDeepBtn = e.target.closest("[data-viddeep]");
+  if(vidDeepBtn){ toggleVidDeep(vidDeepBtn.dataset.viddeep); return; }
   var vidEditBtn = e.target.closest("[data-videdit]");
   if(vidEditBtn){ vidEditId = vidEditBtn.dataset.videdit; renderVidList(); return; }
   var vidSaveBtn = e.target.closest("[data-vidsave]");
