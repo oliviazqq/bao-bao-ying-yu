@@ -1116,7 +1116,7 @@
         </div>
         <div id="dlPaste" style="display:none">
           <div style="font-weight:700;margin-top:14px">粘贴字幕（兜底）</div>
-          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">自动抓字幕没成功时用这个：在 YouTube 打开这个视频的文字稿 / 字幕，复制全文粘到下面，工具会帮你切成一句一句。带时间戳的（SRT、VTT，或每行前面有 0:05 这种时间）会按时间对齐；没有时间戳就按视频时长平均分段，精听时用「上一句 / 下一句」手动推进即可。</p>
+          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">插件抓到过这个视频的字幕时，精听会自动用它，不用粘贴。没有插件字幕、自动抓也没成功时用这个兜底：在 YouTube 打开这个视频的文字稿 / 字幕，复制全文粘到下面，工具会帮你切成一句一句。带时间戳的（SRT、VTT，或每行前面有 0:05 这种时间）会按时间对齐；没有时间戳就按视频时长平均分段，精听时用「上一句 / 下一句」手动推进即可。</p>
           <textarea id="dlPasteText" placeholder="把英文字幕全文粘贴到这里"></textarea>
           <div class="dlrow">
             <button class="mini-btn accent" id="dlPasteGo">用这份字幕开始精听</button>
@@ -1283,7 +1283,7 @@
         <button class="mini-btn" id="syncNowBtn" style="min-height:42px;padding:8px 22px;font-size:15px">立即同步</button>
       </div>
       <div class="syncstatus" id="syncStatus">同步状态：未开启</div>
-      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、词汇与句子卡复习、启蒙规划、视频列表，以及你上传的单词照片。手机和电脑的数据是<b>逐项合并</b>的：各板块时长、听/唱/看遍数取较大的，待办勾选和自加列表取并集，删除的会同步删除——旧页面、旧设备再同步也不会把新进度、时长盖掉。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
+      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、词汇与句子卡复习、启蒙规划、视频列表、插件抓取的字幕，以及你上传的单词照片。手机和电脑的数据是<b>逐项合并</b>的：各板块时长、听/唱/看遍数取较大的，待办勾选和自加列表取并集，删除的会同步删除——旧页面、旧设备再同步也不会把新进度、时长盖掉。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
     </div>
     <div class="dashtotal" id="dashTotal"></div>
     <div class="card">
@@ -1912,7 +1912,8 @@ var state = {
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other; learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
-  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
+  vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste"|"plugin", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends — once marks exist, list is rebuilt from frags+marks and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
+  pluginCaptions:{},                      /* captions the Chrome plugin grabbed on YouTube, keyed by YouTube id: ytId -> {ytId, segments:[{s,e,t}] (seconds), updatedAt, source:"plugin"} — the plugin writes this same shape into the cloud-sync snapshot and, on this device, into localStorage baby-plugin-captions-v1 (+ a baby-plugin-captions window event). 精听 / direct play prefer these over fetching or pasting; rides the snapshot, so it backs up and cloud-syncs (merged per ytId, newer updatedAt wins) */
   vocab:{},                               /* vocabulary board: normalized word/phrase -> {en, cn, cnEdited, status:"learning"|"mastered", createdAt, stage, due, reviews, lapses, sentence, sentStart, sentEnd, sentIdx, vidId, ytId, videoTitle} — one record per word across all videos, first-seen sentence kept as its sentence card; rides the snapshot (backup + cloud sync) */
   vocabTrans:{},                          /* online-translation cache: normalized word/phrase -> Chinese meaning, so the same word is never translated twice; rides the snapshot too */
   vocabLog:{},                            /* vocab review log: iso -> {done, know, forgot} — feeds 记忆固化 (streak / 今日复习 / 记忆率); merged per day by max like revLog; rides the snapshot */
@@ -2145,10 +2146,140 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     studySessions:state.studySessions, tlSince:state.tlSince, deleted:state.deleted, revived:state.revived,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
+}
+
+/* ---- plugin captions （插件抓取的字幕） ----
+   The Chrome plugin reads a YouTube video's caption track while she
+   watches and hands the timed fragments to this tool two ways: into
+   the cloud-sync snapshot's pluginCaptions field (so every device
+   gets them), and — on this device, in local web-page mode — into
+   localStorage baby-plugin-captions-v1 plus a baby-plugin-captions
+   window event (so an already-open page picks them up at once).
+   Shape, both ways: { ytId: {ytId, segments:[{s,e,t}], updatedAt,
+   source:"plugin"} } with s/e in seconds. Everything arriving from
+   the plugin, a backup, or the cloud is cleaned the same way before
+   it is trusted: empty text dropped, e forced past s, sorted by s.
+   Merging is per ytId and the newer updatedAt wins, so a stale
+   snapshot can never roll a fresher capture back; snapshots from
+   before this field existed simply have nothing to merge. */
+var PLUGIN_CAP_KEY = "baby-plugin-captions-v1";
+function pluginCapTime(v){
+  if(typeof v === "number" && isFinite(v) && v > 0) return v;
+  if(typeof v === "string" && v){
+    var n = +v;
+    if(isFinite(n) && n > 0) return n;
+    var d = Date.parse(v);
+    if(isFinite(d) && d > 0) return d;
+  }
+  return 0;
+}
+function pluginCleanSegments(segs){
+  if(!Array.isArray(segs)) return [];
+  var out = [], seen = {};
+  segs.forEach(function(c){
+    if(!c || typeof c !== "object") return;
+    var t = typeof c.t === "string" ? c.t.replace(/\s+/g, " ").trim() : "";
+    if(!t) return;
+    var s = +c.s;
+    if(!isFinite(s) || s < 0) s = 0;
+    var e = +c.e;
+    if(!isFinite(e) || e <= s) e = s + 2;
+    var key = s + "|" + e + "|" + t;
+    if(seen[key]) return;
+    seen[key] = 1;
+    out.push({ s:s, e:e, t:t });
+  });
+  out.sort(function(a, b){ return a.s - b.s || a.e - b.e; });
+  return out;
+}
+function pluginCleanEntry(ytId, entry){
+  if(!ytId || typeof ytId !== "string" || !entry || typeof entry !== "object") return null;
+  var segs = pluginCleanSegments(entry.segments);
+  if(!segs.length) return null;
+  return { ytId:ytId, segments:segs,
+    updatedAt:(entry.updatedAt != null && pluginCapTime(entry.updatedAt)) ? entry.updatedAt : 0,
+    source:"plugin" };
+}
+function pluginCleanMap(map){
+  var out = {};
+  if(!map || typeof map !== "object" || Array.isArray(map)) return out;
+  Object.keys(map).forEach(function(ytId){
+    var entry = pluginCleanEntry(ytId, map[ytId]);
+    if(entry) out[ytId] = entry;
+  });
+  return out;
+}
+/* merge an incoming pluginCaptions map into state, per ytId, newer
+   updatedAt wins (a tie keeps what this device already has, so two
+   devices holding the same capture never push at each other).
+   Returns the ytIds whose stored entry actually changed. */
+function pluginMergeCaptions(map){
+  if(!state.pluginCaptions || typeof state.pluginCaptions !== "object" || Array.isArray(state.pluginCaptions)){
+    state.pluginCaptions = {};
+  }
+  state.pluginCaptions = pluginCleanMap(state.pluginCaptions);
+  var changed = [];
+  var incoming = pluginCleanMap(map);
+  Object.keys(incoming).forEach(function(ytId){
+    var cur = state.pluginCaptions[ytId];
+    if(!cur || pluginCapTime(incoming[ytId].updatedAt) > pluginCapTime(cur.updatedAt)){
+      state.pluginCaptions[ytId] = incoming[ytId];
+      changed.push(ytId);
+    }
+  });
+  return changed;
+}
+function pluginLocalCaptions(){
+  try{
+    var raw = localStorage.getItem(PLUGIN_CAP_KEY);
+    if(!raw) return {};
+    return pluginCleanMap(JSON.parse(raw));
+  }catch(e){ return {}; }
+}
+/* the plugin captions for one YouTube id: state.pluginCaptions first
+   (that is what cloud sync delivered), then this device's
+   baby-plugin-captions-v1. When the local copy is the newer one it
+   is folded into state and saved, so it rides the next backup /
+   cloud push to her other devices instead of staying on this one. */
+function pluginCaptionFor(ytId){
+  if(!ytId || typeof ytId !== "string") return null;
+  var inState = pluginCleanEntry(ytId, (state.pluginCaptions || {})[ytId]);
+  var inLocal = pluginLocalCaptions()[ytId] || null;
+  if(inLocal && (!inState || pluginCapTime(inLocal.updatedAt) > pluginCapTime(inState.updatedAt))){
+    if(pluginMergeOne(ytId, inLocal)) saveProgress();
+    return inLocal;
+  }
+  return inState;
+}
+function pluginMergeOne(ytId, entry){
+  var map = {};
+  map[ytId] = entry;
+  return pluginMergeCaptions(map).length > 0;
+}
+/* fold whatever the plugin left in baby-plugin-captions-v1 (and, for
+   the window event, anything its detail carried) into state; saves
+   only when something actually changed. Returns changed ytIds. */
+function pluginIngestCaptions(extra){
+  var changed = pluginMergeCaptions(pluginLocalCaptions());
+  if(extra && typeof extra === "object"){
+    var map = null;
+    if(Array.isArray(extra.segments) && typeof extra.ytId === "string"){
+      map = {}; map[extra.ytId] = extra;
+    } else if(!Array.isArray(extra)){
+      map = extra;
+    }
+    if(map){
+      pluginMergeCaptions(map).forEach(function(ytId){
+        if(changed.indexOf(ytId) < 0) changed.push(ytId);
+      });
+    }
+  }
+  if(changed.length) saveProgress();
+  return changed;
 }
 function ensureReadDefaults(){
   /* every board the timer can book to needs its minutes bucket and a
@@ -2213,16 +2344,27 @@ function ensureReadDefaults(){
   for(var dvk in state.vidSubs){
     var dvs = state.vidSubs[dvk];
     if(!dvs || !Array.isArray(dvs.list)){ delete state.vidSubs[dvk]; continue; }
-    dvs.list = dvs.list.filter(function(s){ return s && typeof s.t==="string" && s.t; })
-      .map(function(s){ return { s:+s.s||0, e:+s.e||0, t:s.t }; });
-    if(!dvs.list.length) delete state.vidSubs[dvk];
-    dvs.src = dvs.src==="paste"? "paste" : "auto";
-    if(Array.isArray(dvs.frags)) dvs.frags = dvs.frags.filter(function(s){ return s && typeof s.t==="string" && s.t; })
-      .map(function(s){ return { s:+s.s||0, e:+s.e||0, t:s.t }; });
+    var cleanCues = function(arr){
+      return arr.filter(function(s){ return s && typeof s.t==="string" && s.t.trim(); })
+        .map(function(s){
+          var cs = Math.max(0, +s.s||0), ce = +s.e||0;
+          return { s:cs, e:(ce>cs? ce : cs+2), t:s.t.replace(/\s+/g, " ").trim() };
+        });
+    };
+    dvs.list = cleanCues(dvs.list);
+    if(!dvs.list.length){ delete state.vidSubs[dvk]; continue; }
+    dvs.src = (dvs.src==="paste" || dvs.src==="plugin")? dvs.src : "auto";
+    if(Array.isArray(dvs.raw)) dvs.raw = cleanCues(dvs.raw);
+    else delete dvs.raw;
+    if(Array.isArray(dvs.frags)) dvs.frags = cleanCues(dvs.frags);
     else delete dvs.frags;
     if(Array.isArray(dvs.marks)) dvs.marks = dvs.marks.filter(function(i){ return typeof i==="number" && isFinite(i) && i>=0; });
     else delete dvs.marks;
+    if(dvs.pluginUpdatedAt != null && !pluginCapTime(dvs.pluginUpdatedAt)) delete dvs.pluginUpdatedAt;
   }
+  /* plugin captions: absent in older snapshots — default empty, and
+     whatever is there is cleaned to the plugin's shape */
+  state.pluginCaptions = pluginCleanMap(state.pluginCaptions);
   vocabSanitize();
   if(!state.minutes.plan) state.minutes.plan={};
   if(!state.goals.plan) state.goals.plan=10;
@@ -2314,6 +2456,7 @@ function applySnapshot(d){
   if(d.myVideos) state.myVideos=d.myVideos;
   if(d.vidStudy) state.vidStudy=d.vidStudy;
   if(d.vidSubs) state.vidSubs=d.vidSubs;
+  if(d.pluginCaptions && typeof d.pluginCaptions==="object") state.pluginCaptions=d.pluginCaptions;
   if(d.plan) state.plan=d.plan;
   if(d.planTodos) state.planTodos=d.planTodos;
   if(d.myWords) state.myWords=d.myWords;
@@ -2423,7 +2566,14 @@ function isDeletedKey(key){
    result propagates it back. Only saves when the merge actually
    changed something, so two idle tabs never ping-pong. */
 window.addEventListener("storage", function(ev){
-  if(!ev || ev.key !== STORAGE_KEY || !ev.newValue) return;
+  if(!ev) return;
+  /* the plugin grabbed captions in another tab: fold them into state
+     (and the open 精听 / direct-play panel, when it is that video) */
+  if(ev.key === PLUGIN_CAP_KEY){
+    if(typeof pluginHandleExternalCaptions === "function") pluginHandleExternalCaptions(null);
+    return;
+  }
+  if(ev.key !== STORAGE_KEY || !ev.newValue) return;
   var d = null;
   try{ d = JSON.parse(ev.newValue); }catch(e){ return; }
   if(!d || typeof d !== "object") return;
@@ -5062,6 +5212,91 @@ function dlFetchCaptions(vid){
         return step2(0);
       }); });
 }
+/* ---- plugin captions in 精听 / direct play ----
+   Captions the plugin grabbed (state.pluginCaptions, or this
+   device's baby-plugin-captions-v1) are preferred over fetching from
+   YouTube and over pasting: their segments become the fragment list
+   of the usual manual-segmentation step, auto-grouped by sentence
+   boundary as the prefill, and she still segments by hand before
+   listening — that rule does not change. The one thing plugin
+   captions never do is wipe out segmentation she already did by
+   hand on a fetched/pasted copy: that entry stays, and the plugin
+   copy simply waits in pluginCaptions. A plugin entry she already
+   segmented is kept as-is while the segments are unchanged, so
+   re-grabbing the same video on YouTube never forces her to
+   re-segment; genuinely different segments go through the
+   segmentation step again, with progress carried over by time. */
+function dlCapNoteFor(entry, segmented){
+  var src = entry && entry.src;
+  if(src === "plugin") return segmented? "字幕来自插件抓取，断句是你手动断的" : "字幕来自插件抓取";
+  if(src === "paste") return segmented? "字幕是你粘贴的那份，断句是你手动断的" : "字幕是你粘贴的那份";
+  return segmented? "字幕来自上次抓取的缓存，断句是你手动断的" : "字幕是自动从 YouTube 抓取的";
+}
+function dlSameCues(a, b){
+  return JSON.stringify(pluginCleanSegments(a)) === JSON.stringify(pluginCleanSegments(b));
+}
+/* adopt the plugin captions for this video into its vidSubs entry.
+   Returns true when the entry now holds the plugin captions (freshly
+   adopted or already there), false when there are none — or when she
+   already hand-segmented a fetched/pasted copy, which wins. */
+function dlPreparePluginCaptions(id, v){
+  if(!id || !v || !v.vid) return false;
+  var cap = pluginCaptionFor(v.vid);
+  if(!cap) return false;
+  if(!state.vidSubs || typeof state.vidSubs !== "object") state.vidSubs = {};
+  var cur = state.vidSubs[id];
+  var hasMarks = !!(cur && cur.marks && cur.marks.length && dlSegFrags(cur).length);
+  if(hasMarks && cur.src !== "plugin") return false;
+  if(cur && cur.src === "plugin" && dlSameCues(dlSegFrags(cur), cap.segments)){
+    if(pluginCapTime(cur.pluginUpdatedAt) !== pluginCapTime(cap.updatedAt)){
+      cur.pluginUpdatedAt = cap.updatedAt;
+      saveProgress();
+    }
+    return true;
+  }
+  var list = dlGroupCues(cap.segments);
+  if(!list.length) return false;
+  var oldList = (cur && Array.isArray(cur.list) && cur.list.length)? cur.list : null;
+  var at = new Date(pluginCapTime(cap.updatedAt) || Date.now()).toISOString();
+  state.vidSubs[id] = { src:"plugin", at:at, segAt:at, v:DL_SEG_VER,
+    raw:cap.segments, frags:cap.segments, list:list, pluginUpdatedAt:cap.updatedAt };
+  markRevived("vidSubs:" + id);
+  if(oldList && JSON.stringify(oldList) !== JSON.stringify(list)){
+    var st = dlStudyRec(id);
+    if(st.pos || Object.keys(st.done || {}).length ||
+       Object.keys(st.plays || {}).length || Object.keys(st.notes || {}).length){
+      dlRemapProgress(id, oldList, list);
+    }
+  }
+  saveProgress();
+  return true;
+}
+/* the plugin just delivered captions (window event, or another tab's
+   localStorage write): fold them into state so they back up and
+   cloud-sync, and if the open panel is that very video and still
+   waiting for captions, use them right away. A panel already
+   listening / segmenting is never yanked out from under her. */
+function pluginHandleExternalCaptions(detail){
+  var changed = pluginIngestCaptions(detail);
+  if(!changed.length) return;
+  if(typeof DL !== "undefined" && DL.open && DL.video && changed.indexOf(DL.video.vid) >= 0){
+    if(DL.seg){
+      toast("插件刚抓到这个视频的字幕，已保存；断完这份后，下次打开精听会用插件字幕");
+    } else if(!DL.sentences){
+      if(dlPreparePluginCaptions(DL.vidId, DL.video)){
+        $("dlPaste").style.display = "none";
+        dlOpenSeg(false);
+      }
+    } else {
+      toast("插件已抓到这个视频的字幕，下次打开精听会自动用它，不用粘贴");
+    }
+    return;
+  }
+  if(typeof VP !== "undefined" && VP.open && VP.video &&
+     changed.indexOf(VP.video.vid) >= 0 && VP.capState !== "ready"){
+    vpLoadCaptions(VP.vidId);
+  }
+}
 function dlParseTimeStr(s){
   var p = String(s).replace(",", ".").split(":"), v = 0;
   for(var i=0;i<p.length;i++) v = v*60 + (parseFloat(p[i])||0);
@@ -5257,12 +5492,14 @@ function dlOpenSeg(fromMain){
   var auto = dlAutoMarks(frags, entry.list);
   var marks = (entry.marks && entry.marks.length)? dlMarksObj(entry.marks) : auto;
   DL.seg = { frags:frags, marks:marks, auto:auto, fromMain:!!fromMain };
+  DL.capNote = dlCapNoteFor(entry, !!(entry.marks && entry.marks.length));
   dlPause();
   $("dlMain").style.display = "none";
   $("dlPaste").style.display = "none";
   $("dlSeg").style.display = "";
   dlRenderSeg();
-  dlSetStatus("先断句，断完再精听：点某一段 = 一句话到这里结束，再点一次取消。下面能实时看到断好的句子。");
+  dlSetStatus((entry.src === "plugin"? "字幕来自插件抓取，不用再粘贴。" : "") +
+    "先断句，断完再精听：点某一段 = 一句话到这里结束，再点一次取消。下面能实时看到断好的句子。");
   var sv = $("dlSeg");
   if(sv && sv.scrollIntoView) sv.scrollIntoView({ behavior:"smooth", block:"start" });
 }
@@ -5307,7 +5544,7 @@ function dlSegDone(){
   if(hadProgress && oldList && oldList.length) dlRemapProgress(DL.vidId, oldList, newList);
   else DL.idx = Math.max(0, Math.min(DL.idx || 0, newList.length - 1));
   saveProgress();
-  DL.capNote = "字幕断句是你手动断的";
+  DL.capNote = dlCapNoteFor(entry, true);
   dlUseSentences(newList);
   dlSetStatus("断句保存好了，共 " + newList.length + " 句，精听就按你断的句子一句一句播。" + (hadProgress? "之前的精听进度按时间对上了，接着第 " + (DL.idx+1) + " 句听，录音也跟着对上了。" : "从第 1 句开始：先听，用自己的话复述，再看原句对照。"));
 }
@@ -5349,9 +5586,25 @@ function dlUseSentences(list){
 function dlFetchAndUse(){
   var id = DL.vidId, v = DL.video;
   if(!v) return;
+  /* plugin captions first: no fetching, no pasting */
+  if(dlPreparePluginCaptions(id, v)){ dlOpenSeg(false); return; }
+  /* a copy she already segmented by hand is never overwritten by a
+     re-fetch (the 重新抓字幕 button deletes the entry first, so it
+     still gets a genuinely fresh copy) */
+  var cur = state.vidSubs && state.vidSubs[id];
+  if(cur && cur.marks && cur.marks.length && dlSegFrags(cur).length){
+    DL.capNote = dlCapNoteFor(cur, true);
+    dlUseSentences(dlBuildFromMarks(dlSegFrags(cur), dlMarksObj(cur.marks)));
+    return;
+  }
   dlSetStatus("正在自动抓取这个视频的英文字幕…");
   dlFetchCaptions(v.vid).then(function(cues){
     if(!DL.open || DL.vidId !== id) return;
+    /* the plugin may have delivered captions while the fetch ran */
+    if(dlPreparePluginCaptions(id, v)){
+      if(!DL.seg && !DL.sentences) dlOpenSeg(false);
+      return;
+    }
     var list = cues && cues.length? dlGroupCues(cues) : null;
     if(list && list.length){
       if(!state.vidSubs) state.vidSubs = {};
@@ -5362,7 +5615,7 @@ function dlFetchAndUse(){
       DL.capNote = "字幕是自动从 YouTube 抓取的";
       dlOpenSeg(false);
     } else {
-      dlSetStatus("自动抓字幕没成功（可能被 YouTube 拦住，或者这个视频没有英文字幕）。播放器可以照常看；要逐句精听，请用下面的粘贴字幕兜底——在 YouTube 打开这个视频的文字稿，复制全文粘进来就行。");
+      dlSetStatus("自动抓字幕没成功（可能被 YouTube 拦住，或者这个视频没有英文字幕）。播放器可以照常看；要逐句精听，可以先用插件在 YouTube 打开这个视频抓字幕，回来打开精听会自动用它；或者用下面的粘贴字幕兜底——在 YouTube 打开这个视频的文字稿，复制全文粘进来就行。");
       $("dlPaste").style.display = "";
     }
   });
@@ -5400,12 +5653,15 @@ function openDeepListen(id){
   ensureYTApi(); dlMountPlayer();
   var dv = $("dlView");
   if(dv && dv.scrollIntoView) dv.scrollIntoView({ behavior:"smooth", block:"start" });
+  /* plugin captions win over fetching / pasting (unless she already
+     hand-segmented another copy — dlPreparePluginCaptions keeps it) */
+  dlPreparePluginCaptions(id, v);
   var cached = state.vidSubs && state.vidSubs[id];
   if(cached && cached.list && cached.list.length){
     if(cached.marks && cached.marks.length && dlSegFrags(cached).length){
       /* she has segmented this video by hand: straight into listening,
          the sentence list rebuilt from her marks over the fragments */
-      DL.capNote = (cached.src === "paste"? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存") + "，断句是你手动断的";
+      DL.capNote = dlCapNoteFor(cached, true);
       dlUseSentences(dlBuildFromMarks(dlSegFrags(cached), dlMarksObj(cached.marks)));
     } else if(cached.v === DL_SEG_VER){
       /* captions are ready but not hand-segmented yet: the
@@ -5881,13 +6137,14 @@ $("dlSegReset").addEventListener("click", function(){
      book to minutes.video for the actual today and feed the timeline,
      exactly as in-card playback did.
    - The current subtitle sentence stays visible under the player and
-     follows playback. Captions are the SAME ones 精听 uses: the
-     vidSubs cache (her hand segmentation when she has made one, else
-     the auto-grouped list), fetched and cached here too when absent —
-     so a video first opened in direct play arrives in 精听 with its
-     captions ready for the segmentation step, and a pasted subtitle
-     from 精听 shows here. No captions: the video still plays, the
-     panel says so plainly and offers 重新抓字幕 / 进精听粘贴字幕.
+     follows playback. Captions are the SAME ones 精听 uses, plugin
+     captures first: the vidSubs cache (her hand segmentation when she
+     has made one, else the auto-grouped list), fetched and cached
+     here too when absent — so a video first opened in direct play
+     arrives in 精听 with its captions ready for the segmentation
+     step, and a pasted subtitle from 精听 shows here. No captions:
+     the video still plays, the panel says so plainly and offers
+     重新抓字幕 / 进精听粘贴字幕.
    - Tap-a-word (and 选片语） is the shared vocabulary lookup; tapping
      pauses the video first so the sentence stays put.
    - The burned-in subtitle mask is the shared one (default ON, same
@@ -5956,7 +6213,7 @@ function vpRenderSub(){
     if(label) label.textContent = "当前字幕句 · 没有字幕";
     if(time) time.textContent = "";
     if(tx){
-      tx.textContent = "没抓到这个视频的英文字幕（可能被 YouTube 拦住，或者这个视频没有英文字幕）。视频照常播放，画面自带的字幕可以用上方遮挡盖住；想逐句看原句，点上方「进精听复述」用粘贴字幕，粘好后这里也会显示当前句。";
+      tx.textContent = "没抓到这个视频的英文字幕（可能被 YouTube 拦住，或者这个视频没有英文字幕）。视频照常播放，画面自带的字幕可以用上方遮挡盖住；先用插件在 YouTube 打开这个视频抓字幕，回来这里会自动显示当前句，或者点上方「进精听复述」用粘贴字幕，粘好后这里也会显示当前句。";
       tx.className = "dltext hidden-text";
     }
     if(bar) bar.style.display = "none";
@@ -5986,13 +6243,19 @@ function vpCapReady(){
   vpSetStatus(VP.capNote + "，共 " + VP.sentences.length + " 句。当前句在视频下方跟着进度走，点词会暂停查义；理解一遍后点上方「进精听复述」。");
 }
 function vpLoadCaptions(id){
+  /* plugin captions first, same as 精听 */
+  dlPreparePluginCaptions(id, VP.video);
   var cached = state.vidSubs && state.vidSubs[id];
   var list = vpSentencesFromEntry(cached);
   if(list && list.length){
     VP.sentences = list;
     VP.capNote = (cached.marks && cached.marks.length)
-      ? "字幕断句是你手动断的（和精听同一份）"
-      : (cached.src === "paste" ? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存");
+      ? (cached.src === "plugin"
+          ? "字幕来自插件抓取，断句是你手动断的（和精听同一份）"
+          : "字幕断句是你手动断的（和精听同一份）")
+      : (cached.src === "plugin"
+          ? "字幕来自插件抓取（还没手动断句，进精听时会先让你断句）"
+          : (cached.src === "paste" ? "字幕是你粘贴的那份" : "字幕来自上次抓取的缓存"));
     vpCapReady();
     return;
   }
@@ -6002,6 +6265,8 @@ function vpLoadCaptions(id){
   var vid = VP.video ? VP.video.vid : "";
   dlFetchCaptions(vid).then(function(cues){
     if(!VP.open || VP.vidId !== id) return;
+    /* the plugin may have delivered captions while the fetch ran */
+    if(dlPreparePluginCaptions(id, VP.video)){ vpLoadCaptions(id); return; }
     var fetched = cues && cues.length ? dlGroupCues(cues) : null;
     if(fetched && fetched.length){
       if(!state.vidSubs) state.vidSubs = {};
@@ -6016,7 +6281,7 @@ function vpLoadCaptions(id){
       VP.capState = "none";
       VP.sentences = null;
       vpRenderSub();
-      vpSetStatus("没抓到英文字幕，视频照常播放。画面自带字幕可用上方遮挡盖住；逐句原句去精听粘贴字幕。");
+      vpSetStatus("没抓到英文字幕，视频照常播放。画面自带字幕可用上方遮挡盖住；先用插件在 YouTube 打开这个视频抓字幕，回来这里会自动显示当前句，或者去精听粘贴字幕。");
     }
   });
 }
@@ -6164,6 +6429,11 @@ $("vpCapRetry").addEventListener("click", function(){
   dlVocab.surface = "watch";
   vpSetStatus("正在重新抓取这个视频的英文字幕…");
   vpLoadCaptions(VP.vidId);
+});
+/* the plugin grabbed captions while this page is open: it wrote
+   baby-plugin-captions-v1 and dispatched this event */
+window.addEventListener("baby-plugin-captions", function(ev){
+  pluginHandleExternalCaptions(ev && ev.detail);
 });
 
 /* ============================== VOCABULARY （词汇板块 · 点词查义 + 句子卡复习） ==============================
@@ -6388,6 +6658,8 @@ function vocabSanitize(){
      months + daily todos, study-timeline stretches, vocabulary,
      精听 segmentation + progress): union by id, per-item counts
      maxed, text kept from both sides when both wrote something;
+   - plugin captions: union by YouTube id, the newer capture wins,
+     segments cleaned (empty text dropped, e past s, sorted by s);
    - deletions ride as tombstones (state.deleted, beaten only by a
      later explicit re-add in state.revived) so a deleted item is not
      resurrected by the other device's copy;
@@ -6459,6 +6731,7 @@ function mergePartsOf(s){
     myVideos: mgArr(s.myVideos),
     vidStudy: mgObj(s.vidStudy),
     vidSubs: mgObj(s.vidSubs),
+    pluginCaptions: mgObj(s.pluginCaptions),
     vocab: mgObj(s.vocab),
     vocabTrans: mgObj(s.vocabTrans),
     vocabDeleted: mgObj(s.vocabDeleted),
@@ -6854,6 +7127,9 @@ function progressMergeFrom(srcSnap){
   /* vocabulary + 精听： the merges that already existed */
   vocabMergeFrom(src);
   dlMergeFrom(src);
+  /* plugin captions: per ytId, newer updatedAt wins, segments
+     cleaned — an old snapshot without the field merges nothing */
+  pluginMergeCaptions(src.pluginCaptions);
 
   /* plan: link adopted when this device has none; month text kept
      from both sides */
@@ -11185,6 +11461,10 @@ document.addEventListener("visibilitychange", function(){
 function syncInit(){
   syncLastHash = syncSnapshotHash();
   syncBooted = true;
+  /* captions the plugin left in baby-plugin-captions-v1 while the
+     page was closed: fold them into state now, so this boot's sync
+     carries them to her other devices like everything else */
+  pluginIngestCaptions(null);
   if(syncEnabled()){
     syncSetStatus(syncLSGet(SYNC_DIRTY_KEY)==="1"? "pending" : "synced");
     syncNow();
