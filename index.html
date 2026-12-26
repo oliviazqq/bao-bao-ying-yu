@@ -3111,7 +3111,7 @@ function render(){
      state.myWordsOpen in step when she clicks the title row) */
   if($("myWordsCard").open !== (state.myWordsOpen!==false)) $("myWordsCard").open = state.myWordsOpen!==false;
   $("mySongsCard").style.display = b==="song"? "" : "none";
-  if(b!=="song") teardownMySongPlayers();
+  if(b!=="song"){ teardownMySongPlayers(); resetYT(); }
   var segs = b==="point"? POINT_SEGMENTS : SONG_SEGMENTS;
   var segIdx = segmentOf(b, iso), seg = segs[segIdx];
   var dayNum = diffDays(iso, conf.start)+1, totalDays = diffDays(conf.end, conf.start)+1;
@@ -3826,6 +3826,10 @@ function ytOpenLink(idx){
   return '<a href="https://www.youtube.com/watch?v='+songVidId(+idx)+'" target="_blank" rel="noopener">在 YouTube 打开</a>';
 }
 function resetYT(){
+  /* destroy (not just forget) every song player, including one that
+     has not reported ready yet — a forgotten pending player used to
+     finish loading inside the hidden board and start sounding there */
+  destroyBoardPlayers("song");
   ytPlaying = {}; ytPlayers = {}; ytPending = {};
   for(var k in ytTimers){ clearTimeout(ytTimers[k]); }
   ytTimers = {};
@@ -3882,13 +3886,145 @@ window.onYouTubeIframeAPIReady = function(){ ytApiState = "ready"; mountPlayers(
    always used) */
 var ytPageOrigin = "", ytPageRef = "";
 try{ var ytBase = new URL(document.baseURI); ytPageOrigin = ytBase.origin; ytPageRef = ytBase.origin + ytBase.pathname; }catch(e){}
-function createBoardPlayer(el, events){
-  return new YT.Player(el.id, {
-    videoId: el.dataset.videoId,
-    width: "100%", height: "100%",
-    playerVars: { rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 1, origin: ytPageOrigin, widget_referrer: ytPageRef },
-    events: events
+/* ---- one player at a time, page-wide ----
+   Every YouTube player on every board is created through
+   createBoardPlayer below, so this registry sees them all — song day
+   cards and library rows, animation cards, her own songs, direct play
+   （直接播放） and deep listening （精听）. The rule: the moment any one
+   of them reports PLAYING, every other registered player (and any
+   recording <audio> playback) is paused. Opening 精听 destroys the
+   direct-play player and vice versa, and switching video or board
+   destroys the old board's players (see the teardown functions).
+   Crucially, an entry is registered the instant the player object is
+   constructed, BEFORE onReady: a player that is still loading when
+   its panel/board is left gets marked dead and destroyed, and if its
+   onReady arrives late anyway the wrapper swallows it — the board's
+   own handler never runs, so a stale direct-play player can no
+   longer finish loading inside the hidden panel and autoplay over
+   the 精听 player (the overlap this fixes). */
+var boardPlayerEntries = [];
+function boardPlayerKind(el){
+  var id = el && el.id ? el.id : "";
+  if(id === "dlYtSlot") return "dl";
+  if(id === "vpYtSlot") return "vp";
+  if(id.indexOf("ytanim-") === 0) return "anim";
+  if(id.indexOf("ytms-") === 0) return "mysong";
+  if(id.indexOf("ytplayer-") === 0 || id.indexOf("ytlib-") === 0) return "song";
+  return "other";
+}
+function boardPlayerEntryLive(entry){
+  if(!entry || entry.dead) return false;
+  var node = document.getElementById(entry.id);
+  if(!node) return false;
+  try{
+    var ifr = entry.player && entry.player.getIframe ? entry.player.getIframe() : null;
+    if(ifr && ifr !== node) return false;
+  }catch(e){}
+  return true;
+}
+function forgetBoardPlayerEntry(entry){
+  entry.dead = true;
+  var i = boardPlayerEntries.indexOf(entry);
+  if(i >= 0) boardPlayerEntries.splice(i, 1);
+}
+function pauseHtmlMedia(except){
+  var els = document.querySelectorAll("audio, video");
+  for(var i=0;i<els.length;i++){
+    if(els[i] !== except && !els[i].paused){ try{ els[i].pause(); }catch(e){} }
+  }
+}
+function pauseBoardPlayerEntry(entry){
+  if(!entry || entry.dead) return;
+  /* pausing 精听 from outside also cancels its repeat loop, so the
+     sentence cannot replay itself over whatever just started */
+  if(entry.kind === "dl" && typeof DL !== "undefined" && DL){
+    DL.wantLoop = false; DL.playing = false;
+    if(DL.loopTimer) clearTimeout(DL.loopTimer);
+  }
+  if(entry.player){ try{ entry.player.pauseVideo(); }catch(e){} }
+}
+function destroyBoardPlayerEntry(entry){
+  if(!entry) return;
+  var p = entry.player;
+  forgetBoardPlayerEntry(entry);
+  if(entry.kind === "dl" && typeof DL !== "undefined" && DL){
+    DL.wantLoop = false; DL.playing = false;
+    if(DL.loopTimer) clearTimeout(DL.loopTimer);
+  }
+  if(p){
+    try{ p.pauseVideo(); }catch(e){}
+    try{ p.destroy(); }catch(e){}
+  }
+}
+function pruneBoardPlayers(){
+  boardPlayerEntries.slice().forEach(function(entry){
+    if(!boardPlayerEntryLive(entry)) destroyBoardPlayerEntry(entry);
   });
+}
+function pauseOtherBoardPlayers(current){
+  pruneBoardPlayers();
+  boardPlayerEntries.slice().forEach(function(entry){
+    if(entry !== current) pauseBoardPlayerEntry(entry);
+  });
+  pauseHtmlMedia(null);
+}
+function pauseAllBoardPlayers(){
+  pruneBoardPlayers();
+  boardPlayerEntries.slice().forEach(pauseBoardPlayerEntry);
+  pauseHtmlMedia(null);
+}
+function destroyBoardPlayers(kind){
+  boardPlayerEntries.slice().forEach(function(entry){
+    if(entry.kind === kind) destroyBoardPlayerEntry(entry);
+  });
+}
+function destroyBoardPlayer(id){
+  boardPlayerEntries.slice().forEach(function(entry){
+    if(entry.id === id) destroyBoardPlayerEntry(entry);
+  });
+}
+/* a recording take starting to play pauses every video, and the
+   other takes — same one-player rule from the other side */
+document.addEventListener("play", function(ev){
+  var t = ev.target;
+  if(t && (t.tagName === "AUDIO" || t.tagName === "VIDEO")){
+    pauseHtmlMedia(t);
+    pruneBoardPlayers();
+    boardPlayerEntries.slice().forEach(pauseBoardPlayerEntry);
+  }
+}, true);
+function createBoardPlayer(el, events){
+  events = events || {};
+  var entry = { id: el.id, kind: boardPlayerKind(el), player: null, dead: false };
+  var wrapped = {
+    onReady: function(ev){
+      entry.player = ev.target;
+      if(entry.dead || !boardPlayerEntryLive(entry)){ destroyBoardPlayerEntry(entry); return; }
+      if(events.onReady) events.onReady(ev);
+    },
+    onStateChange: function(ev){
+      if(entry.dead || !boardPlayerEntryLive(entry)){ destroyBoardPlayerEntry(entry); return; }
+      if(window.YT && ev.data === YT.PlayerState.PLAYING) pauseOtherBoardPlayers(entry);
+      if(events.onStateChange) events.onStateChange(ev);
+    },
+    onError: function(ev){
+      if(entry.dead) return;
+      forgetBoardPlayerEntry(entry);
+      if(events.onError) events.onError(ev);
+    }
+  };
+  var player;
+  try{
+    player = new YT.Player(el.id, {
+      videoId: el.dataset.videoId,
+      width: "100%", height: "100%",
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 1, origin: ytPageOrigin, widget_referrer: ytPageRef },
+      events: wrapped
+    });
+  }catch(e){ entry.dead = true; throw e; }
+  entry.player = player;
+  boardPlayerEntries.push(entry);
+  return player;
 }
 /* A player lives either in a day card (note line: [data-vidnote]) or in
    an expanded library row (note line: [data-libnote] inside the row's
@@ -3963,6 +4099,7 @@ function armPlayerWatchdogs(){
 function openLibPlayer(idx){
   var box = document.querySelector('[data-libplayer="'+idx+'"]');
   if(!box) return;
+  destroyBoardPlayer("ytlib-"+idx);
   box.innerHTML = '<div class="vidwrap"><div class="vidslot" id="ytlib-'+idx+'" data-video-id="'+songVidId(idx)+'" data-idx="'+idx+'"></div></div>'
     + '<div class="vidnote" data-libnote="'+idx+'">视频直接在这里播放，播完会自动记一遍，播放的时间也会计入今日练习。</div>';
   box.hidden = false;
@@ -3976,7 +4113,10 @@ function closeLibPlayer(idx){
   if(!box) return;
   var ifr = box.querySelector("iframe"), p = ytPlayers[idx], pifr = null;
   try{ pifr = p && p.getIframe ? p.getIframe() : null; }catch(e){}
-  if(p && ifr && pifr===ifr){ try{ p.destroy(); }catch(e){} delete ytPlayers[idx]; delete ytPlaying[idx]; }
+  /* destroy through the registry too, so a still-loading player
+     (not in ytPlayers yet) cannot finish loading after 收起 */
+  destroyBoardPlayer("ytlib-"+idx);
+  if(p && ifr && pifr===ifr){ delete ytPlayers[idx]; delete ytPlaying[idx]; }
   box.innerHTML = ""; box.hidden = true;
   var btn = document.querySelector('[data-libplay="'+idx+'"]');
   if(btn) btn.textContent = "▶ 播放";
@@ -3986,6 +4126,11 @@ function toggleLibPlayer(idx){
   if(!box) return;
   if(box.hidden) openLibPlayer(idx); else closeLibPlayer(idx);
 }
+/* folding the song library away pauses whatever is playing inside
+   it, so no player keeps sounding from a hidden area */
+$("libDetails").addEventListener("toggle", function(){
+  if(!$("libDetails").open) pauseAllBoardPlayers();
+});
 function refreshCounts(idx){
   var els=document.querySelectorAll('[data-cnt-listen="'+idx+'"]');
   for(var i=0;i<els.length;i++) els[i].textContent = state.plays.listen[idx]||0;
@@ -4298,6 +4443,7 @@ function renderAnimStats(){
 /* Leaving the board destroys the episode players, so a video never keeps
    playing (audio) inside the hidden view. */
 function teardownAnim(){
+  destroyBoardPlayers("anim"); /* includes still-loading players */
   for(var k in animPlayers){ try{ animPlayers[k].destroy(); }catch(e){} }
   animPlayers = {}; animPlaying = {}; animPending = {};
   for(var t in animTimers){ clearTimeout(animTimers[t]); }
@@ -4537,6 +4683,7 @@ function toggleAnimSeason(s){
 function openAnimAll(idx){
   var box = document.querySelector('[data-animallbox="'+idx+'"]');
   if(!box) return;
+  destroyBoardPlayer("ytanim-a"+idx);
   box.innerHTML = animExpandHTML(idx, "a"+idx);
   box.hidden = false;
   animAllOpenIdx[idx] = true;
@@ -4547,6 +4694,7 @@ function openAnimAll(idx){
 }
 function closeAnimAll(idx){
   var key = "a"+idx;
+  destroyBoardPlayer("ytanim-"+key); /* also catches a still-loading player */
   var p = animPlayers[key];
   if(p){ try{ p.destroy(); }catch(e){} }
   delete animPlayers[key]; delete animPlaying[key]; delete animPending[key];
@@ -4996,7 +5144,8 @@ function saveVidEdit(id){
   toast("已保存修改");
 }
 function deleteVid(id){
-  if(typeof VP!=="undefined" && VP.open && VP.vidId===id) vpTeardown();
+  if(typeof VP!=="undefined" && VP.vidId===id) vpTeardown();
+  if(typeof DL!=="undefined" && DL.vidId===id) dlTeardown();
   var v = vidById(id);
   if(vidPlayers[id]){ try{ vidPlayers[id].destroy(); }catch(e){} }
   delete vidPlayers[id]; delete vidPlaying[id]; delete vidPending[id];
@@ -6101,8 +6250,13 @@ function dlFetchAndUse(){
 function openDeepListen(id){
   var v = vidById(id);
   if(!v) return;
-  if(typeof VP!=="undefined" && VP.open) vpTeardown();
+  /* one player at a time: entering 精听 destroys the direct-play
+     player (even one still loading) and any previous 精听 player,
+     and pauses anything else that might be sounding */
+  if(typeof VP!=="undefined") vpTeardown();
   dlTeardown();
+  teardownVidPlayers();
+  pauseAllBoardPlayers();
   var st = dlStudyRec(id);
   DL.open = true; DL.vidId = id; DL.video = v;
   vocabResetDlLookup();
@@ -6175,9 +6329,17 @@ function dlMountPlayer(){
   var el = $("dlYtSlot");
   if(!el || el.dataset.ytInit) return;
   el.dataset.ytInit = "1";
+  var mountVidId = DL.vidId;
   try{
     createBoardPlayer(el, {
       onReady: function(ev){
+        /* stale mount (panel closed or another video opened while
+           this player loaded): kill it, never let it play */
+        if(!DL.open || DL.vidId !== mountVidId){
+          try{ ev.target.pauseVideo(); }catch(e){}
+          try{ ev.target.destroy(); }catch(e){}
+          return;
+        }
         DL.player = ev.target; DL.playerReady = true;
         try{ ev.target.setPlaybackRate(DL.rate || 1); }catch(e){}
         if(DL.sentences) dlPlaySentence(false);
@@ -6187,11 +6349,12 @@ function dlMountPlayer(){
          ticker books 精听 playback seconds to today's video minutes,
          exactly like normal card playback */
       onStateChange: function(ev){
-        if(!window.YT) return;
+        if(!window.YT || !DL.open || DL.vidId !== mountVidId) return;
         if(ev.data === YT.PlayerState.PLAYING){ vidPlaying[DL.vidId] = true; }
         else { delete vidPlaying[DL.vidId]; }
       },
       onError: function(ev){
+        if(!DL.open || DL.vidId !== mountVidId) return;
         dlSetStatus("这个视频没能在页面里播起来" + (ev && ev.data? "（YouTube 错误 " + ev.data + "）" : "") + "。先返回列表看其他视频吧，这个下次打开再试。");
       }
     });
@@ -6202,7 +6365,15 @@ function dlMountPlayer(){
    itself; the list UI is restored. */
 function dlTeardown(){
   var dv = $("dlView");
-  if(!DL.open){ if(dv) dv.style.display = "none"; return; }
+  if(!DL.open){
+    /* still kill any registered 精听 player: one that was loading
+       when the panel closed must never finish loading and play */
+    destroyBoardPlayers("dl");
+    var dw0 = $("dlWrap"); if(dw0) dw0.innerHTML = "";
+    DL.player = null; DL.playerReady = false;
+    if(dv) dv.style.display = "none";
+    return;
+  }
   /* leaving the panel (back to list / switch board / open another
      video) persists the resume sentence even if the last move did not
      go through dlGoTo; dlSaveStudy only stamps updatedAt on a real
@@ -6214,7 +6385,13 @@ function dlTeardown(){
   clearInterval(DL.watch); DL.watch = null;
   clearTimeout(DL.loopTimer);
   dlStopRecording(false);
+  pauseHtmlMedia(null);
+  /* destroy through the registry so a still-loading player (DL.player
+     not set yet) is killed too, then clear the slot so no hidden
+     iframe is left behind in the closed panel */
+  destroyBoardPlayers("dl");
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} try{ DL.player.destroy(); }catch(e){} DL.player = null; }
+  var dw = $("dlWrap"); if(dw) dw.innerHTML = "";
   delete vidPlaying[DL.vidId];
   DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.sentences = null; DL.seg = null;
   vocabResetDlLookup();
@@ -6319,6 +6496,7 @@ function dlBumpPlayCount(){
 /* per-sentence playback: seek to the sentence's start s, play, and
    dlWatchTick pauses the moment the playhead reaches its end e */
 function dlPlaySentence(isLoop){
+  if(!DL.open) return;
   var cur = (DL.sentences || [])[DL.idx];
   if(!cur || !DL.player) return;
   if(!(cur.e > cur.s)) cur.e = cur.s + dlCueEstDur(cur.t);
@@ -6799,9 +6977,13 @@ function vpSyncSub(force){
 function openVidPlay(id){
   var v = vidById(id);
   if(!v) return;
-  if(typeof DL !== "undefined" && DL.open) dlTeardown();
+  /* one player at a time: entering direct play destroys the 精听
+     player (even one still loading, loop included) and any previous
+     direct-play player, and pauses anything else sounding */
+  if(typeof DL !== "undefined") dlTeardown();
   vpTeardown();
   teardownVidPlayers();
+  pauseAllBoardPlayers();
   VP.open = true; VP.vidId = id; VP.video = v;
   VP.player = null; VP.playerReady = false; VP.mountTries = 0;
   VP.sentences = null; VP.idx = -1; VP.capState = "loading"; VP.capNote = ""; VP.statsKey = "";
@@ -6838,9 +7020,18 @@ function vpMountPlayer(){
   var el = $("vpYtSlot");
   if(!el || el.dataset.ytInit) return;
   el.dataset.ytInit = "1";
+  var mountVidId = VP.vidId;
   try{
     createBoardPlayer(el, {
       onReady: function(ev){
+        /* stale mount (panel closed, 精听 opened, or another video
+           opened while this player loaded): kill it instead of
+           autoplaying over the current player */
+        if(!VP.open || VP.vidId !== mountVidId){
+          try{ ev.target.pauseVideo(); }catch(e){}
+          try{ ev.target.destroy(); }catch(e){}
+          return;
+        }
         VP.player = ev.target; VP.playerReady = true;
         /* the panel only opens because she tapped play: start right away */
         try{ ev.target.playVideo(); }catch(e){}
@@ -6850,7 +7041,7 @@ function vpMountPlayer(){
          ticker books these seconds to today's video minutes, the
          timeline and this video's own study time */
       onStateChange: function(ev){
-        if(!window.YT) return;
+        if(!window.YT || !VP.open || VP.vidId !== mountVidId) return;
         if(ev.data === YT.PlayerState.PLAYING){ vidPlaying[VP.vidId] = true; }
         else { delete vidPlaying[VP.vidId]; }
         if(ev.data === YT.PlayerState.ENDED){
@@ -6862,6 +7053,7 @@ function vpMountPlayer(){
         }
       },
       onError: function(ev){
+        if(!VP.open || VP.vidId !== mountVidId) return;
         delete vidPlaying[VP.vidId];
         vpSetStatus("这个视频没能在页面里播起来" + (ev && ev.data ? "（YouTube 错误 " + ev.data + "）" : "") + "。先返回列表看其他视频吧，这个下次打开再试；字幕句在下面，照样能点词查义。");
       }
@@ -6873,10 +7065,23 @@ function vpMountPlayer(){
    and restores the list UI. */
 function vpTeardown(){
   var pv = $("vpView");
-  if(!VP.open){ if(pv) pv.style.display = "none"; return; }
+  if(!VP.open){
+    /* still kill any registered direct-play player: one that was
+       loading when the panel closed must never autoplay later */
+    destroyBoardPlayers("vp");
+    var vw0 = $("vpWrap"); if(vw0) vw0.innerHTML = "";
+    VP.player = null; VP.playerReady = false;
+    if(pv) pv.style.display = "none";
+    return;
+  }
   VP.open = false;
   clearInterval(VP.syncTick); VP.syncTick = null;
+  /* destroy through the registry so a still-loading player (VP.player
+     not set yet) is killed too, then clear the slot so no hidden
+     iframe is left behind in the closed panel */
+  destroyBoardPlayers("vp");
   if(VP.player){ try{ VP.player.pauseVideo(); }catch(e){} try{ VP.player.destroy(); }catch(e){} VP.player = null; }
+  var vw = $("vpWrap"); if(vw) vw.innerHTML = "";
   delete vidPlaying[VP.vidId];
   VP.playerReady = false; VP.sentences = null; VP.idx = -1; VP.statsKey = "";
   vocabResetDlLookup();
@@ -6885,7 +7090,7 @@ function vpTeardown(){
   saveProgress();
 }
 function vpGoSentence(i){
-  if(!VP.sentences || i < 0 || i >= VP.sentences.length) return;
+  if(!VP.open || !VP.sentences || i < 0 || i >= VP.sentences.length) return;
   VP.idx = i;
   if(dlVocab.surface === "watch" && dlVocab.mode === "phrase"){ dlVocab.start = null; dlVocab.end = null; }
   vpRenderSub();
@@ -8905,6 +9110,7 @@ function setMySongNote(id, html){
 /* Leaving the song board (or re-rendering the list) destroys these
    players, so a song never keeps playing inside a hidden view. */
 function teardownMySongPlayers(){
+  destroyBoardPlayers("mysong"); /* includes still-loading players */
   for(var k in msPlayers){ try{ msPlayers[k].destroy(); }catch(e){} }
   msPlayers = {}; msPlaying = {}; msPending = {};
   for(var t in msTimers){ clearTimeout(msTimers[t]); }
