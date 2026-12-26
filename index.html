@@ -1128,7 +1128,11 @@
              in time order, tap one to mark "a sentence ends here" -->
         <div id="dlSeg" style="display:none">
           <div style="font-weight:700;margin-top:14px">先断句，再精听</div>
-          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">字幕原本是一小段一小段的，下面按时间顺序全列出来。<b>点某一段 = 一句话到这里结束</b>（再点一次取消这个标记）。已经按句号帮你预断了一遍，你只需要把不对的地方改过来；下面会实时预览断好的句子。断好后点「断句完成，开始精听」，之后这个视频就按你断的句子播。</p>
+          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">字幕原本是一小段一小段的，下面按时间顺序全列出来。<b>点某一段 = 一句话到这里结束</b>（再点一次取消这个标记）。已经先自动预断了一遍（会参考停顿），也可以点「按句号断句」只按句号合并成完整句；不对的地方点着改过来，下面会实时预览断好的句子。断好后点「断句完成，开始精听」，之后这个视频就按你断的句子播。</p>
+          <div class="dlrow">
+            <button class="mini-btn accent" id="dlSegPunct">按句号断句</button>
+            <span style="font-size:13px;color:var(--muted)">只按 . ? ! 把小段合并成完整句，断完还能点着改，再确认</span>
+          </div>
           <div class="dlseg-count" id="dlSegCount"></div>
           <div class="dlseg-list" id="dlSegList"></div>
           <div style="font-weight:700;margin-top:16px">断好的句子（预览）</div>
@@ -4821,6 +4825,10 @@ $("vidAddBtn").addEventListener("click", addVideo);
      to mark "a sentence ends here" (tap again to unmark), with a live
      numbered preview of the resulting sentences; the auto grouping is
      prefilled as the starting marks so she only fixes what's wrong.
+     「按句号断句」 instead re-marks purely by sentence punctuation
+     (. ? !), splitting a fragment at a mid-fragment sentence end
+     first — for when the pause-based prefill cuts complete sentences
+     apart; either way she adjusts by tapping before confirming.
      「断句完成，开始精听」 stores the fragment list + her marks on
      the vidSubs entry (snapshot → backup + cloud sync like the
      captions themselves), rebuilds the sentence list from them, and
@@ -5484,6 +5492,59 @@ function dlAutoMarks(frags, sentences){
   });
   return marks;
 }
+/* 「按句号断句」: one tap re-marks the fragments purely by sentence
+   punctuation (. ? !) — no pause breaks, no length ceiling, unlike
+   the auto prefill. A fragment that itself contains a sentence end
+   mid-way ("…today. And then…") is first split at that punctuation
+   (times interpolated by character position, like dlGroupCues does
+   by word), so every resulting piece either ends a sentence or not;
+   then each piece ending in . ? ! is marked 句末 and dlBuildFromMarks
+   merges the pieces between marks into complete sentences whose
+   start/end are the first piece's start and the last piece's end.
+   She can still tap pieces to fix false breaks (Mr. / …) before
+   confirming. Captions with no sentence punctuation at all (common
+   for auto captions) are left untouched rather than collapsed into
+   one giant sentence. */
+function dlSplitFragByPunct(f){
+  var t = (f.t || "").replace(/\s+/g, " ").trim();
+  if(!t) return [f];
+  var re = /[.!?]+["'”’)\]]*(?=\s|$)/g, pieces = [], start = 0, m;
+  while((m = re.exec(t)) !== null){
+    var end = m.index + m[0].length;
+    pieces.push({ a:start, b:end, t:t.slice(start, end).trim() });
+    start = end;
+    while(start < t.length && t.charAt(start) === " ") start++;
+  }
+  if(start < t.length) pieces.push({ a:start, b:t.length, t:t.slice(start).trim() });
+  pieces = pieces.filter(function(p){ return p.t; });
+  if(pieces.length <= 1) return [f];
+  var s0 = f.s || 0, e0 = (f.e != null && f.e > s0)? f.e : s0;
+  return pieces.map(function(p){
+    return { s:s0 + (e0 - s0) * p.a / t.length,
+             e:s0 + (e0 - s0) * p.b / t.length, t:p.t };
+  });
+}
+function dlSegByPunct(){
+  var seg = DL.seg; if(!seg) return;
+  var frags = [], marks = {}, ends = 0;
+  seg.frags.forEach(function(f){
+    dlSplitFragByPunct(f).forEach(function(p){
+      frags.push(p);
+      if(/[.!?]["'”’)\]]*$/.test((p.t || "").trim())){ marks[frags.length - 1] = 1; ends++; }
+    });
+  });
+  if(!ends){
+    dlSetStatus("这份字幕里没有句号（. ? !），没法按句号断句，还是原来的断法——点某一段手动标句末，或者点「恢复自动断句」。");
+    return;
+  }
+  if(frags.length) marks[frags.length - 1] = 1; /* a trailing piece without punctuation still ends the last sentence */
+  seg.frags = frags;
+  seg.marks = marks;
+  var entry = state.vidSubs && state.vidSubs[DL.vidId];
+  seg.auto = dlAutoMarks(frags, entry? entry.list : []); /* indices shift if fragments split; keep 恢复自动断句 aligned */
+  dlRenderSeg();
+  dlSetStatus("已按句号（. ? !）断好，共 " + dlBuildFromMarks(frags, marks).length + " 句，每句的时间是首段开始到末段结束。不对的地方点着改：点一段 = 句末，再点一次取消（像 Mr. 这种误断，点掉句末标记就合并回去了）。改完点「断句完成，开始精听」。");
+}
 function dlOpenSeg(fromMain){
   var entry = state.vidSubs && state.vidSubs[DL.vidId];
   if(!entry) return;
@@ -5499,7 +5560,7 @@ function dlOpenSeg(fromMain){
   $("dlSeg").style.display = "";
   dlRenderSeg();
   dlSetStatus((entry.src === "plugin"? "字幕来自插件抓取，不用再粘贴。" : "") +
-    "先断句，断完再精听：点某一段 = 一句话到这里结束，再点一次取消。下面能实时看到断好的句子。");
+    "先断句，断完再精听：点「按句号断句」只按 . ? ! 合并成完整句，或者点某一段手动标句末（再点一次取消）。下面能实时看到断好的句子。");
   var sv = $("dlSeg");
   if(sv && sv.scrollIntoView) sv.scrollIntoView({ behavior:"smooth", block:"start" });
 }
@@ -6121,8 +6182,9 @@ $("dlSegReset").addEventListener("click", function(){
   DL.seg.marks = {};
   for(var k in DL.seg.auto) DL.seg.marks[k] = 1;
   dlRenderSeg();
-  dlSetStatus("已恢复成自动按句号断的样子，不对的地方再点着改。");
+  dlSetStatus("已恢复成自动预断的样子（会参考停顿），不对的地方再点着改。");
 });
+$("dlSegPunct").addEventListener("click", dlSegByPunct);
 
 /* ============================== DIRECT PLAY （直接播放 · 先理解） ==============================
    Step one of her two-step flow: play the video straight through to
