@@ -652,11 +652,35 @@
   .voc-editrow input{flex:1;min-width:180px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px}
 
   /* ---------- vocabulary board, zeroStudy-style layout ----------
-     记忆固化 (review home) on top, 专门的词汇表 below, and the
-     review session card with its 主动回忆 switch. Clean white cards,
-     black primary buttons, yellow = 学习中, green = 已掌握 — mapped
-     onto the theme variables so dark mode follows. */
-  .zs-wrap{max-width:880px;margin:0 auto}
+     Two tabs on the left — 记忆固化 (review home + session card with
+     its 主动回忆 switch) and the dedicated 词汇表 — one pane at a
+     time, never stacked. On a phone the rail stays on the left,
+     just narrower (icon over label), so the tabs never move.
+     Clean white cards, black primary buttons,
+     yellow = 学习中, green = 已掌握 — mapped onto the theme
+     variables so dark mode follows. */
+  .zs-layout{display:grid;grid-template-columns:196px minmax(0,1fr);gap:30px;align-items:start;max-width:1080px;margin:0 auto}
+  .zs-side{position:sticky;top:20px;display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--paper);box-shadow:var(--shadow)}
+  .zs-side-tab{display:flex;align-items:center;gap:11px;width:100%;border:0;border-radius:11px;background:none;color:var(--ink2);padding:13px 14px;font-size:16px;font-weight:600;text-align:left;min-height:52px;touch-action:manipulation}
+  .zs-side-tab svg{width:20px;height:20px;flex:none}
+  .zs-side-tab .n{margin-left:auto;background:var(--paper2);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+  .zs-side-tab.on{background:var(--paper2);color:var(--ink);font-weight:800;box-shadow:inset 0 0 0 1px var(--line)}
+  .zs-side-tab.on .n{background:var(--paper)}
+  .zs-main{min-width:0}
+  @media (max-width:760px){
+    .zs-layout{grid-template-columns:88px minmax(0,1fr);gap:14px}
+    .zs-side{top:12px;padding:6px}
+    .zs-side-tab{flex-direction:column;gap:5px;padding:12px 4px;font-size:14px;text-align:center;min-height:68px}
+    .zs-side-tab .n{margin-left:0}
+    .zs-layout .zs-card{padding:16px}
+    .zs-layout .zs-word-head{padding:14px 12px;gap:10px}
+    .zs-layout .zs-dot{width:34px;height:34px}
+  }
+  @media (max-width:420px){
+    .zs-layout{grid-template-columns:80px minmax(0,1fr);gap:12px}
+    .zs-side-tab{font-size:13px}
+    .zs-side-tab svg{width:18px;height:18px}
+  }
   .zs-home{text-align:center;padding:8px 0 4px}
   .zs-brain{width:64px;height:64px;margin:0 auto;border-radius:16px;background:var(--paper2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--ink)}
   .zs-brain svg{width:36px;height:36px}
@@ -752,7 +776,7 @@
   .zs-rmeta{color:var(--muted);font-size:13px;margin-top:22px}
 
   /* the dedicated vocabulary list */
-  .zs-list{margin-top:36px}
+  .zs-list{margin-top:0}
   .zs-list-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
   .zs-list-head .tt{flex:1;min-width:180px}
   .zs-list-head h2{font-size:28px;margin:0;font-weight:800}
@@ -1168,15 +1192,28 @@
     </div>
   </div>
 
-  <!-- vocabulary board: 记忆固化 (review home + session) on top,
-       the dedicated 词汇表 below -->
+  <!-- vocabulary board: two tabs on the left — 记忆固化 (review home
+       + session) and the dedicated 词汇表 — one pane at a time -->
   <div id="vocabView" style="display:none;margin-top:28px">
-    <div class="zs-wrap">
-      <div class="voc-warn" id="vocabWarn" style="display:none"></div>
-      <div id="vocabHome"></div>
-      <div id="vocabReviewBox" style="display:none"></div>
+    <div class="zs-layout">
+      <nav class="zs-side" role="tablist" aria-label="词汇板块">
+        <button type="button" class="zs-side-tab on" id="vocabTabReview" role="tab" aria-selected="true" aria-controls="vocabPaneReview" data-voc-tab="review">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          记忆固化<span class="n" id="vocabTabDue">0</span>
+        </button>
+        <button type="button" class="zs-side-tab" id="vocabTabList" role="tab" aria-selected="false" aria-controls="vocabPaneList" data-voc-tab="list">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          词汇表<span class="n" id="vocabTabCount">0</span>
+        </button>
+      </nav>
+      <div class="zs-main">
+      <div id="vocabPaneReview" role="tabpanel" aria-labelledby="vocabTabReview">
+        <div class="voc-warn" id="vocabWarn" style="display:none"></div>
+        <div id="vocabHome"></div>
+        <div id="vocabReviewBox" style="display:none"></div>
+      </div>
 
-      <section class="zs-list" aria-label="词汇表">
+      <section class="zs-list" id="vocabPaneList" role="tabpanel" aria-labelledby="vocabTabList" aria-label="词汇表" style="display:none">
         <div class="zs-list-head">
           <div class="tt">
             <h2>词汇表</h2>
@@ -1208,6 +1245,7 @@
         <p id="vocabEmpty" class="zs-empty" style="display:none"></p>
         <p class="zs-note">复习节奏和指物一样：新标的词第 1、2、4、7、15、30 天各复习一次；记住了进下一档，再来一次回到第 1 天，过完 30 天那一档自动变「已掌握」。点词卡展开可以看原句、改中文、改状态、加入指物或跳回视频原句。</p>
       </section>
+      </div>
     </div>
   </div>
 
@@ -1849,7 +1887,7 @@ var BOARD_CONF = {
     kicker:"自己收藏的亲子场景、日常生活英语视频 · 粘贴链接就能添加 · 点封面直接播放理解一遍，下方常显当前字幕句可点词查义 · 理解后进精听一句一句复述 · 能把内容讲给宝宝听了，就算学会",
     goalDefault:15, itemName:"视频", libTitle:"" },
   vocab:{ title:"词汇 · 记忆固化与词汇表", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
-    kicker:"直接播放 / 精听时点过的词都在这里：一词一条记录，学习中黄色、已掌握绿色，跨视频一致 · 上面记忆固化按 1、2、4、7、15、30 天复习，下面是专门的词汇表",
+    kicker:"直接播放 / 精听时点过的词都在这里：一词一条记录，学习中黄色、已掌握绿色，跨视频一致 · 左侧 tab 切换记忆固化（按 1、2、4、7、15、30 天复习）与专门的词汇表，点哪个看哪个",
     goalDefault:10, itemName:"词", libTitle:"" },
   dash:{ title:"总看板 · 全部板块汇总", start:"2026-01-01", end:"2027-12-31", total:0, unit:"",
     kicker:"只汇总，不记录：这里只读其他七个板块已经记下的数据，今天练了多少、目标到了多少，一页看全",
@@ -2891,7 +2929,7 @@ function render(){
     $("hTitle").textContent = conf.title;
     $("hMeta").textContent = "学习中 "+vocSt2.learning+" 个 · 已掌握 "+vocSt2.mastered+" 个 · 今日待复习 "+vocSt2.due+" 张 · 累计精听 "+fmtDlTotal(vocSt2.deepSec);
     $("hDate").textContent = fmtDate(todayISO());
-    $("hFocus").textContent = "上面是记忆固化：看今天要复习几个词，点「继续复习」进复习卡（主动回忆开关在卡片右上角）。下面是专门的词汇表：可以添加单词、删除单词、导出 CSV、搜索、按状态筛选，点词卡展开看原句。";
+    $("hFocus").textContent = "左侧两个 tab 点哪个看哪个：「记忆固化」看今天要复习几个词，点「继续复习」进复习卡（主动回忆开关在卡片右上角）；「词汇表」可以添加单词、删除单词、导出 CSV、搜索、按状态筛选，点词卡展开看原句。";
     $("hNotice").textContent = "词是在视频学习里直接播放或精听时点字幕句查出来的：查过默认「学习中」，同一个词不管在哪个视频出现都是同一条记录、同一个颜色。删掉视频不会删词，原句会留在这里。";
     renderTimer(); renderVocab();
     saveProgress();
@@ -7231,17 +7269,19 @@ function vocabLookupAct(ev, surface){
 });
 
 /* ---- vocab board: 记忆固化 + 专门的词汇表 (zeroStudy-style) ----
-   Top: 记忆固化 review home （今日待复习 / 连续学习 / 今日复习 /
-   记忆效能 / 复习预报 / 继续复习 / 按来源复习）. 继续复习 (or a
-   source row) opens the review session card: with 主动回忆 on, the
-   original sentence shows with the word blanked out and only
-   显示单词 until she recalls it; off, the word is big on top and
-   highlighted in the sentence. Both then offer 显示翻译 and
-   再来一次 / 记住了， which keep the existing 1/2/4/7/15/30-day
-   scheduling. Below: the dedicated 词汇表 — 添加单词 / 删除单词
-   (batch) / 导出 CSV / 搜索 / 全部筛选， grouped by the day each
-   word was marked, one expandable card per word (yellow circle =
-   学习中， green check = 已掌握， N context = its saved sentence). */
+   Two tabs on the left, one pane at a time: 记忆固化 review home
+   （今日待复习 / 连续学习 / 今日复习 / 记忆效能 / 复习预报 /
+   继续复习 / 按来源复习）, and the dedicated 词汇表 — 添加单词 /
+   删除单词 (batch) / 导出 CSV / 搜索 / 全部筛选， grouped by the
+   day each word was marked, one expandable card per word (yellow
+   circle = 学习中， green check = 已掌握， N context = its saved
+   sentence). 继续复习 (or a source row) opens the review session
+   card inside the 记忆固化 pane: with 主动回忆 on, the original
+   sentence shows with the word blanked out and only 显示单词 until
+   she recalls it; off, the word is big on top and highlighted in
+   the sentence. Both then offer 显示翻译 and 再来一次 / 记住了，
+   which keep the existing 1/2/4/7/15/30-day scheduling. */
+var vocabTab = "review";       /* review （记忆固化） | list （词汇表） — left tabs, view state only */
 var vocabOpen = {};            /* key -> 1 while its word card is expanded */
 var vocabDelMode = false;      /* batch-delete selection mode */
 var vocabDelSel = {};          /* key -> 1 selected for batch delete */
@@ -7399,7 +7439,7 @@ function renderVocabHome(){
   var fc = vocabForecast();
   var fcMax = Math.max.apply(null, fc.map(function(d){ return d.count; }).concat([1]));
   var dueLine = !st.total
-    ? "还没有标记词汇。去视频学习里点一个词，或在下面词汇表里添加单词。"
+    ? "还没有标记词汇。去视频学习里点一个词，或点「词汇表」添加单词。"
     : st.due
       ? "你今天有 <b>" + st.due + "</b> 个词汇需要复习。"
       : doneToday
@@ -7473,6 +7513,7 @@ function vocabStartSession(keys, sourceTitle){
   vocabSession = { active:true, queue:keys.slice(), idx:0, total:keys.length,
                    recall:vocabRecall, revealed:false, showTrans:false, transLoading:false,
                    doneKnow:0, doneAgain:0, sourceTitle:sourceTitle || "", finished:false };
+  vocabTab = "review"; /* the session card lives in the 记忆固化 pane */
   renderVocab();
   var box = $("vocabReviewBox");
   if(box && box.scrollIntoView) box.scrollIntoView({ behavior:"smooth", block:"start" });
@@ -7531,7 +7572,7 @@ function renderVocabSession(){
       }
     }
     if(vocabSession.showTrans){
-      html += '<div class="zs-trans-val">' + (rec.cn ? esc(rec.cn) : (vocabSession.transLoading ? "正在查中文…" : "还没填中文，到下面词汇表里补上"))
+      html += '<div class="zs-trans-val">' + (rec.cn ? esc(rec.cn) : (vocabSession.transLoading ? "正在查中文…" : "还没填中文，到词汇表里补上"))
         + (ipa ? '<span class="ipa">' + esc(ipa) + '</span>' : '') + '</div>';
     } else {
       html += '<button type="button" class="zs-trans" data-voc-rev="trans">显示翻译</button>';
@@ -7798,11 +7839,36 @@ function vocabAddWord(){
     });
   }
 }
+/* left tabs: show one pane at a time; the badges are today's due
+   count on 记忆固化 and the total word count on 词汇表 */
+function renderVocabTabs(){
+  var st = vocabStats();
+  var due = $("vocabTabDue"), cnt = $("vocabTabCount");
+  if(due) due.textContent = st.due;
+  if(cnt) cnt.textContent = st.total;
+  [["vocabTabReview", "review"], ["vocabTabList", "list"]].forEach(function(pair){
+    var btn = $(pair[0]); if(!btn) return;
+    var on = vocabTab === pair[1];
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  var pr = $("vocabPaneReview"), pl = $("vocabPaneList");
+  if(pr) pr.style.display = vocabTab === "review" ? "" : "none";
+  if(pl) pl.style.display = vocabTab === "list" ? "" : "none";
+}
+function setVocabTab(tab){
+  vocabTab = tab === "list" ? "list" : "review";
+  renderVocabTabs();
+}
 function renderVocab(){
+  renderVocabTabs();
   renderVocabHome();
   renderVocabSession();
   renderVocabList();
 }
+["vocabTabReview", "vocabTabList"].forEach(function(id){
+  $(id).addEventListener("click", function(){ setVocabTab(this.getAttribute("data-voc-tab")); });
+});
 $("vocabHome").addEventListener("click", function(ev){
   var btn = ev.target && ev.target.closest ? ev.target.closest("[data-voc-home]") : null;
   if(!btn || btn.disabled) return;
