@@ -3935,10 +3935,16 @@ function pauseHtmlMedia(except){
 }
 function pauseBoardPlayerEntry(entry){
   if(!entry || entry.dead) return;
-  /* pausing 精听 from outside also cancels its repeat loop, so the
-     sentence cannot replay itself over whatever just started */
+  /* Pausing 精听 from outside (another player started, a recording
+     take is playing) stops any pending replay so the sentence cannot
+     replay itself over whatever just started — but it must NOT
+     permanently cancel the sentence loop or its time watcher:
+     DL.wantLoop stays derived from the chosen mode, and the moment
+     she resumes the 精听 player (its PLAYING state, however she
+     started it) dlOnPlayerPlaying re-arms the watcher, so 重复一句
+     still seeks back to the sentence start at the sentence end. */
   if(entry.kind === "dl" && typeof DL !== "undefined" && DL){
-    DL.wantLoop = false; DL.playing = false;
+    DL.playing = false;
     if(DL.loopTimer) clearTimeout(DL.loopTimer);
   }
   if(entry.player){ try{ entry.player.pauseVideo(); }catch(e){} }
@@ -3946,6 +3952,13 @@ function pauseBoardPlayerEntry(entry){
 function destroyBoardPlayerEntry(entry){
   if(!entry) return;
   var p = entry.player;
+  /* never destroy the 精听 player that is live in the open panel:
+     teardown closes the panel (DL.open = false) before destroying,
+     so a destroy reaching the current player while the panel is
+     open can only be the one-player prune misjudging it — killing
+     it would take the sentence watcher down with it */
+  if(entry.kind === "dl" && !entry.dead && typeof DL !== "undefined" && DL &&
+     DL.open && p && DL.player === p) return;
   forgetBoardPlayerEntry(entry);
   if(entry.kind === "dl" && typeof DL !== "undefined" && DL){
     DL.wantLoop = false; DL.playing = false;
@@ -3956,13 +3969,16 @@ function destroyBoardPlayerEntry(entry){
     try{ p.destroy(); }catch(e){}
   }
 }
-function pruneBoardPlayers(){
+function pruneBoardPlayers(except){
   boardPlayerEntries.slice().forEach(function(entry){
-    if(!boardPlayerEntryLive(entry)) destroyBoardPlayerEntry(entry);
+    if(entry !== except && !boardPlayerEntryLive(entry)) destroyBoardPlayerEntry(entry);
   });
 }
 function pauseOtherBoardPlayers(current){
-  pruneBoardPlayers();
+  /* the player that just started is never pruned or paused by its
+     own PLAYING event — for 精听 that is what keeps its sentence
+     watcher alive while every other player is paused */
+  pruneBoardPlayers(current);
   boardPlayerEntries.slice().forEach(function(entry){
     if(entry !== current) pauseBoardPlayerEntry(entry);
   });
@@ -5213,10 +5229,15 @@ $("vidAddBtn").addEventListener("click", addVideo);
      「重新断句」 on the listening panel reopens the step with her
      marks loaded so she can redo them.
    - Two sentence modes, switchable: 「重复一句」 loops the current
-     sentence (replaying after a short pause) until she pauses /
-     records / moves on; 「顺序播放」 plays a sentence once, then waits
-     while she retells, and 「下一句」 advances. Both pause at every
-     sentence end.
+     sentence (seek back to its start at its end, replaying after a
+     short pause) until she pauses / records / moves on; 「顺序播放」
+     plays a sentence once, pauses at its end, then waits while she
+     retells, and 「下一句」 advances. The sentence-end watcher follows
+     the player's REAL playing state, not just the 播放这一句 button:
+     pressing play inside the YouTube player itself, resuming after a
+     pause, or switching to 重复一句 mid-playback all arm it, and the
+     one-player mutual exclusion never cancels it (see
+     pauseBoardPlayerEntry / dlOnPlayerPlaying).
    - Recordings: MediaRecorder per sentence, stored as blobs in their
      own IndexedDB ("baby-english-vid-recs") on THIS device only —
      never in the snapshot, backup or cloud sync (too big), which the
@@ -5256,6 +5277,7 @@ $("vidAddBtn").addEventListener("click", addVideo);
 var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
   sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
   playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null,
+  pendingPlay:false, playStartedAt:0,
   maskOn:true, maskTall:false,
   timeBase:0, sessSec:0, timeSaved:0, timeLast:0, timeTick:null };
 var dlRec = { mr:null, stream:null, chunks:[], recording:false, discard:false, key:"", startedAt:0, tick:null, urls:[], listToken:0 };
@@ -6188,6 +6210,17 @@ function dlUseSentences(list){
      without timing or with timestamp text inside */
   DL.sentences = dlCleanCues(list);
   list = DL.sentences;
+  /* a fragment's end can run well past the next sentence's start
+     (caption text lingering on screen); left as-is, the watcher
+     would let the loop swallow the following sentences and it
+     would look like plain straight-through playback — cap each
+     sentence end just after the next sentence begins */
+  list.forEach(function(cur, i){
+    var next = list[i + 1];
+    if(next && next.s > cur.s && cur.e > next.s + 1)
+      cur.e = Math.max(cur.s + 0.3, next.s + 0.25);
+    if(!(cur.e > cur.s)) cur.e = cur.s + dlCueEstDur(cur.t);
+  });
   var entry = state.vidSubs && state.vidSubs[DL.vidId];
   DL.estimated = dlEntryEstimated(entry);
   if(DL.idx >= list.length) DL.idx = 0;
@@ -6207,7 +6240,11 @@ function dlUseSentences(list){
   $("dlCapMeta").textContent = DL.capNote + " · 共 " + list.length + " 句";
   dlRenderSentence();
   dlSetStatus(DL.capNote + "，共 " + list.length + " 句。从第 " + (DL.idx+1) + " 句接着听：先听，用自己的话复述，再看原句对照。");
+  dlArmWatch();
+  /* player still loading: remember the intent, onReady starts the
+     sentence (and its loop) the moment the player arrives */
   if(DL.playerReady) dlPlaySentence(false);
+  else DL.pendingPlay = true;
 }
 function dlFetchAndUse(){
   var id = DL.vidId, v = DL.video;
@@ -6261,8 +6298,10 @@ function openDeepListen(id){
   DL.open = true; DL.vidId = id; DL.video = v;
   vocabResetDlLookup();
   DL.player = null; DL.playerReady = false; DL.mountTries = 0;
-  DL.sentences = null; DL.showText = false; DL.playing = false; DL.wantLoop = false; DL.loops = 0;
+  DL.sentences = null; DL.showText = false; DL.playing = false; DL.loops = 0;
+  DL.pendingPlay = false; DL.playStartedAt = 0;
   DL.mode = st.mode === "seq"? "seq" : "repeat";
+  DL.wantLoop = DL.mode === "repeat";
   DL.idx = Math.max(0, st.pos || 0);
   ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
   $("dlView").style.display = "";
@@ -6278,8 +6317,8 @@ function openDeepListen(id){
   dlSetStatus("正在准备播放器…");
   $("dlWrap").innerHTML = '<div class="dlslot" id="dlYtSlot" data-video-id="' + v.vid + '"></div><div class="dlmask" id="dlMask" aria-hidden="true"></div>';
   dlApplyMask();
-  clearInterval(DL.watch);
-  DL.watch = setInterval(dlWatchTick, 150);
+  clearInterval(DL.watch); DL.watch = null;
+  dlArmWatch();
   dlTimeStart();
   if(ytApiState === "failed") ytApiState = "idle";
   ensureYTApi(); dlMountPlayer();
@@ -6342,16 +6381,30 @@ function dlMountPlayer(){
         }
         DL.player = ev.target; DL.playerReady = true;
         try{ ev.target.setPlaybackRate(DL.rate || 1); }catch(e){}
-        if(DL.sentences) dlPlaySentence(false);
+        dlArmWatch();
+        if(DL.sentences && !DL.seg) dlPlaySentence(false);
         else if(!DL.seg) dlSetStatus("播放器好了，正在等字幕…");
       },
       /* register with the video board's playing set, so the shared 1s
          ticker books 精听 playback seconds to today's video minutes,
-         exactly like normal card playback */
+         exactly like normal card playback. PLAYING also re-arms the
+         sentence watcher however playback started — the 播放这一句
+         button, the play button inside the YouTube player itself,
+         or resuming after a pause / after another player took over
+         and handed the sound back. PAUSED only marks not-playing:
+         it must never clear the pending repeat replay, because the
+         pause at a sentence end is what schedules that replay. */
       onStateChange: function(ev){
         if(!window.YT || !DL.open || DL.vidId !== mountVidId) return;
-        if(ev.data === YT.PlayerState.PLAYING){ vidPlaying[DL.vidId] = true; }
-        else { delete vidPlaying[DL.vidId]; }
+        if(ev.data === YT.PlayerState.PLAYING){
+          vidPlaying[DL.vidId] = true;
+          dlOnPlayerPlaying();
+        } else {
+          delete vidPlaying[DL.vidId];
+          if(ev.data === YT.PlayerState.PAUSED) DL.playing = false;
+          else if(ev.data === YT.PlayerState.ENDED && DL.playing && DL.sentences && !DL.seg)
+            dlSentenceEnd();
+        }
       },
       onError: function(ev){
         if(!DL.open || DL.vidId !== mountVidId) return;
@@ -6371,6 +6424,9 @@ function dlTeardown(){
     destroyBoardPlayers("dl");
     var dw0 = $("dlWrap"); if(dw0) dw0.innerHTML = "";
     DL.player = null; DL.playerReady = false;
+    clearInterval(DL.watch); DL.watch = null;
+    clearTimeout(DL.loopTimer);
+    DL.playing = false; DL.wantLoop = false; DL.pendingPlay = false;
     if(dv) dv.style.display = "none";
     return;
   }
@@ -6393,7 +6449,8 @@ function dlTeardown(){
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} try{ DL.player.destroy(); }catch(e){} DL.player = null; }
   var dw = $("dlWrap"); if(dw) dw.innerHTML = "";
   delete vidPlaying[DL.vidId];
-  DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.sentences = null; DL.seg = null;
+  DL.playerReady = false; DL.playing = false; DL.wantLoop = false; DL.pendingPlay = false;
+  DL.sentences = null; DL.seg = null;
   vocabResetDlLookup();
   dlRec.listToken++;
   (dlRec.urls || []).forEach(function(u){ try{ URL.revokeObjectURL(u); }catch(e){} });
@@ -6427,8 +6484,8 @@ function dlRenderSentence(){
   $("dlModeRepeat").classList.toggle("on", DL.mode === "repeat");
   $("dlModeSeq").classList.toggle("on", DL.mode === "seq");
   $("dlModeNote").textContent = DL.mode === "repeat"
-    ? "重复一句：这一句会循环重播，听够了点「暂停」停下来复述，或者直接点「录音复述」；点「下一句」才换句。"
-    : "顺序播放：一句只播一遍，播完自动停下等你复述；说完点「下一句」继续往下。";
+    ? "重复一句：这一句循环重播，播到句尾自动回到句首（点播放器里的播放也一样）；听够了点「暂停」停下来复述，或者直接点「录音复述」；点「下一句」才换句。"
+    : "顺序播放：一句只播一遍，播到句尾自动停下等你复述（点播放器里的播放也一样）；说完点「下一句」继续往下。";
   $("dlPrev").disabled = DL.idx <= 0;
   $("dlNext").textContent = DL.idx >= list.length - 1? "这一句练完了 · 完成" : "这一句练完了 · 下一句 →";
   dlRenderPlayCount();
@@ -6493,14 +6550,41 @@ function dlBumpPlayCount(){
   saveProgress();
   dlRenderPlayCount();
 }
-/* per-sentence playback: seek to the sentence's start s, play, and
-   dlWatchTick pauses the moment the playhead reaches its end e */
-function dlPlaySentence(isLoop){
-  if(!DL.open) return;
+/* ---- per-sentence playback + sentence-end watcher ----
+   Playback is bound to the current sentence [s, e]: seek to s, play,
+   and dlWatchTick acts the moment the playhead reaches e — 重复一句
+   seeks back to s and replays, 顺序播放 pauses and waits.
+   The watcher deliberately does NOT trust the DL.playing flag alone:
+   that flag was only set by dlPlaySentence, so pressing play inside
+   the YouTube player itself (or resuming there after a pause, or
+   after the one-player rule paused 精听 for something else) left it
+   false and the video simply played straight through with no repeat
+   — the bug this fixes. Instead the watcher reads the player's real
+   state every tick, and every PLAYING report re-arms it through
+   dlOnPlayerPlaying, however playback was started. The segmentation
+   step is exempt: while DL.seg is open she may play the video freely
+   to check a boundary. */
+function dlArmWatch(){
+  if(DL.open && !DL.watch) DL.watch = setInterval(dlWatchTick, 120);
+}
+function dlPlayerState(){
+  if(!DL.player || !DL.player.getPlayerState) return null;
+  try{
+    var ps = DL.player.getPlayerState();
+    return (typeof ps === "number" && isFinite(ps))? ps : null;
+  }catch(e){ return null; }
+}
+function dlPlayerIsPlaying(){
+  var ps = dlPlayerState();
+  return ps != null? ps === 1 : !!DL.playing; /* 1 = YT.PlayerState.PLAYING */
+}
+/* seek to the current sentence's start and play, without touching
+   the play count — the correction path when playback was started
+   outside the sentence; dlPlaySentence is the counted path */
+function dlSeekSentenceStart(){
   var cur = (DL.sentences || [])[DL.idx];
-  if(!cur || !DL.player) return;
-  if(!(cur.e > cur.s)) cur.e = cur.s + dlCueEstDur(cur.t);
-  if(!isLoop) DL.loops = 0;
+  if(!DL.open || DL.seg || !cur || !DL.player) return;
+  clearTimeout(DL.loopTimer);
   DL.wantLoop = DL.mode === "repeat";
   DL.playStartedAt = Date.now();
   try{
@@ -6509,36 +6593,116 @@ function dlPlaySentence(isLoop){
     DL.player.playVideo();
   }catch(e){}
   DL.playing = true;
+  dlArmWatch();
+}
+function dlPlaySentence(isLoop){
+  if(!DL.open || DL.seg) return;
+  var cur = (DL.sentences || [])[DL.idx];
+  if(!cur) return;
+  if(!(cur.e > cur.s)) cur.e = cur.s + dlCueEstDur(cur.t);
+  if(!isLoop) DL.loops = 0;
+  DL.wantLoop = DL.mode === "repeat";
+  dlArmWatch();
+  if(!DL.player || !DL.playerReady){
+    /* player still loading — onReady starts this sentence (loop
+       included) as soon as it arrives, instead of dropping the play */
+    DL.pendingPlay = true;
+    return;
+  }
+  DL.pendingPlay = false;
+  dlSeekSentenceStart();
   dlBumpPlayCount();
 }
-function dlWatchTick(){
-  if(!DL.open || !DL.playing || !DL.player || !DL.sentences) return;
+/* the player reports PLAYING: re-arm the sentence watcher no matter
+   how playback started (播放这一句 / the player's own play button /
+   resume after pause or after another player took the sound). If
+   the playhead sits outside the current sentence — started from the
+   video's beginning, resumed past the sentence end, scrubbed away —
+   snap back to the sentence start so the chosen mode governs from
+   here: repeat loops this sentence, seq pauses at its end. Resuming
+   mid-sentence is left alone and simply continues to the end. */
+function dlOnPlayerPlaying(){
+  if(!DL.open || DL.seg || !DL.sentences || !DL.sentences.length) return;
+  DL.playing = true;
+  DL.wantLoop = DL.mode === "repeat";
+  dlArmWatch();
   var cur = DL.sentences[DL.idx];
-  if(!cur) return;
+  if(!cur || !DL.player) return;
   var t;
   try{ t = DL.player.getCurrentTime(); }catch(e){ return; }
   if(typeof t !== "number" || !isFinite(t)) return;
-  /* right after a seek the playhead may still report the previous
-     position, far past this sentence's end — that is not the sentence
-     finishing, so give the seek a moment to land before pausing */
-  if(t >= cur.e - 0.05 && t - cur.e > 2 &&
-     DL.playStartedAt && Date.now() - DL.playStartedAt < 1500) return;
-  if(t >= cur.e - 0.05) dlSentenceEnd();
+  /* right after our own seek the playhead may still report the old
+     position; dlWatchTick's seek-landing guard covers that window */
+  if(DL.playStartedAt && Date.now() - DL.playStartedAt < 1200) return;
+  if(t >= cur.e - 0.05 || t < cur.s - 1){
+    dlSeekSentenceStart();
+    dlSetStatus(DL.mode === "repeat"
+      ? "重复一句：已回到这一句的开头，播到句尾会自动回到句首重播；听够了点「暂停」停下来复述。"
+      : "顺序播放：已回到这一句的开头，播到句尾自动停下等你复述。");
+  }
+}
+function dlWatchTick(){
+  if(!DL.open || DL.seg || !DL.player || !DL.sentences) return;
+  var cur = DL.sentences[DL.idx];
+  if(!cur) return;
+  /* real player state, not the flag: playback started inside the
+     YouTube player never passed through dlPlaySentence */
+  if(!dlPlayerIsPlaying()){
+    if(dlPlayerState() === 2) DL.playing = false; /* PAUSED */
+    return;
+  }
+  DL.playing = true;
+  DL.wantLoop = DL.mode === "repeat";
+  var t;
+  try{ t = DL.player.getCurrentTime(); }catch(e){ return; }
+  if(typeof t !== "number" || !isFinite(t)) return;
+  var sinceSeek = DL.playStartedAt? Date.now() - DL.playStartedAt : 99999;
+  /* playing from before this sentence (started at the video's
+     beginning, scrubbed back): come back to the sentence start */
+  if(t < cur.s - 1){
+    if(sinceSeek > 1200) dlSeekSentenceStart();
+    return;
+  }
+  if(t >= cur.e - 0.05){
+    /* right after a seek the playhead may still report the previous
+       position, far past this sentence's end — that is not the
+       sentence finishing, so give the seek a moment to land; if it
+       is still past the end after that, the end handling below is
+       exactly the recovery (pause, or seek back and replay) */
+    if(t - cur.e > 2 && sinceSeek < 2000) return;
+    dlSentenceEnd();
+  }
 }
 function dlSentenceEnd(){
+  if(!DL.open || DL.seg || !DL.sentences) return;
   DL.playing = false;
+  clearTimeout(DL.loopTimer); DL.loopTimer = null;
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} }
-  if(DL.mode === "repeat" && DL.wantLoop){
+  if(DL.mode === "repeat"){
+    /* 重复一句： brief breath at the end, then seek back to the
+       sentence start and replay — dlPause / switching mode /
+       another player starting all clear this timer, so it can
+       never replay over a pause, a recording, or another video */
+    DL.wantLoop = true;
     DL.loops++;
     dlSetStatus("这一句播完了，马上第 " + (DL.loops+1) + " 次重播…想停下来复述，点「暂停」或直接点「录音复述」。");
-    clearTimeout(DL.loopTimer);
-    DL.loopTimer = setTimeout(function(){ if(DL.open && DL.wantLoop && DL.mode === "repeat") dlPlaySentence(true); }, 1000);
+    DL.loopTimer = setTimeout(function(){
+      DL.loopTimer = null;
+      if(DL.open && !DL.seg && DL.mode === "repeat") dlPlaySentence(true);
+    }, 800);
   } else {
+    DL.wantLoop = false;
     dlSetStatus("这一句播完了。用自己的话把意思说出来（点「录音复述」录下来），再点「看原句」对照，看自己漏了什么。");
   }
 }
 function dlPause(){
-  DL.wantLoop = false; DL.playing = false;
+  /* explicit pause （暂停 button, recording, re-segmenting, moving
+     sentence): stop now and cancel any pending replay. wantLoop
+     stays derived from the mode so resuming playback — from the
+     button or inside the player — loops again in 重复一句 mode. */
+  DL.playing = false;
+  DL.pendingPlay = false;
+  DL.wantLoop = DL.mode === "repeat";
   clearTimeout(DL.loopTimer);
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} }
 }
@@ -6692,8 +6856,31 @@ $("dlPause").addEventListener("click", function(){ dlPause(); dlSetStatus("已�
 $("dlShow").addEventListener("click", function(){ DL.showText = !DL.showText; dlRenderSentence(); });
 $("dlPrev").addEventListener("click", function(){ dlGoTo(DL.idx - 1); });
 $("dlNext").addEventListener("click", function(){ dlNext(); });
-$("dlModeRepeat").addEventListener("click", function(){ if(DL.mode !== "repeat"){ DL.mode = "repeat"; dlSaveStudy(); dlRenderSentence(); } });
-$("dlModeSeq").addEventListener("click", function(){ if(DL.mode !== "seq"){ DL.mode = "seq"; DL.wantLoop = false; clearTimeout(DL.loopTimer); dlSaveStudy(); dlRenderSentence(); } });
+/* switching mode takes effect on the sentence in front of her, not
+   just on the next 播放这一句 tap: 重复一句 arms the watcher on any
+   playback already running (and starts the sentence looping if it
+   was paused); 顺序播放 cancels any pending replay but keeps the
+   watcher armed so the current sentence still pauses at its end */
+$("dlModeRepeat").addEventListener("click", function(){
+  if(DL.mode === "repeat") return;
+  DL.mode = "repeat"; DL.wantLoop = true;
+  dlSaveStudy(); dlRenderSentence(); dlArmWatch();
+  if(dlPlayerIsPlaying()){
+    DL.playing = true;
+    dlSetStatus("已切到重复一句：这一句播到句尾会自动回到句首重播；听够了点「暂停」停下来复述。");
+  } else if(DL.sentences && DL.sentences.length){
+    dlPlaySentence(false);
+    dlSetStatus("已切到重复一句：这一句会循环重播，播到句尾自动回到句首；听够了点「暂停」停下来复述。");
+  }
+});
+$("dlModeSeq").addEventListener("click", function(){
+  if(DL.mode === "seq") return;
+  DL.mode = "seq"; DL.wantLoop = false;
+  clearTimeout(DL.loopTimer);
+  dlSaveStudy(); dlRenderSentence(); dlArmWatch();
+  if(dlPlayerIsPlaying()) DL.playing = true;
+  dlSetStatus("已切到顺序播放：这一句播到句尾自动停下等你复述，说完点「下一句」。");
+});
 $("dlRate").addEventListener("change", function(){
   DL.rate = parseFloat($("dlRate").value) || 1;
   if(DL.player){ try{ DL.player.setPlaybackRate(DL.rate); }catch(e){} }
