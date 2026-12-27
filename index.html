@@ -651,6 +651,16 @@
   .voc-review-cn{font-size:20px;font-weight:700;margin-top:12px}
   .voc-editrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}
   .voc-editrow input{flex:1;min-width:180px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px}
+  /* animation board tap-a-word / add-a-word row (page-owned, so the
+     word lands in state.vocab and the page's own cloud sync uploads
+     it — the plugin dialog alone could save only into the plugin) */
+  .animvocab{margin-top:12px;background:var(--paper2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .animvocab-sent{font-size:17px;line-height:1.65;overflow-wrap:anywhere}
+  .animvocab-hint{font-size:13px;color:var(--muted);line-height:1.7}
+  .animvocab-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .animvocab-row input{flex:1;min-width:170px;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:16px}
+  .animvocab-msg{font-size:14px;color:var(--accent);font-weight:700;margin-top:8px;line-height:1.6}
+  .animvocab-msg:empty{display:none}
 
   /* ---------- vocabulary board, zeroStudy-style layout ----------
      Two tabs on the left — 记忆固化 (review home + session card with
@@ -752,6 +762,7 @@
   .zs-rtime{flex:none;background:var(--paper2);border-radius:8px;padding:3px 10px;font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums}
   .zs-rrecall{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--ink2);flex:none}
   .zs-rprog{font-size:16px;font-weight:600;flex:none;font-variant-numeric:tabular-nums}
+  .zs-rtimer{flex:none;background:var(--green-soft);border-radius:8px;padding:3px 10px;font-size:14px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
   .zs-rsent{font-size:27px;line-height:1.55;margin:44px 0 0;overflow-wrap:anywhere;font-weight:500}
   @media (max-width:640px){.zs-rsent{font-size:22px;margin-top:32px}}
   .zs-blank{display:inline-block;min-width:104px;border-bottom:4px solid var(--line2);color:var(--muted);letter-spacing:3px;line-height:1.1;vertical-align:baseline}
@@ -1949,7 +1960,7 @@ var state = {
   tlSince:"",                             /* ISO day the study timeline started recording (set on first open of the timeline version) */
   deleted:{},                             /* merge tombstones: "kind:id" -> deletion time (epoch ms). Sync merges by union/max, so without a tombstone anything deleted on one device would be resurrected by the other device's copy; a tombstone newer than the matching revived stamp keeps it deleted everywhere */
   revived:{},                             /* "kind:id" -> time the same key was explicitly re-added / re-marked after a deletion, so a genuine re-add beats an older tombstone when snapshots merge */
-  timer:{ running:false, lastTick:0 }
+  timer:{ running:false, lastTick:0, board:"", auto:false, label:"", sessionSec:0 } /* device-local, never in the snapshot: board = which board the running stretch books to (NOT whatever board is on screen), auto = started by a study action （继续复习 / 打开书 / 精听…) and settled by leaving it, manual = she tapped 开始计时 herself and only her pause stops it */
 };
 (function initSel(){
   var t = todayISO();
@@ -2694,14 +2705,21 @@ function updateSaveStatus(){
   var d=new Date();
   el.textContent = "进度会自动保存在这台电脑的浏览器里，关掉页面再打开会接着上次继续 · 刚刚已保存 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0");
 }
-function saveProgress(){
+function saveProgress(localOnly){
   try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(stateSnapshot())); }
   catch(e){ storageOK=false; }
   updateSaveStatus();
   /* cloud sync hook (defined near the end of this script): notices real
      content changes and schedules a debounced upload; a no-op until the
-     sync module has booted and while sync is off */
-  if(typeof syncNoteLocalChange==="function") syncNoteLocalChange();
+     sync module has booted and while sync is off. localOnly saves are
+     the study ticker's periodic flushes: the seconds change every
+     second, so marking them dirty re-armed an upload every few
+     seconds for the whole stretch (and each upload then saw the hash
+     move again and scheduled the next). The settle/exit/lock save
+     that ends the stretch is a normal save and uploads everything;
+     the periodic cloud pull also merges and pushes back any
+     difference, so nothing waits on the ticker to sync. */
+  if(!localOnly && typeof syncNoteLocalChange==="function") syncNoteLocalChange();
 }
 /* ---- merge tombstones (see state.deleted / state.revived) ---- */
 function markDeleted(key){
@@ -2772,8 +2790,19 @@ window.addEventListener("storage", function(ev){
   if(((typeof DL !== "undefined" && DL.open) || (typeof VP !== "undefined" && VP.open)) && typeof vocabPaintTokens === "function") vocabPaintTokens();
   if(typeof VP !== "undefined" && VP.open && typeof vpRenderStats === "function") vpRenderStats();
 });
-window.addEventListener("beforeunload", function(){ bookTimerElapsed(); saveProgress(); });
-document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="hidden"){ bookTimerElapsed(); saveProgress(); } });
+/* lock screen / switch app / close page: settle through the one timer
+   entry (timerOnHidden, defined with the timer below). An AUTO stretch
+   （复习卡 / 读书 / 精听 open) stops there — a locked phone is not
+   reviewing — and resumes on return if that study surface is still
+   open. A MANUAL stretch only settles and keeps running: pointing
+   practice happens with the phone locked, by design. */
+window.addEventListener("beforeunload", function(){ timerOnHidden(); });
+window.addEventListener("pagehide", function(){ timerOnHidden(); });
+window.addEventListener("pageshow", function(){ timerResumeAuto(); });
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState==="hidden") timerOnHidden();
+  else timerResumeAuto();
+});
 
 /* ============================== HELPERS ============================== */
 function $(id){ return document.getElementById(id); }
@@ -2858,10 +2887,17 @@ function revInfo(board, key){
   return { en:it[0], cn:it[1], sub: board==="point"? it[2] : (it[2]+" · 动作："+it[3]), mw:null };
 }
 
-var review = { queue:[], pos:0, revealed:false, forDate:"", forBoard:"" };
+var review = { queue:[], pos:0, revealed:false, forDate:"", forBoard:"", started:false };
 function ensureReviewQueue(){
   var b=state.board, iso=state.sel[b];
-  if(review.forBoard!==b || review.forDate!==iso){ review.queue = allDueList(b, iso); review.pos=0; review.revealed=false; review.forBoard=b; review.forDate=iso; }
+  if(review.forBoard!==b || review.forDate!==iso){
+    /* switchBoard blanks forDate on entry to rebuild the queue; a
+       review already started on this same board stays started, so
+       returning to the board resumes its auto timer */
+    var keepStarted = review.started && review.forBoard===b;
+    review.queue = allDueList(b, iso); review.pos=0; review.revealed=false; review.forBoard=b; review.forDate=iso;
+    review.started = !!(keepStarted && review.queue.length);
+  }
   if(review.pos>review.queue.length) review.pos=review.queue.length;
 }
 
@@ -2992,7 +3028,7 @@ function renderDashboard(){
   var momToday=(state.moments[t]||[]).filter(Boolean).length;
 
   /* cumulative total, with the per-board split alongside */
-  var parts = [["儿歌", dashBoardAllSec("song")], ["动画", dashBoardAllSec("anim")], ["视频学习", dashBoardAllSec("video")], ["词汇", dashBoardAllSec("vocab")], ["读书", dashBoardAllSec("read")], ["指物", dashBoardAllSec("point")]];
+  var parts = [["儿歌", dashBoardAllSec("song")], ["动画", dashBoardAllSec("anim")], ["视频学习", dashBoardAllSec("video")], ["词汇", dashBoardAllSec("vocab")], ["读书", dashBoardAllSec("read")], ["指物", dashBoardAllSec("point")], ["启蒙规划", dashBoardAllSec("plan")]];
   $("dashTotal").innerHTML = '<div><div class="dt-label">累计总学习时长 · 全部板块历史合计</div>'
     + '<div class="dt-big">'+fmtMin(dashAllSec())+'</div></div>'
     + '<div class="dt-parts">'+parts.map(function(p){ return '<div>'+p[0]+'<b>'+fmtMin(p[1])+'</b></div>'; }).join("")+'</div>';
@@ -3005,6 +3041,8 @@ function renderDashboard(){
   grid += dashMiniHTML("动画观看", animMin+'<small> 分钟</small>', "目标 "+gAnim+" 分钟 / 天", animMin, gAnim);
   grid += '<div class="dashmini"><div class="dm-name">视频学习</div><div class="dm-val">'+vidMin+'<small> 分钟</small></div><div class="dm-goal">自选视频 · 没有每日分钟目标</div></div>';
   grid += dashMiniHTML("读书", readMin+'<small> 分钟</small>', "目标 "+gRead+" 分钟 / 天", readMin, gRead);
+  var vocSecToday = dashSec("vocab", t), gVocab = dashGoal("vocab");
+  grid += dashMiniHTML("词汇复习", fmtTimerSec(vocSecToday), "目标 "+gVocab+" 分钟 / 天 · 点「继续复习」自动计时", Math.floor(vocSecToday/60), gVocab);
   if(pointSec>0) grid += dashMiniHTML("指物练习", pointMin+'<small> 分钟</small>', "目标 "+gPoint+" 分钟 / 天", pointMin, gPoint);
   else grid += dashMiniHTML("指物时刻", momToday+'<small> / 5 次</small>', "指物不计时 · 目标 5 个时刻 / 天", momToday, 5);
   $("dashTodayGrid").innerHTML = grid;
@@ -3081,6 +3119,7 @@ function renderDashboard(){
     dashRowHTML("累计精听时长", fmtDlTotal(vocSt.deepSec))
     + dashRowHTML("学习中", vocSt.learning+" 个")
     + dashRowHTML("已掌握", vocSt.mastered+" 个")
+    + dashRowHTML("今日复习时长", fmtTimerSec(dashSec("vocab", t)))
     + dashRowHTML("今日待复习句子卡", vocSt.due+" 张")
     + dashRowHTML("估算词汇量", vocSt.mastered+" 个（按已掌握计）"),
     dashProgHTML("词汇掌握进度", vocSt.mastered+" / "+vocSt.total, vocSt.mastered, vocSt.total));
@@ -3098,7 +3137,8 @@ function renderDashboard(){
   cards += dashCardHTML("板块七 · 自己规划", "启蒙规划",
     dashRowHTML("已填写月份", plFilled+" / 12 个月")
     + dashRowHTML("飞书文档链接", (state.plan && state.plan.link)? "已保存" : "还没保存")
-    + dashRowHTML("规划跨度", "0–12 个月 · 四个阶段"),
+    + dashRowHTML("规划跨度", "0–12 个月 · 四个阶段")
+    + dashRowHTML("今日规划时长", fmtTimerSec(dashSec("plan", t))),
     dashProgHTML("填写进度", plFilled+" / 12", plFilled, 12));
   $("dashCards").innerHTML = cards;
 }
@@ -3179,7 +3219,7 @@ function render(){
     $("hTitle").textContent = conf.title;
     $("hMeta").textContent = "在读 "+rbStats.reading+" 本 · 已读完 "+rbStats.finished+" 本 · 累计阅读 "+fmtMin(rbStats.totalSec)+" · 重点句 "+state.reading.highlights.length+" 条";
     $("hDate").textContent = fmtDate(todayISO());
-    $("hFocus").textContent = "读书的计时和上方计时器共用：开始读书时点「开始计时」，读完暂停，今天读了多久、每本书读了多久都会自动记下来。";
+    $("hFocus").textContent = "点开一本书就自动计时（上方计时条和书名旁都显示秒数），返回书架、切板块或锁屏自动结算；今天读了多久、每本书读了多久都会记下来，进总看板和时间轴。";
     $("hNotice").textContent = "导入的书会一直留在书架里，点开就接着上次的位置读；进度和重点句自动保存，不用手动管。";
     renderTimer(); renderReading();
     saveProgress();
@@ -3202,7 +3242,7 @@ function render(){
     $("hMeta").textContent = "已看 "+ast.watched+" / "+EPISODES.length+" 集 · 累计观看 "+ast.total+" 遍 · "+animSchedText()+" · 共 7 季，YouTube 可播 137 集（缺 Banana、第 6 季其余 7 集、字母 Z，无单集未收录）";
     $("hDate").textContent = fmtDate(todayISO());
     $("hFocus").textContent = "点上面的周标签和日期格子选任意一天，下面就是那天的集（每天 4 集，最后一天 1 集）——过去的天可以复习，未来的天可以提前学。默认选中今天。";
-    $("hNotice").textContent = "全 7 季排期：每天 4 集，连续 35 天，从 12 月 23 日到 1 月 26 日看完可播的 137 集，落下不补。视频点封面就在卡片里播放，播完自动记 1 遍；也可以点卡片上的「看完一遍」/「−1」手动改。每集看了几遍会自动保存在这个浏览器里，第一季之前看过的遍数和待办都保留。";
+    $("hNotice").textContent = "全 7 季排期：每天 4 集，连续 35 天，从 12 月 23 日到 1 月 26 日看完可播的 137 集，落下不补。视频点封面就在卡片里播放，播完自动记 1 遍；也可以点卡片上的「看完一遍」/「−1」手动改。听到生词，用每集卡片下方的字幕句点词、或输入英文点「加入词汇表」，词会进词汇板块（来源标动画）并立刻触发云同步上传。每集看了几遍会自动保存在这个浏览器里，第一季之前看过的遍数和待办都保留。";
     renderTimer(); renderAnim();
     saveProgress();
     $("footNote").textContent = "动画守则：这是陪宝宝看的板块，屏幕时间不替代真人互动——陪在旁边一起说那个词，宝宝扭头不看就关掉，不追着喂。";
@@ -3250,8 +3290,8 @@ function render(){
     $("hTitle").textContent = conf.title;
     $("hMeta").textContent = "学习中 "+vocSt2.learning+" 个 · 已掌握 "+vocSt2.mastered+" 个 · 今日待复习 "+vocSt2.due+" 张 · 累计精听 "+fmtDlTotal(vocSt2.deepSec);
     $("hDate").textContent = fmtDate(todayISO());
-    $("hFocus").textContent = "左侧两个 tab 点哪个看哪个：「记忆固化」看今天要复习几个词，点「继续复习」进复习卡（主动回忆开关在卡片右上角）；「词汇表」可以添加单词、删除单词、导出 CSV、搜索、按状态筛选，点词卡展开看原句。";
-    $("hNotice").textContent = "词是在视频学习里直接播放或精听时点字幕句查出来的：查过默认「学习中」，同一个词不管在哪个视频出现都是同一条记录、同一个颜色。删掉视频不会删词，原句会留在这里。";
+    $("hFocus").textContent = "左侧两个 tab 点哪个看哪个：「记忆固化」看今天要复习几个词，点「继续复习」进复习卡并自动计时（卡片右上角显示本次秒数，退出或复习完自动结算进今日词汇时长）；「词汇表」可以添加单词、删除单词、导出 CSV、搜索、按状态筛选，点词卡展开看原句。";
+    $("hNotice").textContent = "词是在视频学习里直接播放或精听时点字幕句查出来的，在动画板块用插件字幕点词保存的也进这里，来源会标「动画《…》第几集」：查过默认「学习中」，同一个词不管在哪个视频出现都是同一条记录、同一个颜色。删掉视频不会删词，原句会留在这里。进这个板块会自动拉一次云同步，插件刚保存的词不用刷新页面就会出现。";
     renderTimer(); renderVocab();
     saveProgress();
     $("footNote").textContent = "词汇守则：先理解一两个词就够，不必整句都懂；想 1–2 秒想不起来就翻面看，别卡住。一小时新标的学习中词别超过 10 个，标太多复习会堆成山——少而熟，比多而生强。";
@@ -3345,10 +3385,30 @@ function renderTimer(){
      计算了". The week bars below still follow the selected day. */
   if(!state.minutes[b]) state.minutes[b]={};
   var sec = state.minutes[b][iso]||0, goalMin = state.goals[b]||BOARD_CONF[b].goalDefault, goalSec = goalMin*60;
-  $("timerLine").innerHTML = "今日练习 <b>"+fmtTimerSec(sec)+"</b> / "+goalMin+"分钟";
+  if(b==="dash"){
+    /* the dashboard only summarizes: its line is ALL boards' today,
+       never a minutes.dash bucket of its own */
+    sec = dashDaySec(iso);
+    goalMin = dashGoal("song")+dashGoal("anim")+dashGoal("read")+dashGoal("point");
+    goalSec = goalMin*60;
+    $("timerLine").innerHTML = "今日全部板块练习 <b>"+fmtTimerSec(sec)+"</b> / 目标合计 "+goalMin+"分钟";
+  } else {
+    $("timerLine").innerHTML = "今日练习 <b>"+fmtTimerSec(sec)+"</b> / "+goalMin+"分钟";
+  }
   $("timerBar").style.width = Math.min(100, sec/goalSec*100)+"%";
-  $("timerStatus").textContent = state.timer.running? "计时中…" : (sec>=goalSec? "这一天已练满" : (sec>0? "已记录 "+fmtTimerSec(sec) : "还没开始"));
-  $("timerBtn").textContent = state.timer.running? "暂停计时" : "开始计时";
+  if(state.timer.running){
+    var tBoard = state.timer.board || b;
+    var tName = (typeof TL_BOARDS!=="undefined" && TL_BOARDS[tBoard])? TL_BOARDS[tBoard].name : tBoard;
+    $("timerStatus").textContent = "计时中 · "+(state.timer.label || tName)
+      + (tBoard!==b? "（记到「"+tName+"」板块）" : "")
+      + (state.timer.auto? " · 自动" : " · 手动")
+      + " · 本次 "+fmtStudySec(timerSessionElapsed());
+  } else {
+    var playing = (typeof playingBoardNow==="function")? playingBoardNow() : "";
+    $("timerStatus").textContent = playing? "播放中，自动计时…"
+      : (sec>=goalSec? "这一天已练满" : (sec>0? "已记录 "+fmtTimerSec(sec) : "还没开始"));
+  }
+  $("timerBtn").textContent = state.timer.running? "暂停计时" : (b==="dash"? "总看板不计时" : "开始计时");
   $("timerBtn").classList.toggle("running", state.timer.running);
   if(document.activeElement!==$("goalInput")) $("goalInput").value = goalMin;
   /* week bars: the 7-day window of the segment that contains the selected day
@@ -3362,7 +3422,7 @@ function renderTimer(){
   }
   var html="", cur=win[0];
   while(cur<=win[1]){
-    var s2 = state.minutes[b][cur]||0;
+    var s2 = b==="dash"? dashDaySec(cur) : (state.minutes[b][cur]||0);
     var h = Math.max(4, Math.min(44, s2/goalSec*44));
     html += '<div class="wb'+(cur===todayISO()?" today":"")+(s2>=goalSec?" full":"")+'"><i style="height:'+h+'px"></i><span>'+WD[parseISO(cur).getDay()]+'</span></div>';
     cur=addDays(cur,1);
@@ -4554,6 +4614,7 @@ function animCardHTML(i, key, tagText){
     + '<div class="vidnote" data-animnote="'+key+'">'+ANIM_NOTE_DEFAULT+'</div>'
     + '<div class="counts"><div class="cnt"><span>看了 <b data-cnt-anim="'+i+'">'+n+'</b> 遍</span>'
     + '<span class="cntbtns"><button class="mini-btn accent" data-anim="1" data-idx="'+i+'">看完一遍</button><button class="mini-btn" data-anim="-1" data-idx="'+i+'">−1</button></span></div></div>'
+    + animVocabHTML(i, key)
     + '<div class="todos" data-atodos="'+i+'">'+animTodosHTML(i)+'</div>'
     + '</div>';
 }
@@ -4660,6 +4721,7 @@ function animExpandHTML(i, key){
     + '<div class="vidnote" data-animnote="'+key+'">'+ANIM_NOTE_DEFAULT+'</div>'
     + '<div class="counts"><div class="cnt"><span>看了 <b data-cnt-anim="'+i+'">'+n+'</b> 遍</span>'
     + '<span class="cntbtns"><button class="mini-btn accent" data-anim="1" data-idx="'+i+'">看完一遍</button><button class="mini-btn" data-anim="-1" data-idx="'+i+'">−1</button></span></div></div>'
+    + animVocabHTML(i, key)
     + '<div class="todos" data-atodos="'+i+'">'+animTodosHTML(i)+'</div>';
 }
 function renderAnimAll(){
@@ -4798,6 +4860,123 @@ function bumpAnim(idx, delta){
   renderAnimWeeks();
   updateAnimTab();
   saveProgress();
+}
+/* ---- animation board tap-a-word / add-a-word (page-owned) ----
+   Words tapped in the plugin's subtitle dialog are saved by the
+   plugin straight to the cloud row; when that path stalls the word
+   exists only inside the plugin and never reaches the cloud or the
+   词汇表 (cloud still showed 5 words after adding in 动画）. So each
+   episode card also carries the page's own word row: the current
+   caption sentence (from the plugin-captured captions for this
+   episode, when there are any) with every word tappable, plus a
+   type-it-in box for when there are no captions yet. Either way the
+   word is written into the SAME state.vocab the 词汇表 reads, with
+   this episode as its source （来源标动画）, saveProgress marks the
+   snapshot dirty, and syncNow is kicked immediately so the page's
+   own cloud sync uploads it instead of waiting for a debounce. */
+function animVocabSegs(idx){
+  var ep = EPISODES[idx];
+  if(!ep || !ep[2]) return [];
+  var inState = (state.pluginCaptions || {})[ep[2]];
+  if(inState && inState.segments && inState.segments.length) return inState.segments;
+  var cap = (typeof pluginCaptionFor === "function") ? pluginCaptionFor(ep[2]) : null;
+  return (cap && cap.segments && cap.segments.length) ? cap.segments : [];
+}
+function animVocabSentHTML(idx, segIdx){
+  var segs = animVocabSegs(idx);
+  if(!segs.length){
+    return '<span class="animvocab-hint">播放这一集后，插件抓到的字幕句会出现在这里，点句中任意英文词就加入词汇表；还没字幕时，用下面输入框把听到的生词加进去。</span>';
+  }
+  var seg = segs[Math.max(0, Math.min(segIdx || 0, segs.length - 1))];
+  var re = /[A-Za-z]+(?:['’][A-Za-z]+)?(?:-[A-Za-z]+)*/g, out = "", last = 0, m;
+  while((m = re.exec(seg.t))){
+    out += esc(seg.t.slice(last, m.index));
+    var rec = (typeof vocabRec === "function") ? vocabRec(vocabKeyOf(m[0])) : null;
+    var cls = "voc-word" + (rec ? (rec.status === "mastered" ? " voc-mastered" : " voc-learning") : "");
+    out += '<button type="button" class="' + cls + '" data-animvocab-word="' + escA(m[0])
+      + '" aria-label="把 ' + escA(m[0]) + ' 加入词汇表">' + esc(m[0]) + '</button>';
+    last = m.index + m[0].length;
+  }
+  out += esc(seg.t.slice(last));
+  return out;
+}
+function animVocabHTML(i, key){
+  return '<div class="animvocab" data-animvocab="' + key + '" data-aidx="' + i + '" data-segidx="0">'
+    + '<div class="animvocab-sent" data-animvocab-sent>' + animVocabSentHTML(i, 0) + '</div>'
+    + '<div class="animvocab-row">'
+    + '<input type="text" data-animvocab-input placeholder="听到生词？输入英文，如 mud" autocomplete="off" aria-label="输入要加入词汇表的英文单词" />'
+    + '<button type="button" class="mini-btn accent" data-animvocab-add="' + key + '">加入词汇表</button>'
+    + '</div>'
+    + '<div class="animvocab-msg" data-animvocab-msg></div>'
+    + '</div>';
+}
+/* follow playback: once a second, point each visible card's sentence
+   at the segment the player is on (only repaint on a change, and
+   never while she is typing in that card's input) */
+function animVocabTick(){
+  if(state.board !== "anim") return;
+  var boxes = document.querySelectorAll("[data-animvocab]");
+  for(var i = 0; i < boxes.length; i++){
+    var box = boxes[i], key = box.getAttribute("data-animvocab");
+    var player = animPlayers[key];
+    if(!player || !player.getCurrentTime) continue;
+    var idx = +box.getAttribute("data-aidx"), segs = animVocabSegs(idx);
+    if(!segs.length) continue;
+    var t = 0;
+    try{ t = +player.getCurrentTime() || 0; }catch(e){ continue; }
+    var segIdx = 0;
+    for(var j = 0; j < segs.length; j++){ if(segs[j].s <= t + 0.05) segIdx = j; else break; }
+    if(String(segIdx) === box.getAttribute("data-segidx") &&
+       box.querySelector("[data-animvocab-word]")) continue;
+    box.setAttribute("data-segidx", String(segIdx));
+    var sent = box.querySelector("[data-animvocab-sent]");
+    if(sent) sent.innerHTML = animVocabSentHTML(idx, segIdx);
+  }
+}
+function animVocabAdd(box, en){
+  if(!box || !en || !vocabKeyOf(en)) return;
+  var idx = +box.getAttribute("data-aidx"), ep = EPISODES[idx];
+  if(!ep) return;
+  var segs = animVocabSegs(idx);
+  var segIdx = Math.max(0, Math.min(+box.getAttribute("data-segidx") || 0, Math.max(0, segs.length - 1)));
+  var seg = segs[segIdx] || null;
+  var ctx = { sentence: seg ? seg.t : "", sentStart: seg ? seg.s : 0,
+    sentEnd: seg ? seg.e : 0, sentIdx: seg ? segIdx : -1,
+    vidId: "", ytId: ep[2], videoTitle: animTitle(ep) };
+  var res = vocabEnsureRecord(en, ctx);
+  var msg = box.querySelector("[data-animvocab-msg]");
+  var total = vocabAllKeys().length;
+  var note = res.created
+    ? "已加入词汇表：" + res.rec.en + "（来源：动画《" + animTitle(ep) + "》第 " + (idx + 1) + " 集，现在共 " + total + " 个），正在同步上传…"
+    : "「" + res.rec.en + "」已经在词汇表里了（现在共 " + total + " 个），没有重复添加。";
+  if(msg) msg.textContent = note;
+  toast(res.created ? "已加入词汇表：" + res.rec.en + "（共 " + total + " 个）" : "这个词已经在词汇表里了");
+  /* repaint the sentence so the word turns 学习中 yellow at once */
+  var sent = box.querySelector("[data-animvocab-sent]");
+  if(sent && segs.length) sent.innerHTML = animVocabSentHTML(idx, segIdx);
+  updateVocabTab();
+  saveProgress();
+  /* upload now, not on the debounce: this is the step that was
+     missing — the word must reach the cloud (and the other devices)
+     right away. syncNow merges first, so it cannot overwrite words
+     the plugin saved in the meantime. */
+  if(typeof syncBooted !== "undefined" && syncBooted && typeof syncNow === "function"){
+    syncNow().then(function(){
+      if(msg && res.created){
+        msg.textContent = "已加入词汇表：" + res.rec.en + "（来源：动画《" + animTitle(ep) + "》第 " + (idx + 1) + " 集，现在共 " + vocabAllKeys().length + " 个）"
+          + (typeof syncEnabled === "function" && syncEnabled() ? "，已触发云同步上传。" : "。云同步还没开启，开启后会自动上传。");
+      }
+    });
+  }
+  if(!res.rec.cn && typeof vocabTranslateOnline === "function"){
+    vocabTranslateOnline(res.rec.en).then(function(cn){
+      var rec = vocabRec(res.key);
+      if(cn && rec && !rec.cn){
+        vocabSaveCn(res.key, cn);
+        if(msg) msg.textContent += " 中文：" + cn + "。";
+      }
+    });
+  }
 }
 /* 前一天 / 回到今天 / 后一天 — same behaviour as the song board's day
    nav: move the selected day within the schedule range (rest days
@@ -5386,20 +5565,20 @@ function dlTimeTick(){
   var now = Date.now();
   var dt = (now - DL.timeLast) / 1000;
   DL.timeLast = now;
-  if(document.visibilityState === "visible" && dt > 0 && dt < 10){ DL.sessSec += dt; tlTick("video", dt, DL.video? ["精听《"+DL.video.title+"》"] : null); vidWatchAdd(DL.vidId, dt); }
+  if(document.visibilityState === "visible" && dt > 0 && dt < 10){ DL.sessSec += dt; vidWatchAdd(DL.vidId, dt); } /* board minutes + timeline are booked by the unified auto timer started in openDeepListen — booking tlTick here too double-counted the timeline whenever the timer ran */
   if(DL.vidId) dlStudyRec(DL.vidId).totalSec = Math.round(DL.timeBase + DL.sessSec);
-  if(DL.sessSec - DL.timeSaved >= 15) dlTimeFlush();
+  if(DL.sessSec - DL.timeSaved >= 15) dlTimeFlush(true); /* periodic flush: local only, settle uploads */
   dlRenderTotalTime();
 }
-function dlTimeFlush(){
+function dlTimeFlush(localOnly){
   if(!DL.vidId) return;
   dlStudyRec(DL.vidId).totalSec = Math.round(DL.timeBase + DL.sessSec);
   DL.timeSaved = DL.sessSec;
-  saveProgress();
+  saveProgress(localOnly);
 }
 function dlTimeStop(){
   if(DL.timeTick){ clearInterval(DL.timeTick); DL.timeTick = null; }
-  if(DL.open && DL.vidId && DL.sessSec > 0) dlTimeFlush();
+  if(DL.open && DL.vidId && DL.sessSec > 0) dlTimeFlush(); /* final flush: normal save, uploads */
   DL.sessSec = 0; DL.timeSaved = 0;
 }
 
@@ -5739,6 +5918,18 @@ function pluginHandleExternalCaptions(detail){
      changed.indexOf(VP.video.vid) >= 0 && VP.capState !== "ready"){
     vpLoadCaptions(VP.vidId);
     return;
+  }
+  /* captions just landed for an animation episode on screen: its
+     card's tap-a-word sentence can appear right away */
+  if(state.board === "anim" && typeof animVocabSentHTML === "function"){
+    var avBoxes = document.querySelectorAll("[data-animvocab]");
+    for(var abi = 0; abi < avBoxes.length; abi++){
+      var abIdx = +avBoxes[abi].getAttribute("data-aidx");
+      if(EPISODES[abIdx] && changed.indexOf(EPISODES[abIdx][2]) >= 0){
+        var abSent = avBoxes[abi].querySelector("[data-animvocab-sent]");
+        if(abSent) abSent.innerHTML = animVocabSentHTML(abIdx, +avBoxes[abi].getAttribute("data-segidx") || 0);
+      }
+    }
   }
   /* captions just landed for a listed video: it auto-joins 可精听，
      so refresh the filter counts and cards when the list is showing */
@@ -6320,6 +6511,7 @@ function openDeepListen(id){
   clearInterval(DL.watch); DL.watch = null;
   dlArmWatch();
   dlTimeStart();
+  timerAutoStart("video", "精听《"+v.title+"》"); /* panel open = studying: retelling pauses count too */
   if(ytApiState === "failed") ytApiState = "idle";
   ensureYTApi(); dlMountPlayer();
   var dv = $("dlView");
@@ -6437,6 +6629,7 @@ function dlTeardown(){
   if(DL.vidId && DL.sentences && DL.sentences.length) dlSaveStudy();
   dlFlushNoteSave();
   dlTimeStop();
+  timerAutoStop("video"); /* settle the 精听 stretch on the way out */
   DL.open = false;
   clearInterval(DL.watch); DL.watch = null;
   clearTimeout(DL.loopTimer);
@@ -7172,6 +7365,7 @@ function openVidPlay(id){
   teardownVidPlayers();
   pauseAllBoardPlayers();
   VP.open = true; VP.vidId = id; VP.video = v;
+  timerAutoStart("video", "直接播放《"+v.title+"》"); /* she tapped play to study this video; pausing to read the sentence / tap words still counts */
   VP.player = null; VP.playerReady = false; VP.mountTries = 0;
   VP.sentences = null; VP.idx = -1; VP.capState = "loading"; VP.capNote = ""; VP.statsKey = "";
   vocabResetDlLookup();
@@ -7262,6 +7456,7 @@ function vpTeardown(){
     return;
   }
   VP.open = false;
+  timerAutoStop("video"); /* settle the direct-play stretch on the way out */
   clearInterval(VP.syncTick); VP.syncTick = null;
   /* destroy through the registry so a still-loading player (VP.player
      not set yet) is killed too, then clear the slot so no hidden
@@ -8459,7 +8654,7 @@ var vocabShowSettings = false; /* the sliders button beside 继续复习 */
 var vocabRecall = true;        /* 主动回忆 default for the next session */
 var vocabSession = { active:false, queue:[], idx:0, total:0, recall:true,
                      revealed:false, showTrans:false, transLoading:false,
-                     doneKnow:0, doneAgain:0, sourceTitle:"", finished:false };
+                     doneKnow:0, doneAgain:0, sourceTitle:"", finished:false, sec:0 };
 
 var ZS_ICON = {
   brain:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/></svg>',
@@ -8498,9 +8693,29 @@ function vocabBlankSentence(sentence, en, revealed){
     : '<span class="zs-blank">···</span>';
   return esc(text.slice(0, i)) + mid + esc(text.slice(i + needle.length));
 }
+/* a word tapped in the 动画 board arrives via the plugin with no
+   vidId (it is not one of her collected videos) but with the
+   episode's YouTube id in ytId — match it against EPISODES so the
+   source reads 动画《…》第 N 集 instead of 来源视频已删除 */
+var vocabAnimEpByYt = null;
+function vocabAnimEp(rec){
+  if(!rec || !rec.ytId || typeof EPISODES === "undefined") return null;
+  if(!vocabAnimEpByYt){
+    vocabAnimEpByYt = {};
+    EPISODES.forEach(function(ep, i){ if(ep[2]) vocabAnimEpByYt[ep[2]] = i; });
+  }
+  var idx = vocabAnimEpByYt[rec.ytId];
+  return idx == null ? null : { idx:idx, ep:EPISODES[idx] };
+}
+function vocabAnimLabel(rec){
+  var a = vocabAnimEp(rec);
+  return a ? "动画《" + animTitle(a.ep) + "》第 " + (a.idx + 1) + " 集" : "";
+}
 function vocabSourceText(rec){
   var v = rec.vidId ? vidById(rec.vidId) : null;
   if(v) return "《" + v.title + "》" + (rec.sentStart ? " · " + fmtClock(rec.sentStart) : "");
+  var anim = vocabAnimLabel(rec);
+  if(anim) return anim + (rec.sentStart ? " · " + fmtClock(rec.sentStart) : "");
   if(rec.videoTitle) return "《" + rec.videoTitle + "》 · 来源视频已删除";
   return rec.sentence ? "来源视频已删除" : "手动添加";
 }
@@ -8567,11 +8782,14 @@ function vocabSources(){
   var map = {}, order = [];
   vocabAllKeys().forEach(function(k){
     var r = state.vocab[k];
-    var id = r.vidId ? "v:" + r.vidId : (r.videoTitle ? "t:" + r.videoTitle : "manual");
+    var animLabel = r.vidId ? "" : vocabAnimLabel(r);
+    var id = r.vidId ? "v:" + r.vidId
+      : animLabel ? "a:" + r.ytId
+      : (r.videoTitle ? "t:" + r.videoTitle : "manual");
     if(!map[id]){
       var v = r.vidId ? vidById(r.vidId) : null;
-      map[id] = { id:id, title:v ? v.title : (r.videoTitle || "手动添加"),
-                  gone:!v && !!r.videoTitle, total:0, dueKeys:[], lastAt:0 };
+      map[id] = { id:id, title:v ? v.title : (animLabel || r.videoTitle || "手动添加"),
+                  gone:!v && !animLabel && !!r.videoTitle, total:0, dueKeys:[], lastAt:0 };
       order.push(id);
     }
     var g = map[id];
@@ -8641,7 +8859,8 @@ function renderVocabHome(){
     + '<div class="zs-continue-row">'
     +   '<button type="button" class="zs-continue" data-voc-home="continue"' + (st.due ? "" : " disabled") + '>继续复习 <span aria-hidden="true">→</span></button>'
     +   '<button type="button" class="zs-gear" data-voc-home="settings" aria-label="复习设置" aria-expanded="' + (vocabShowSettings ? "true" : "false") + '">' + ZS_ICON.sliders + '</button>'
-    + '</div>';
+    + '</div>'
+    + '<p style="color:var(--muted);font-size:13px;margin:8px 2px 0">点「继续复习」就自动计时，复习卡上显示本次秒数；退出、复习完或锁屏自动结算，进今日词汇时长、总看板和时间轴。</p>';
   if(vocabShowSettings){
     html += '<div class="zs-settings">' + zsSwitchHTML(vocabRecall, "recall-default", "主动回忆")
       + '<span><b>主动回忆</b></span>'
@@ -8679,8 +8898,12 @@ function vocabStartSession(keys, sourceTitle){
   if(!keys.length){ toast("今天没有待复习的词汇"); return; }
   vocabSession = { active:true, queue:keys.slice(), idx:0, total:keys.length,
                    recall:vocabRecall, revealed:false, showTrans:false, transLoading:false,
-                   doneKnow:0, doneAgain:0, sourceTitle:sourceTitle || "", finished:false };
+                   doneKnow:0, doneAgain:0, sourceTitle:sourceTitle || "", finished:false, sec:0 };
   vocabTab = "review"; /* the session card lives in the 记忆固化 pane */
+  /* 点「继续复习」/「复习」= 开始学习，必须自动计时：the unified timer
+     books to 词汇 today + timeline + dashboard, settles on exit /
+     finish / lock / board switch (timerAutoStop / timerOnHidden) */
+  timerAutoStart("vocab", "词汇复习");
   renderVocab();
   var box = $("vocabReviewBox");
   if(box && box.scrollIntoView) box.scrollIntoView({ behavior:"smooth", block:"start" });
@@ -8704,6 +8927,8 @@ function renderVocabSession(){
       + '<div class="zs-rbig" style="font-size:30px;margin-top:18px">这一轮复习完了</div>'
       + '<p class="zs-due-line" style="margin-top:10px">记住了 ' + vocabSession.doneKnow + ' 词 · 再来一次 ' + vocabSession.doneAgain
       + ' 词（回到第 1 天，明天再见）</p>'
+      + '<p class="zs-due-line" style="margin-top:6px">本次复习 ' + fmtStudySec(vocabSession.sec || 0)
+      + ' · 今日词汇已练 ' + fmtTimerSec((state.minutes.vocab || {})[todayISO()] || 0) + '，已记入总看板和时间轴</p>'
       + '<div class="zs-answer"><button type="button" class="zs-know" data-voc-rev="exit">返回记忆固化</button></div>'
       + '</div></div>';
     return;
@@ -8712,8 +8937,9 @@ function renderVocabSession(){
   if(!rec){ vocabSession.finished = true; renderVocabSession(); return; }
   var ipa = vocabIpaOf(key);
   var v = rec.vidId ? vidById(rec.vidId) : null;
-  var srcTitle = v ? v.title : (rec.videoTitle || "手动添加");
-  var hasSource = !!v;
+  var animLabel = v ? "" : vocabAnimLabel(rec);
+  var srcTitle = v ? v.title : (animLabel || rec.videoTitle || "手动添加");
+  var hasSource = !!v || !!animLabel;
   var html = '<div class="zs-session"><button type="button" class="zs-back" data-voc-rev="exit">← 返回记忆固化</button>'
     + '<div class="zs-rcard">'
     + '<div class="zs-rhead">'
@@ -8722,6 +8948,7 @@ function renderVocabSession(){
     +     ZS_ICON.play + '<span class="t">' + esc(srcTitle) + '</span></button>'
     +   (rec.sentStart ? '<span class="zs-rtime">' + vocabFmtHMS(rec.sentStart) + '</span>' : '')
     +   '<span class="zs-rrecall">' + zsSwitchHTML(vocabSession.recall, "recall-session", "主动回忆") + '主动回忆</span>'
+    +   '<span class="zs-rtimer" id="vocabSessTimer">计时 ' + fmtStudySec((vocabSession.sec || 0) + ((state.timer.running && state.timer.board === "vocab") ? timerSessionElapsed() : 0)) + '</span>'
     +   '<span class="zs-rprog">' + (vocabSession.idx + 1) + ' / ' + vocabSession.total + '</span>'
     + '</div>';
   var speakSent = '<button type="button" class="zs-spk" data-voc-rev="speak-sent" data-key="' + escA(key) + '" aria-label="朗读原句">' + ZS_ICON.speaker + '</button>';
@@ -8790,7 +9017,11 @@ function vocabAnswerReview(key, know){
     vocabSession.revealed = false;
     vocabSession.showTrans = false;
     vocabSession.transLoading = false;
-    if(vocabSession.idx >= vocabSession.queue.length) vocabSession.finished = true;
+    if(vocabSession.idx >= vocabSession.queue.length){
+      vocabSession.finished = true;
+      timerAutoStop("vocab"); /* 复习完自动结算；sec 已由 timerStop 累计（含锁屏前的段） */
+      toast("这一轮复习 " + fmtStudySec(vocabSession.sec) + "，已记入今日词汇计时");
+    }
   }
   renderVocab();
 }
@@ -8885,7 +9116,9 @@ function renderVocabList(){
               ? '<button class="mini-btn" disabled>已在指物</button>'
               : '<button class="mini-btn" data-voc-row-act="point" data-key="' + escA(k) + '">加入指物</button>')
           + (r.vidId && vidById(r.vidId)
-              ? '<button class="mini-btn" data-voc-row-act="jump" data-key="' + escA(k) + '">跳回原句</button>' : '')
+              ? '<button class="mini-btn" data-voc-row-act="jump" data-key="' + escA(k) + '">跳回原句</button>'
+              : vocabAnimEp(r)
+              ? '<button class="mini-btn" data-voc-row-act="jump" data-key="' + escA(k) + '">跳回动画</button>' : '')
           + (vocabDelKey === k
               ? '<button class="mini-btn accent" data-voc-row-act="delconfirm" data-key="' + escA(k) + '">确认删除？</button>'
                 + '<button class="mini-btn" data-voc-row-act="delcancel" data-key="' + escA(k) + '">不删了</button>'
@@ -8899,7 +9132,7 @@ function renderVocabList(){
   }).join("");
   if(empty){
     if(!st.total){
-      empty.textContent = "还没有标记词汇。去视频学习板块直接播放一个视频，点下方当前字幕句里的任意一个英文词，就会查到中文并记到这里；也可以点上面「添加单词」手动加。";
+      empty.textContent = "还没有标记词汇。去视频学习板块直接播放一个视频，点下方当前字幕句里的任意一个英文词，就会查到中文并记到这里；在动画板块用插件字幕点词保存，也会记到这里（来源标动画）。也可以点上面「添加单词」手动加。";
       empty.style.display = "block";
     } else if(!keys.length){
       empty.textContent = "这个筛选下没有词，换个状态或清掉搜索看看。";
@@ -8915,7 +9148,17 @@ function vocabJumpToSentence(key){
   var rec = vocabRec(key);
   if(!rec) return;
   var v = rec.vidId ? vidById(rec.vidId) : null;
-  if(!v){ toast(rec.sentence ? "来源视频已删除，原句还留在这张卡上" : "手动添加的词，没有原句"); return; }
+  if(!v){
+    var a = vocabAnimEp(rec);
+    if(a){
+      var info = (typeof ANIM_EP_DAY !== "undefined") ? ANIM_EP_DAY[a.idx] : null;
+      if(info) state.sel.anim = info.date;
+      switchBoard("anim");
+      toast("「" + rec.en + "」是动画第 " + (a.idx + 1) + " 集《" + animTitle(a.ep) + "》里的词，点那一集的封面就能播放");
+      return;
+    }
+    toast(rec.sentence ? "来源视频已删除，原句还留在这张卡上" : "手动添加的词，没有原句"); return;
+  }
   switchBoard("video");
   openDeepListen(v.id);
   if(DL.sentences && DL.sentences.length){
@@ -8961,7 +9204,7 @@ function vocabExportCSV(){
     var r = state.vocab[k];
     lines.push([r.en, r.cn || "", r.status === "mastered" ? "已掌握" : "学习中",
       vocabISOOfMs(r.createdAt || Date.now()), r.sentence || "",
-      (r.vidId && vidById(r.vidId)) ? vidById(r.vidId).title : (r.videoTitle || ""),
+      (r.vidId && vidById(r.vidId)) ? vidById(r.vidId).title : (vocabAnimLabel(r) || r.videoTitle || ""),
       r.sentStart ? vocabFmtHMS(r.sentStart) : "",
       r.status === "mastered" ? "" : (r.due || ""), r.reviews || 0].map(cell).join(","));
   });
@@ -9025,6 +9268,10 @@ function renderVocabTabs(){
 }
 function setVocabTab(tab){
   vocabTab = tab === "list" ? "list" : "review";
+  /* leaving the review card for the word list settles the auto timer;
+     coming back to an unfinished session resumes it */
+  if(vocabTab === "list") timerAutoStop("vocab");
+  else if(vocabSession.active && !vocabSession.finished) timerAutoStart("vocab", "词汇复习");
   renderVocabTabs();
 }
 function renderVocab(){
@@ -9071,7 +9318,13 @@ $("vocabReviewBox").addEventListener("click", function(ev){
     return;
   }
   var act = btn.getAttribute("data-voc-rev"), key = btn.getAttribute("data-key");
-  if(act === "exit"){ vocabSession.active = false; renderVocab(); }
+  if(act === "exit"){
+    timerAutoStop("vocab"); /* 退出自动结算；sec 已由 timerStop 累计 */
+    var exitSec = vocabSession.sec || 0;
+    vocabSession.active = false;
+    renderVocab();
+    if(exitSec > 0) toast("本次复习 " + fmtStudySec(exitSec) + "，已记入今日词汇计时");
+  }
   else if(act === "reveal"){ vocabSession.revealed = true; renderVocabSession(); }
   else if(act === "trans"){
     vocabSession.showTrans = true;
@@ -9710,6 +9963,7 @@ function addPlanTodo(){
   inp.focus();
 }
 $("planTodoAdd").addEventListener("click", addPlanTodo);
+$("planTodoInput").addEventListener("focus", function(){ timerAutoStart("plan", "启蒙规划"); });
 $("planTodoInput").addEventListener("keydown", function(e){ if(e.key==="Enter"){ e.preventDefault(); addPlanTodo(); } });
 $("ptPrevDay").addEventListener("click", function(){ planTodoDay = addDays(planTodoDay,-1); renderPlanTodos(); });
 $("ptNextDay").addEventListener("click", function(){ planTodoDay = addDays(planTodoDay, 1); renderPlanTodos(); });
@@ -9788,6 +10042,7 @@ $("planView").addEventListener("input", function(e){
   var ta = e.target && e.target.closest ? e.target.closest("[data-planmonth]") : null;
   if(!ta) return;
   var mi = +ta.dataset.planmonth;
+  timerAutoStart("plan", "启蒙规划"); /* 写月卡 = 开始规划，自动计时 */
   state.plan.months[mi] = ta.value;
   saveProgress();
   var n = planFilledCount();
@@ -10948,12 +11203,23 @@ $("camCands").addEventListener("click", function(e){
    very top there buries the opened board below the timer bar and the
    whole tab stack, so the tap looked like it did nothing. */
 function switchBoard(b){
+  var prevBoard = state.board;
+  if(b !== prevBoard) timerAutoStop(prevBoard); /* leaving a board settles its auto stretch (manual keeps running, booking to its own board) */
   state.board=b;
   if(b==="dash"){ state.sel.dash=todayISO(); tlDay=todayISO(); }
   if(b==="read") state.sel.read=todayISO();
   if(b==="vocab") state.sel.vocab=todayISO();
   if(b==="point" || b==="song") review.forDate="";
   render();
+  /* words saved by the plugin (e.g. tapped in the 动画 board) are
+     written straight to the cloud snapshot, bypassing this page's
+     in-memory state — entering 词汇 must pull the cloud copy now and
+     merge it, not wait for a focus change or the next local edit's
+     debounced push, or the just-saved word looks like it never
+     synced. syncNow merges item by item and re-renders the list. */
+  if(b==="vocab" && typeof syncBooted!=="undefined" && syncBooted &&
+     typeof syncNow==="function") syncNow();
+  timerResumeAuto(); /* back on a board with an open review card / book: timing resumes */
   if(window.innerWidth<=900){
     var hk=$("hKicker");
     if(hk) window.scrollTo({top:Math.max(0, hk.getBoundingClientRect().top + window.pageYOffset - 10), behavior:"smooth"});
@@ -11035,6 +11301,24 @@ document.addEventListener("click", function(e){
   if(animWeekBtn){ state.sel.anim = ANIM_WEEKS[+animWeekBtn.dataset.animweek].start; renderAnim(); saveProgress(); return; }
   var animDateBtn = e.target.closest("[data-animdate]");
   if(animDateBtn){ state.sel.anim = animDateBtn.dataset.animdate; renderAnim(); saveProgress(); return; }
+  var animVocabWord = e.target.closest("[data-animvocab-word]");
+  if(animVocabWord){
+    var avBox = animVocabWord.closest("[data-animvocab]");
+    var avPlayer = avBox ? animPlayers[avBox.getAttribute("data-animvocab")] : null;
+    if(avPlayer && avPlayer.pauseVideo){ try{ avPlayer.pauseVideo(); }catch(err){} }
+    animVocabAdd(avBox, animVocabWord.getAttribute("data-animvocab-word"));
+    return;
+  }
+  var animVocabAddBtn = e.target.closest("[data-animvocab-add]");
+  if(animVocabAddBtn){
+    var avBox2 = animVocabAddBtn.closest("[data-animvocab]");
+    var avInput = avBox2 ? avBox2.querySelector("[data-animvocab-input]") : null;
+    var avEn = avInput ? avInput.value.trim() : "";
+    if(!avEn || !vocabKeyOf(avEn)){ toast("先输入英文单词或片语"); if(avInput) avInput.focus(); return; }
+    animVocabAdd(avBox2, avEn);
+    if(avInput) avInput.value = "";
+    return;
+  }
   var animCover = e.target.closest("[data-animcover]");
   if(animCover){ startAnimEpisode(animCover.dataset.animcover); return; }
   var animBtn = e.target.closest("[data-anim]");
@@ -11118,6 +11402,17 @@ document.addEventListener("keydown", function(e){
   if(vcover && (e.key==="Enter" || e.key===" ")){ e.preventDefault(); startVidVideo(vcover.dataset.vidcover); return; }
   var mscover = e.target.closest && e.target.closest("[data-mscover]");
   if(mscover && (e.key==="Enter" || e.key===" ")){ e.preventDefault(); startMySong(mscover.dataset.mscover); return; }
+  var avinp = e.target.closest && e.target.closest("input[data-animvocab-input]");
+  if(avinp){
+    if(e.key==="Enter"){
+      e.preventDefault();
+      var avEn2 = avinp.value.trim();
+      if(!avEn2 || !vocabKeyOf(avEn2)){ toast("先输入英文单词或片语"); return; }
+      animVocabAdd(avinp.closest("[data-animvocab]"), avEn2);
+      avinp.value = "";
+    }
+    return;
+  }
   var ainp = e.target.closest && e.target.closest("input[data-atodo-input]");
   if(ainp){
     if(e.key==="Enter"){ e.preventDefault(); saveAnimTodoEdit(+ainp.dataset.idx, +ainp.dataset.pos, ainp); }
@@ -11166,8 +11461,11 @@ function toggleMyWord(id){
 function handleReview(action){
   var b=state.board, iso=state.sel[b];
   ensureReviewQueue();
+  var idx=review.queue[review.pos];
+  if(idx==null) return; /* nothing due: never start a timer for an empty queue */
+  review.started = true;
+  timerAutoStart(b, b==="point"? "指物复习" : "儿歌复习"); /* 开始复习 = 开始学习，自动计时 */
   if(action==="reveal"){ review.revealed=true; renderReview(); return; }
-  var idx=review.queue[review.pos]; if(idx==null) return;
   var r=revRecord(b, idx); if(!r) { review.pos++; renderReview(); return; }
   var log=state.revLog[b][iso]||{done:0,know:0,fuzzy:0,forgot:0};
   log.done++; r.reviews++;
@@ -11180,6 +11478,11 @@ function handleReview(action){
   state.revLog[b][iso]=log;
   if(iso===todayISO()) tlAct(b, "复习", "个", null);
   review.pos++; review.revealed=false;
+  if(review.pos>=review.queue.length){
+    review.started = false;
+    var revSec = timerAutoStop(b); /* 这一轮复习完自动结算 */
+    if(revSec>0) setTimeout(function(){ toast("这一轮复习 "+fmtStudySec(revSec)+"，已记入今日"+(b==="point"? "指物" : "儿歌")+"计时"); }, 0);
+  }
   render();
   if(action==="know" && r.mastered){ var rinfo=revInfo(b, idx); toast("「"+(rinfo? rinfo.en : "")+"」已掌握，复习毕业了"); }
 }
@@ -11190,108 +11493,234 @@ $("prevDay").addEventListener("click", function(){ shiftDay(-1); });
 $("nextDay").addEventListener("click", function(){ shiftDay(1); });
 $("todayBtn").addEventListener("click", function(){ var b=state.board, conf=BOARD_CONF[b]; var t=todayISO(); state.sel[b]= t<conf.start? conf.start : t>conf.end? conf.end : t; render(); });
 
-/* timer */
-/* Book however many whole seconds have elapsed since the last tick
-   to the current board's today. Called by the 1s interval AND
-   whenever the timer stops or the page goes away (pause tap,
-   visibilitychange, beforeunload): on a phone the interval is
-   suspended while the screen is locked or another app is in front —
-   exactly how pointing practice happens — so relying on the interval
-   alone lost the whole stretch when she came back and tapped pause
-   before the next tick fired. Same booking rule as the video
-   auto-timing below: seconds land on the actual today, not the
-   schedule day on screen. (The reading board's per-book readSec is a
-   per-book total, not per-day, and is unaffected.) A timeline hiccup
-   must never block the accounting or the display, hence the guard. */
+/* ============================== UNIFIED STUDY TIMER （统一计时入口） ==============================
+   ONE entry for every board's study time — no board writes its own
+   accounting (that is how 词汇复习 ended up with no timing at all, and
+   how 精听 double-booked the timeline). The rules, same everywhere:
+   - A study-start action starts timing by itself: 点「继续复习」/按来源
+     复习 (vocab), 指物/儿歌复习卡， 点开一本书 (read), 进精听 / 直接播放
+     (video), 写月卡 / 每日待办 (plan), and any playing 儿歌/动画/视频
+     (song/anim/video, booked by the ticker while it plays). She never
+     has to remember 开始计时 for these; the top button remains for
+     offline practice （指物时刻， 唱给宝宝听）.
+   - Seconds book to the board the stretch BELONGS to (state.timer.board)
+     and to the actual today — never to whatever board/day is on screen,
+     so switching boards mid-stretch cannot mis-book, and the top bar
+     always shows today's seconds moving.
+   - Leaving settles: exit / finish / return-to-shelf / board switch /
+     lock screen / close page all settle through timerStop/timerOnHidden
+     and save immediately, so minutes + timeline ride the snapshot into
+     backup and cloud sync (merged by max/union like every duration).
+   - AUTO vs MANUAL: an auto stretch stops when its surface closes or
+     the screen locks (a locked phone is not reviewing) and resumes on
+     return if the surface is still open. A manual stretch only her
+     pause stops — pointing practice happens with the phone locked.
+   - 总看板 never times: it only summarizes the other seven boards.
+   - Errors are visible: a start that cannot book says so in a toast,
+     never a silent no-op or a fake 计时中. */
+var TIMER_BOARDS = { point:1, song:1, read:1, anim:1, video:1, vocab:1, plan:1 };
+var timerErrShown = {};
+function fmtStudySec(sec){
+  sec = Math.max(0, Math.round(sec || 0));
+  return sec < 60 ? sec + "秒" : fmtTimerSec(sec);
+}
+/* the single booking entry: board minutes for the actual today +
+   timeline stretch + (reading) the open book's own readSec */
+function bookStudySeconds(board, sec, titles){
+  sec = Math.floor(sec || 0);
+  if(!(sec > 0)) return 0;
+  if(!TIMER_BOARDS[board]){
+    if(!timerErrShown[board]){
+      timerErrShown[board] = 1;
+      toast("计时没记上：板块不对（" + board + "）。这段时长没有记进去，请截图告诉我。");
+    }
+    return 0;
+  }
+  if(!state.minutes[board]) state.minutes[board] = {};
+  var iso = todayISO();
+  state.minutes[board][iso] = (state.minutes[board][iso] || 0) + sec;
+  try{ tlTick(board, sec, titles); }
+  catch(e){ toast("时长记进了今日练习，但时间轴没记上这一段，请截图告诉我。"); }
+  if(board === "read" && typeof reader !== "undefined" && reader && reader.bookId
+     && state.reading.books[reader.bookId]){
+    state.reading.books[reader.bookId].readSec += sec;
+    var rt = $("readerBookTime");
+    if(rt) rt.textContent = "本书已读 " + fmtTimerSec(state.reading.books[reader.bookId].readSec)
+      + " · 自动计时中，本次 " + fmtStudySec(timerSessionElapsed());
+  }
+  return sec;
+}
+/* settle whole seconds elapsed since the last tick into the stretch's
+   own board. Called by the 1s ticker and on every exit path (pause,
+   lock, close): on a phone the interval is suspended while locked, so
+   relying on it alone would lose the stretch. */
 function bookTimerElapsed(){
   if(!state.timer.running) return 0;
-  var now=Date.now();
-  var delta=Math.floor((now-state.timer.lastTick)/1000);
-  if(delta<=0) return 0;
-  state.timer.lastTick = now - ((now-state.timer.lastTick)%1000);
-  var b=state.board, iso=todayISO();
-  if(!state.minutes[b]) state.minutes[b]={};
-  state.minutes[b][iso] = (state.minutes[b][iso]||0) + delta;
-  if(b!=="dash"){ try{ tlTick(b, delta, tlTimerTitles(b)); }catch(e){} }
-  if(b==="read" && reader.bookId && state.reading.books[reader.bookId]){
-    state.reading.books[reader.bookId].readSec += delta;
-    var rt=$("readerBookTime"); if(rt) rt.textContent = "本书已读 "+fmtMin(state.reading.books[reader.bookId].readSec);
+  var now = Date.now();
+  var delta = Math.floor((now - state.timer.lastTick) / 1000);
+  if(delta <= 0) return 0;
+  state.timer.lastTick = now - ((now - state.timer.lastTick) % 1000);
+  /* a gap far longer than the 1s ticker means the device slept or the
+     page was suspended without a visibilitychange (laptop sleep, app
+     frozen): that stretch was not study time and must not book whole
+     — an auto stretch （复习/读书/精听） books at most a ticker hiccup,
+     a manual stretch (locked-phone pointing practice by design) at
+     most 2 hours, and either cap says so instead of silently
+     inflating today's minutes and the timeline */
+  var cap = state.timer.auto ? 15 : 7200;
+  if(delta > cap){
+    toast("计时中间隔了很久（设备休眠或页面被挂起），这段只记了 " + fmtStudySec(cap)
+      + "，没有把整段间隔都算成练习时长。");
+    delta = cap;
   }
-  return delta;
+  var board = state.timer.board || state.board;
+  var titles = state.timer.label ? [state.timer.label] : tlTimerTitles(board);
+  var booked = bookStudySeconds(board, delta, titles);
+  state.timer.sessionSec = (state.timer.sessionSec || 0) + booked;
+  return booked;
+}
+function timerSessionElapsed(){
+  if(!state.timer.running) return state.timer.sessionSec || 0;
+  return (state.timer.sessionSec || 0)
+    + Math.max(0, Math.floor((Date.now() - state.timer.lastTick) / 1000));
+}
+/* start (or keep) a stretch on a board. Same board already running:
+   keep counting — a manual tap upgrades an auto stretch to manual so
+   leaving the surface won't stop what she explicitly started; an auto
+   start never downgrades a manual stretch. Different board: settle
+   the old stretch to ITS board first, then switch. */
+function timerStart(board, opts){
+  opts = opts || {};
+  try{
+    if(board === "dash"){
+      toast("总看板只汇总、不计时。去对应板块开始学习（继续复习、播放、读书…）就会自动计时。");
+      return false;
+    }
+    if(!TIMER_BOARDS[board]) throw new Error("unknown board " + board);
+    if(state.timer.running && state.timer.board === board){
+      if(!opts.auto) state.timer.auto = false;
+      if(opts.label) state.timer.label = opts.label;
+      renderTimer();
+      return true;
+    }
+    var prevLabel = state.timer.running ? (state.timer.label || state.timer.board) : "";
+    if(state.timer.running) bookTimerElapsed();
+    state.timer = { running:true, lastTick:Date.now(), board:board,
+                    auto:!!opts.auto, label:opts.label || "", sessionSec:0 };
+    renderTimer();
+    saveProgress();
+    if(prevLabel && !opts.auto)
+      toast("计时已切到「" + (TL_BOARDS[board] ? TL_BOARDS[board].name : board) + "」，上一段（" + prevLabel + "）已结算。");
+    return true;
+  }catch(e){
+    toast("自动计时没启动（" + (e && e.message ? e.message : e) + "）。请点上方「开始计时」手动记，并截图告诉我。");
+    return false;
+  }
+}
+/* settle + stop; returns this stretch's seconds. opts.autoOnly +
+   opts.board: only stop an AUTO stretch of that board (leaving a
+   surface must never kill a manual stretch she started herself). */
+function timerStop(opts){
+  opts = opts || {};
+  if(!state.timer.running) return 0;
+  if(opts.autoOnly && (!state.timer.auto || (opts.board && state.timer.board !== opts.board))) return 0;
+  bookTimerElapsed();
+  var sec = state.timer.sessionSec || 0;
+  /* a vocab review session's 本次秒数 accumulates across lock / board
+     switch / list-tab detours: every settled vocab stretch adds in,
+     so finishing after a lock does not report 本次复习 0秒 */
+  if(state.timer.board === "vocab" && typeof vocabSession !== "undefined"
+     && vocabSession && vocabSession.active)
+    vocabSession.sec = (vocabSession.sec || 0) + sec;
+  state.timer = { running:false, lastTick:0, board:"", auto:false, label:"", sessionSec:0 };
+  renderTimer();
+  saveProgress(); /* settled seconds enter backup + cloud sync now, not at the next autosave */
+  if(!storageOK) toast("计时已结算，但这个浏览器不允许本地保存——请用「导出进度」备份，不然关掉页面会丢。");
+  return sec;
+}
+function timerAutoStart(board, label){ return timerStart(board, { auto:true, label:label }); }
+function timerAutoStop(board){ return timerStop({ autoOnly:true, board:board }); }
+/* lock screen / switch app / close page */
+function timerOnHidden(){
+  if(state.timer.running && state.timer.auto) timerStop();
+  else { bookTimerElapsed(); saveProgress(); }
+}
+/* back in front / back on the board: an auto stretch whose study
+   surface is still open resumes (review card, open book, 精听/直接播放） */
+function timerResumeAuto(){
+  if(state.timer.running) return;
+  try{
+    if(state.board === "vocab" && typeof vocabSession !== "undefined"
+       && vocabSession.active && !vocabSession.finished && vocabTab === "review")
+      timerAutoStart("vocab", "词汇复习");
+    else if(state.board === "read" && typeof reader !== "undefined" && reader && reader.bookId){
+      var bk = state.reading.books[reader.bookId];
+      timerAutoStart("read", bk ? "读书《" + bk.title + "》" : "读书");
+    }
+    else if(state.board === "video" && typeof DL !== "undefined" && DL.open)
+      timerAutoStart("video", DL.video ? "精听《" + DL.video.title + "》" : "精听");
+    else if(state.board === "video" && typeof VP !== "undefined" && VP.open)
+      timerAutoStart("video", VP.video ? "直接播放《" + VP.video.title + "》" : "直接播放");
+    else if((state.board === "point" || state.board === "song")
+       && typeof review !== "undefined" && review.started && review.forBoard === state.board
+       && review.pos < review.queue.length)
+      timerAutoStart(state.board, state.board === "point" ? "指物复习" : "儿歌复习");
+  }catch(e){ /* a resume failure must not break returning to the page; the surface's next start action retries */ }
+}
+/* which board has a video actually playing right now ("" = none).
+   One player at a time is enforced elsewhere; if registries ever
+   overlap, the board on screen wins so wall-clock seconds are never
+   booked twice. */
+function playingBoardNow(){
+  function anyTrue(o){ if(!o) return false; for(var k in o){ if(o[k]) return true; } return false; }
+  var playing = [];
+  if((typeof ytPlaying !== "undefined" && anyTrue(ytPlaying))
+     || (typeof msPlaying !== "undefined" && anyTrue(msPlaying))) playing.push("song");
+  if(typeof animPlaying !== "undefined" && anyTrue(animPlaying)) playing.push("anim");
+  if(typeof vidPlaying !== "undefined" && anyTrue(vidPlaying)) playing.push("video");
+  if(!playing.length) return "";
+  return playing.indexOf(state.board) >= 0 ? state.board : playing[0];
 }
 $("timerBtn").addEventListener("click", function(){
-  if(state.timer.running) bookTimerElapsed(); /* settle first, then pause */
-  state.timer.running = !state.timer.running;
-  state.timer.lastTick = Date.now();
-  renderTimer();
-  saveProgress();
+  if(state.timer.running){
+    var sec = timerStop();
+    toast("已暂停计时，这一段 " + fmtStudySec(sec) + " 已结算记入今日练习。");
+  } else if(timerStart(state.board, { auto:false })){
+    toast("开始计时（" + (TL_BOARDS[state.board] ? TL_BOARDS[state.board].name : state.board)
+      + "）：秒数记到实际今天，点「暂停计时」结算。");
+  }
 });
 var lastTimerSave = 0;
 setInterval(function(){
-  var now=Date.now();
+  var now = Date.now();
+  if(typeof animVocabTick === "function") animVocabTick();
+  /* per-video study seconds (direct play / card playback; 精听 panel
+     time is booked by its own ticker) */
   for(var vwk in vidPlaying){
-    if(vidPlaying[vwk] && !(typeof DL!=="undefined" && DL.open && DL.vidId===vwk)) vidWatchAdd(vwk, 1);
+    if(vidPlaying[vwk] && !(typeof DL !== "undefined" && DL.open && DL.vidId === vwk)) vidWatchAdd(vwk, 1);
   }
   if(state.timer.running){
-    if(bookTimerElapsed()<=0) return;
-    renderTimer();
-    if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
-    return;
+    bookTimerElapsed();
+    renderTimer(); /* 本次秒数每秒都在走，看得见 */
+    var pill = $("vocabSessTimer");
+    if(pill && state.timer.board === "vocab")
+      pill.textContent = "计时 " + fmtStudySec(((typeof vocabSession !== "undefined" && vocabSession && vocabSession.active) ? (vocabSession.sec || 0) : 0) + timerSessionElapsed());
+    if(state.board === "anim") renderAnimStats();
+    if(state.board === "video"){ renderVidStats(); if(typeof VP !== "undefined" && VP.open) vpRenderStats(); }
+    if(now - lastTimerSave >= 10000){ lastTimerSave = now; saveProgress(true); }
+    return; /* the running stretch is this second's one booking — a playing video under it is not booked twice */
   }
-  /* manual timer off: seconds of any playing embedded video still count */
-  var anyPlaying=false;
-  for(var k in ytPlaying){ if(ytPlaying[k]){ anyPlaying=true; break; } }
-  if(anyPlaying){
-    /* Practice time is booked to the day it actually happens — today —
-       not to the schedule day of the playlist on screen: playing an
-       older day's songs to review them still counts toward today's
-       practice total. Per-song listen/sing counts are unaffected. */
-    var tiso = todayISO();
-    state.minutes.song[tiso] = (state.minutes.song[tiso]||0) + 1;
-    tlTick("song", 1, tlPlayingTitles("song"));
-    renderTimer();
-    if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
-  }
-  /* same for her own added songs: they play through the msPlaying
-     registry (string ids), and their seconds join the song board's
-     minutes for the actual today, exactly like the scheduled songs */
-  var anyMsPlaying=false;
-  for(var k4 in msPlaying){ if(msPlaying[k4]){ anyMsPlaying=true; break; } }
-  if(anyMsPlaying){
-    var miso = todayISO();
-    state.minutes.song[miso] = (state.minutes.song[miso]||0) + 1;
-    tlTick("song", 1, tlPlayingTitles("song"));
-    renderTimer();
-    if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
-  }
-  /* same for the animation board: seconds of a playing episode count
-     toward the actual today, whichever schedule day's episodes are
-     being watched; per-episode watch counts are unaffected */
-  var anyAnimPlaying=false;
-  for(var k2 in animPlaying){ if(animPlaying[k2]){ anyAnimPlaying=true; break; } }
-  if(anyAnimPlaying){
-    if(!state.minutes.anim) state.minutes.anim={};
-    var aiso = todayISO();
-    state.minutes.anim[aiso] = (state.minutes.anim[aiso]||0) + 1;
-    tlTick("anim", 1, tlPlayingTitles("anim"));
-    if(state.board==="anim"){ renderTimer(); renderAnimStats(); }
-    if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
-  }
-  /* same for the video study board: seconds of a playing collected
-     video count toward the actual today; per-video watch counts are
-     unaffected */
-  var anyVidPlaying=false;
-  for(var k3 in vidPlaying){ if(vidPlaying[k3]){ anyVidPlaying=true; break; } }
-  if(anyVidPlaying){
-    if(!state.minutes.video) state.minutes.video={};
-    var viso = todayISO();
-    state.minutes.video[viso] = (state.minutes.video[viso]||0) + 1;
-    /* while 精听 is open its own ticker feeds the timeline (panel time,
-       retelling included), so playback seconds are not counted twice */
-    if(!(typeof DL!=="undefined" && DL.open)) tlTick("video", 1, tlPlayingTitles("video"));
-    if(state.board==="video"){ renderTimer(); renderVidStats(); if(typeof VP!=="undefined" && VP.open) vpRenderStats(); }
-    if(now-lastTimerSave>=10000){ lastTimerSave=now; saveProgress(); }
-  }
+  /* no stretch running: a playing 儿歌/动画/视频 books its own second,
+     to its board, for the actual today — exactly one board per second */
+  var pb = playingBoardNow();
+  if(!pb) return;
+  var titles = (pb === "video" && typeof DL !== "undefined" && DL.open && DL.video)
+    ? ["精听《" + DL.video.title + "》"] : tlPlayingTitles(pb);
+  bookStudySeconds(pb, 1, titles.length ? titles : null);
+  renderTimer();
+  if(state.board === "anim" && pb === "anim") renderAnimStats();
+  if(state.board === "video" && pb === "video"){ renderVidStats(); if(typeof VP !== "undefined" && VP.open) vpRenderStats(); }
+  if(now - lastTimerSave >= 10000){ lastTimerSave = now; saveProgress(true); }
 }, 1000);
 $("goalInput").addEventListener("change", function(){
   var v=Math.max(1, Math.min(600, +$("goalInput").value||BOARD_CONF[state.board].goalDefault));
@@ -11314,6 +11743,7 @@ $("editSave").addEventListener("click", function(){
 });
 $("resetDay").addEventListener("click", function(){
   var b=state.board, iso=state.sel[b];
+  if(state.timer.running && state.timer.board===b && iso===todayISO()) timerStop(); /* settle+stop first, or the ticker re-adds seconds onto the reset day */
   state.minutes[b][iso]=0; delete state.stepDone[b][iso];
   if(b==="point") delete state.moments[iso];
   $("editBox").classList.remove("open");
@@ -11541,7 +11971,7 @@ function renderShelf(){
 function renderReaderHead(){
   var bk=curBook(); if(!bk) return;
   $("readerTitle").textContent = bk.title;
-  $("readerBookTime").textContent = "本书已读 "+fmtMin(bk.readSec||0)+(state.timer.running? " · 计时中":" · 点上方「开始计时」记录阅读时长");
+  $("readerBookTime").textContent = "本书已读 "+fmtTimerSec(bk.readSec||0)+((state.timer.running && state.timer.board==="read")? " · 自动计时中，本次 "+fmtStudySec(timerSessionElapsed()) : " · 点开书自动计时");
   $("readerDoneBtn").textContent = bk.finished? "已读完 ✓（点一下取消）":"标记读完";
   $("pdfNav").style.display = bk.type==="pdf"? "flex":"none";
   $("epubNav").style.display = bk.type==="epub"? "flex":"none";
@@ -11556,16 +11986,19 @@ function openBook(id){
   var bk=state.reading.books[id]; if(!bk) return;
   closeReader(true);
   reader.bookId=id; state.reading.currentBookId=id;
+  timerAutoStart("read", "读书《"+bk.title+"》"); /* 点开书 = 开始读，自动计时 */
   renderReading();
   $("readerMsg").style.display="block"; $("readerMsg").textContent="正在打开《"+bk.title+"》…";
   idbGet(id).then(function(blob){
-    if(!blob){ $("readerMsg").textContent="这本书的文件找不到了（浏览器数据可能被清过），请删掉书卡后重新导入。"; return; }
+    if(!blob){ timerAutoStop("read"); $("readerMsg").textContent="这本书的文件找不到了（浏览器数据可能被清过），请删掉书卡后重新导入。"; return; }
     if(bk.type==="pdf") openPdf(bk, blob); else openEpub(bk, blob);
   }).catch(function(){
+    timerAutoStop("read");
     $("readerMsg").textContent="打开失败：读不到这本书的文件，请删掉书卡后重新导入。";
   });
 }
 function closeReader(silent){
+  timerAutoStop("read"); /* 返回书架 / 换书 / 删书：先结算这一段阅读 */
   if(reader.rendition){ try{ reader.rendition.destroy(); }catch(e){} reader.rendition=null; }
   if(reader.epubBook){ try{ reader.epubBook.destroy(); }catch(e){} reader.epubBook=null; }
   if(reader.pdfDoc){ try{ reader.pdfDoc.destroy(); }catch(e){} reader.pdfDoc=null; }
@@ -11904,6 +12337,7 @@ var syncPushTimer = null;
 var syncKeyCache = {};         /* {pwd, id, key} — memory only, never persisted */
 var syncLastHash = "";         /* content hash of the state as of the last save/sync check */
 var syncPhotoVer = 0;          /* bumped on every word-photo change */
+var syncLastRunAt = 0;         /* when syncNow last started (periodic pull throttle) */
 
 function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
@@ -12134,25 +12568,49 @@ function renderSyncUI(){
    code/message. Field types match the proven test row exactly:
    id = text, data = the encrypted payload as a JSON string,
    updated_at = ISO-8601 string. */
-function syncPushPayload(pwd, payloadObj, pushedAt){
+/* expectedUpdatedAt is the updated_at of the cloud row syncNow
+   fetched before deciding to push (null when there was no row,
+   undefined = no guard). Building the payload — collecting photos,
+   encrypting the whole snapshot — takes seconds, and in that window
+   the plugin can save a word tapped in the 动画 board straight to
+   the cloud row; uploading our older snapshot over it would erase
+   that word everywhere (the plugin has already cleared its pending
+   queue, and this page never had the word). So encrypt first, then
+   re-read the row's updated_at, and only POST if it is still the
+   row we based the push on; if it changed, abort with cloudChanged
+   and let syncNow re-fetch and merge instead of overwriting. */
+function syncPushPayload(pwd, payloadObj, pushedAt, expectedUpdatedAt){
   return syncEncrypt(pwd, JSON.stringify(payloadObj)).then(function(enc){
     return syncDerive(pwd).then(function(d){
-      return syncFetch("/rest/v1/baby_sync?on_conflict=id", {
-        method: "POST", prefer: "resolution=merge-duplicates,return=minimal",
-        body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
-      }).then(function(r){
-        if(r.status<200 || r.status>=300){
-          var e = new Error("http");
-          e.httpStatus = r.status;
-          e.reason = syncHttpReason(r.status, r.data);
-          throw e;
-        }
-        return true;
+      var guard = expectedUpdatedAt === undefined ? Promise.resolve()
+        : syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
+            if(r.status<200 || r.status>=300){ var e = new Error("http"); e.httpStatus = r.status; e.reason = syncHttpReason(r.status, r.data); throw e; }
+            var rows = Array.isArray(r.data)? r.data : [];
+            var cur = rows.length? rows[0].updated_at : null;
+            if(cur !== expectedUpdatedAt){
+              var ce = new Error("cloud-changed");
+              ce.cloudChanged = true;
+              throw ce;
+            }
+          });
+      return guard.then(function(){
+        return syncFetch("/rest/v1/baby_sync?on_conflict=id", {
+          method: "POST", prefer: "resolution=merge-duplicates,return=minimal",
+          body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
+        }).then(function(r){
+          if(r.status<200 || r.status>=300){
+            var e = new Error("http");
+            e.httpStatus = r.status;
+            e.reason = syncHttpReason(r.status, r.data);
+            throw e;
+          }
+          return true;
+        });
       });
     });
   });
 }
-function syncPush(pwd){
+function syncPush(pwd, expectedUpdatedAt){
   var pushedAt = new Date().toISOString();
   var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer;
   return collectWordPhotos().then(function(photos){
@@ -12162,7 +12620,7 @@ function syncPush(pwd){
   }, function(){ var e = new Error("photos"); e.reason = "读取本机上传的单词照片失败，这次没有同步（进度本身没受影响）"; throw e; }).then(function(payload){
     var photoCount = Object.keys(payload.photos || {}).length;
     var plainBytes = 0; try{ plainBytes = JSON.stringify(payload).length; }catch(e){}
-    return syncPushPayload(pwd, payload, pushedAt).then(function(){
+    return syncPushPayload(pwd, payload, pushedAt, expectedUpdatedAt).then(function(){
       return { photosDropped: false };
     }, function(err){
       /* The same table/key accepts a small test row, so a rejection
@@ -12173,7 +12631,7 @@ function syncPush(pwd){
          itself still syncs, and report the omission honestly. */
       if(photoCount>0 && plainBytes>700000 && err && err.httpStatus>=400){
         var slim = { v:1, snapshot: payload.snapshot, photos: {}, photosOmitted: photoCount, exportedAt: pushedAt };
-        return syncPushPayload(pwd, slim, pushedAt).then(function(){ return { photosDropped: true }; });
+        return syncPushPayload(pwd, slim, pushedAt, expectedUpdatedAt).then(function(){ return { photosDropped: true }; });
       }
       throw err;
     }).then(function(res){
@@ -12252,7 +12710,16 @@ function syncApplyRow(row, pwd){
         });
       }
       if(!typing && !playing) render();
-      else { renderTimer(); updateVocabTab(); updateAnimTab(); updateVidTab(); }
+      else {
+        renderTimer(); updateVocabTab(); updateAnimTab(); updateVidTab();
+        /* on the vocab board the merged words must show even while
+           she is typing in search / add-word: repainting just the
+           tabs + list leaves those inputs (static markup) untouched */
+        if(state.board === "vocab" && !playing &&
+           typeof renderVocabList === "function"){
+          renderVocabTabs(); renderVocabList();
+        }
+      }
       if(mergeRes.changed) toast("已把云端和本机数据逐项合并，时长和进度都保留了");
       return { mergeRes: mergeRes, extraPhotos: extraPhotos };
     });
@@ -12268,6 +12735,7 @@ function syncNow(){
   }
   var pwd = syncGetPwd();
   syncBusy = true;
+  syncLastRunAt = Date.now();
   syncSetStatus("syncing");
   return syncDerive(pwd).then(function(d){
     return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
@@ -12277,13 +12745,13 @@ function syncNow(){
       var last = syncLSGet(SYNC_LAST_KEY);
       var dirty = syncLSGet(SYNC_DIRTY_KEY)==="1";
       if(!row){
-        return syncPush(pwd).then(function(){ syncBusy = false; return true; });
+        return syncPush(pwd, null).then(function(){ syncBusy = false; return true; });
       }
       if(last && row.updated_at===last){
         /* cloud copy is exactly the one last synced here: local data
            already contains it, so unsynced local changes can go
            straight up */
-        if(dirty) return syncPush(pwd).then(function(){ syncBusy = false; return true; });
+        if(dirty) return syncPush(pwd, row.updated_at).then(function(){ syncBusy = false; return true; });
         syncBusy = false;
         syncSetStatus("synced");
         return true;
@@ -12295,8 +12763,13 @@ function syncNow(){
          both devices converge on the union and no duration, count,
          word or tick is ever rolled back by either side. */
       return syncApplyRow(row, pwd).then(function(res){
-        if(res.mergeRes.differsFromSrc || res.extraPhotos || dirty){
-          return syncPush(pwd).then(function(){ syncBusy = false; return true; });
+        /* re-read the dirty flag: an edit saved while the cloud copy
+           was being applied marked itself dirty after `dirty` was
+           read above — clearing the flag here would strand that edit
+           locally until some later change happened to re-mark it */
+        if(res.mergeRes.differsFromSrc || res.extraPhotos || dirty
+           || syncLSGet(SYNC_DIRTY_KEY) === "1"){
+          return syncPush(pwd, row.updated_at).then(function(){ syncBusy = false; return true; });
         }
         syncLSSet(SYNC_DIRTY_KEY, "0");
         syncBusy = false;
@@ -12307,6 +12780,14 @@ function syncNow(){
   }).catch(function(e){
     syncBusy = false;
     syncLSSet(SYNC_DIRTY_KEY, "1"); /* retry the merge/push next time */
+    if(e && e.cloudChanged){
+      /* the cloud row changed while our push was being built (the
+         plugin saved a word, or another device synced): nothing was
+         overwritten — re-fetch and merge right away */
+      syncSetStatus("pending");
+      setTimeout(function(){ syncNow(); }, 800);
+      return false;
+    }
     syncSetStatus("failed", syncFailReason(e));
     return false;
   });
@@ -12366,6 +12847,20 @@ function syncInit(){
     syncSetStatus("off");
   }
   renderSyncUI();
+  /* the plugin writes words tapped in the 动画 board (and captions)
+     straight to the cloud row while this page stays open and focused
+     — no focus/visibility change and, once the episode is paused to
+     tap a word, no local edit either, so nothing used to pull them
+     in until a refresh. Poll the cloud copy while the page is
+     visible; syncNow is a single GET when nothing changed, and a
+     changed row merges item by item without interrupting playback
+     (syncApplyRow only repaints counters while a video plays). */
+  setInterval(function(){
+    if(!syncEnabled() || syncBusy) return;
+    if(document.visibilityState !== "visible") return;
+    if(Date.now() - syncLastRunAt < 40000) return;
+    syncNow();
+  }, 15000);
 }
 
 seedMyWordsV1();
