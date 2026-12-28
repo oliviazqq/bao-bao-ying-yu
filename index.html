@@ -540,6 +540,15 @@
   .vidcardbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
   .vidcardbtns .mini-btn{min-height:36px}
   .vidcardbtns .mini-btn.on{background:var(--green-soft);border-color:var(--green);color:var(--green);font-weight:700}
+  .subtab.vidcatadd{border-style:dashed;color:var(--ink2)}
+  .vidcatbar{margin:-4px 0 16px}
+  .vidcatbar:empty{display:none}
+  .vidcatrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .vidcatrow input{flex:1 1 200px;max-width:420px;min-width:0;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper2);color:var(--ink);font-size:15px}
+  .vidcatnote{font-size:14px;color:var(--ink2)}
+  .vidcatmsg{color:var(--accent);font-weight:700;font-size:14px}
+  .mini-btn.danger{border-color:#f87171;color:#dc2626}
+  @media (prefers-color-scheme: dark){.mini-btn.danger{color:#f87171}}
 
   /* my own songs （儿歌板块 · 我添加的儿歌）: two-field add form and the
      player slot swapped in when a card's cover is clicked */
@@ -1035,12 +1044,13 @@
         </select>
       </div>
       <div class="mwform2">
-        <span style="font-size:14px;color:var(--ink2)">支持 watch?v=、youtu.be、shorts、live、embed 各种链接格式，粘贴整段分享文字也能认出里面的链接。插件抓到字幕或断好句的视频会自动归到「可精听」分类，也可以点卡片上的「标记可精听」手动标记。</span>
+        <span style="font-size:14px;color:var(--ink2)">支持 watch?v=、youtu.be、shorts、live、embed 各种链接格式，粘贴整段分享文字也能认出里面的链接。插件抓到字幕或断好句的视频会自动归到「可精听」分类，也可以点卡片上的「标记可精听」手动标记。分类不够用时，点下方分类栏最后的「＋ 新增类别」自己加一个，新增后这里的分类下拉和视频卡片的「编辑标题 / 分类」里都能选它。</span>
         <button class="mini-btn accent" id="vidAddBtn" style="min-height:42px;padding:8px 22px;font-size:15px">＋ 添加视频</button>
       </div>
       <p class="vidaddmsg" id="vidAddMsg"></p>
     </div>
     <div class="subtabs" id="vidFilters"></div>
+    <div class="vidcatbar" id="vidCatBar"></div>
     <div class="items songs" id="vidList"></div>
     <p id="vidEmpty" style="color:var(--ink2);display:none"></p>
 
@@ -1299,7 +1309,7 @@
         <button class="mini-btn" id="syncNowBtn" style="min-height:42px;padding:8px 22px;font-size:15px">立即同步</button>
       </div>
       <div class="syncstatus" id="syncStatus">同步状态：未开启</div>
-      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、词汇与句子卡复习、启蒙规划、视频列表、插件抓取的字幕，以及你上传的单词照片。手机和电脑的数据是<b>逐项合并</b>的：各板块时长、听/唱/看遍数取较大的，待办勾选和自加列表取并集，删除的会同步删除——旧页面、旧设备再同步也不会把新进度、时长盖掉。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
+      <p class="syncnote">同步内容：全部板块的进度、学习时间轴、自加单词、词汇与句子卡复习、启蒙规划、视频列表、插件抓取的字幕，以及你上传的单词照片。手机和电脑的数据是<b>逐项合并</b>的：各板块时长、听/唱/看遍数取较大的，待办勾选和自加列表取并集，删除的会同步删除——旧页面、旧设备再同步也不会把新进度、时长盖掉。播放视频时点词会立刻上传并显示是否同步成功；网页和插件同时写云端时，后写的会先合并再传，不会互相覆盖丢词。数据先在设备上用同步密码加密再上传，云端只存密文；密码只保存在这台设备的浏览器里，不会上传。换设备时在新设备上输同一个密码开启同步即可。<br/>注意：<b>书文件不同步</b>——导入的 PDF / EPUB 本体太大，只留在导入它的那台设备里；换设备看书，需要在新设备上重新导入一次（读书进度和重点句会同步）。</p>
     </div>
     <div class="dashtotal" id="dashTotal"></div>
     <div class="card">
@@ -1900,7 +1910,7 @@ var BOARD_CONF = {
     kicker:"Yakka Dee! 共 7 季 · YouTube 可播 137 集（第 1–6 季每集教一个词「Can You Say X?」，第七季 Sounds 每集一个字母）· 每天 4 集 · 连续 35 天（12 月 23 日 – 1 月 26 日）看完，最后一天 1 集 · 视频直接嵌在页面里播放，播完自动记一遍",
     goalDefault:15, itemName:"集", libTitle:"全部 137 集" },
   video:{ title:"视频学习 · 我收藏的 YouTube 视频", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
-    kicker:"自己收藏的亲子场景、日常生活英语视频 · 粘贴链接就能添加 · 点封面直接播放理解一遍，下方常显当前字幕句可点词查义 · 理解后进精听一句一句复述 · 能把内容讲给宝宝听了，就算学会",
+    kicker:"自己收藏的亲子场景、日常生活英语视频，分类可以自己新增 · 粘贴链接就能添加 · 点封面直接播放理解一遍，下方常显当前字幕句可点词查义 · 理解后进精听一句一句复述 · 能把内容讲给宝宝听了，就算学会",
     goalDefault:15, itemName:"视频", libTitle:"" },
   vocab:{ title:"词汇 · 记忆固化与词汇表", start:"2026-01-01", end:"2027-12-31", total:0, unit:"个",
     kicker:"直接播放 / 精听时点过的词都在这里：一词一条记录，学习中黄色、已掌握绿色，跨视频一致 · 左侧 tab 切换记忆固化（按 1、2、4、7、15、30 天复习）与专门的词汇表，点哪个看哪个",
@@ -1926,7 +1936,8 @@ var state = {
   plays:{ listen:{}, sing:{} },           /* song idx -> listen / sing-along counts */
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
-  myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other; deepMark/deepMarkAt is her manual 可精听 mark (true in, false explicitly out, absent automatic from plugin captions / cached or segmented subtitles); learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
+  myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other or a vidCats id (her own added category); deepMark/deepMarkAt is her manual 可精听 mark (true in, false explicitly out, absent automatic from plugin captions / cached or segmented subtitles); learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
+  vidCats:[],                             /* video study board: categories she adds herself [{id:"vc…", name, updatedAt}] — the built-ins （亲子场景 parent / 日常生活 daily / 其他 other, plus the overlapping 可精听 filter) are not stored here; a video's cat may be one of these ids. Rides the snapshot (backup + cloud sync, merged by id, rename = newer updatedAt wins); deleting one tombstones "vidCat:"+id so the other device cannot resurrect it, and its videos fall back to 其他 rather than being lost */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste"|"plugin", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends, estimated:true when the captions had no timestamps and s/e are word-count estimates — once marks exist, list is rebuilt from frags+marks (sentence s = first fragment s, e = last fragment e) and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   pluginCaptions:{},                      /* captions the Chrome plugin grabbed on YouTube, keyed by YouTube id: ytId -> {ytId, segments:[{s,e,t}] (seconds), updatedAt, source:"plugin"} — the plugin writes this same shape into the cloud-sync snapshot and, on this device, into localStorage baby-plugin-captions-v1 (+ a baby-plugin-captions window event). 精听 / direct play prefer these over fetching or pasting; rides the snapshot, so it backs up and cloud-syncs (merged per ytId, newer updatedAt wins, real s/e timing beats estimated) */
@@ -1941,6 +1952,7 @@ var state = {
   seededWordsV1:false,                    /* true once the 35 mind-map words have been merged into myWords; the seed runs once, so words the user deletes stay deleted */
   seededWordsV2:false,                    /* same one-time merge for the second batch of 16 mind-map words (2026-12-16) */
   seededWordsV3:false,                    /* same one-time merge for the daily spoken sentences practiced by voice on 2026-12-20 / 12-22 (see SEED_SENTENCES) */
+  seededVocabRescue:false,                /* true once the 2026-12-28 lost-word rescue (exaggerated 夸张的, added during video playback but eaten by a sync write race) has run; one-time, so deleting the word later stays deleted */
   myWordsOpen:true,                       /* whether the 我添加的单词 card is expanded; toggled by clicking its title row, remembered across opens like 全部词表 folds */
   mySongs:[],                             /* song board: songs she adds herself by pasting a YouTube link: [{id, vid, title, listen, sing}] — same card treatment as the scheduled 40 (player, counts, todos, learned mark) but in their own area; never in the 4-week schedule or the X/40 counts */
   mySongTodos:{},                         /* mySongs id -> [{t, done}] per-song checklist, defaulting to the same three todos as the 40 */
@@ -2162,7 +2174,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, myWordsOpen:state.myWordsOpen,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidCats:state.vidCats, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     studySessions:state.studySessions, tlSince:state.tlSince, deleted:state.deleted, revived:state.revived,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
@@ -2474,12 +2486,29 @@ function ensureReadDefaults(){
   if(!state.minutes.video) state.minutes.video={};
   if(!state.goals.video) state.goals.video=15;
   if(!state.sel.video) state.sel.video=todayISO();
+  /* her own video categories: absent in older snapshots — default
+     empty; keep only well-formed, uniquely-id'd entries */
+  if(!Array.isArray(state.vidCats)) state.vidCats=[];
+  var seenVidCat = {}, cleanVidCats = [];
+  state.vidCats.forEach(function(c){
+    if(!c || typeof c!=="object") return;
+    var cid = String(c.id||"");
+    var cname = typeof c.name==="string"? c.name.replace(/\s+/g," ").trim().slice(0,20) : "";
+    if(!/^vc[A-Za-z0-9_-]+$/.test(cid) || !cname || seenVidCat[cid]) return;
+    seenVidCat[cid] = 1;
+    cleanVidCats.push({ id:cid, name:cname, updatedAt:Math.max(0, +c.updatedAt||0) });
+  });
+  state.vidCats = cleanVidCats;
   if(!Array.isArray(state.myVideos)) state.myVideos=[];
   state.myVideos = state.myVideos.filter(function(v){ return v && typeof v==="object" && typeof v.vid==="string" && v.vid; });
   state.myVideos.forEach(function(v){
     v.id = String(v.id||"");
     v.title = typeof v.title==="string" && v.title? v.title : "未命名视频";
-    v.cat = (v.cat==="daily"||v.cat==="other")? v.cat : "parent";
+    /* a custom category id stays; a deleted/unknown custom id falls
+       back to 其他 (the video is never lost with its category);
+       anything else unknown keeps the historical 亲子场景 default */
+    v.cat = (v.cat==="daily"||v.cat==="other"||v.cat==="parent"||seenVidCat[v.cat])? v.cat
+      : (typeof v.cat==="string" && v.cat.indexOf("vc")===0? "other" : "parent");
     v.plays = Math.max(0, +v.plays||0);
     v.learnedDate = typeof v.learnedDate==="string"? v.learnedDate : "";
     v.watchSec = Math.max(0, +v.watchSec||0);
@@ -2593,6 +2622,7 @@ function ensureReadDefaults(){
   state.seededWordsV1 = !!state.seededWordsV1;
   state.seededWordsV2 = !!state.seededWordsV2;
   state.seededWordsV3 = !!state.seededWordsV3;
+  state.seededVocabRescue = !!state.seededVocabRescue;
   state.myWordsOpen = state.myWordsOpen!==false; /* older saves predate the fold: default expanded, as the card always was */
   /* study timeline sessions: keep only well-formed stretches, oldest
      first; a very long history is trimmed from the front so the
@@ -2636,6 +2666,7 @@ function applySnapshot(d){
   if(d.animPlays) state.animPlays=d.animPlays;
   if(d.animTodos) state.animTodos=d.animTodos;
   if(d.myVideos) state.myVideos=d.myVideos;
+  if(d.vidCats) state.vidCats=d.vidCats;
   if(d.vidStudy) state.vidStudy=d.vidStudy;
   if(d.vidSubs) state.vidSubs=d.vidSubs;
   if(d.pluginCaptions && typeof d.pluginCaptions==="object") state.pluginCaptions=d.pluginCaptions;
@@ -2654,6 +2685,7 @@ function applySnapshot(d){
   state.seededWordsV1 = !!d.seededWordsV1;
   state.seededWordsV2 = !!d.seededWordsV2;
   state.seededWordsV3 = !!d.seededWordsV3;
+  state.seededVocabRescue = !!d.seededVocabRescue;
   state.myWordsOpen = d.myWordsOpen!==false;
   if(Array.isArray(d.studySessions)) state.studySessions=d.studySessions;
   if(d.deleted && typeof d.deleted==="object") state.deleted=d.deleted;
@@ -3264,7 +3296,7 @@ function render(){
     $("hMeta").textContent = "已添加 "+vst.count+" 个视频 · 共播放 "+vst.total+" 次 · 已学会 "+vst.learned+" 个 · 本月已学会 "+vidMonthLearnedCount()+" / "+VID_MONTH_GOAL+" 个";
     $("hDate").textContent = fmtDate(todayISO());
     $("hFocus").textContent = "粘贴链接添加自己想学的视频：亲子场景、日常生活英语都可以。点封面先直接播放理解一遍（下方常显当前字幕句，点词查义），再进精听一句一句复述；播完自动记一遍。能把内容讲给宝宝听了，就点卡片上的「能讲给宝宝听了」记为学会。";
-    $("hNotice").textContent = "链接支持 watch、youtu.be、shorts、live、embed 各种格式；标题不填会自动取 YouTube 上的标题。播放的时间按实际观看当天记进今日练习，也会汇总到总看板。";
+    $("hNotice").textContent = "链接支持 watch、youtu.be、shorts、live、embed 各种格式；标题不填会自动取 YouTube 上的标题。分类栏最后有「＋ 新增类别」，可以自己加分类，添加视频和编辑已有视频时都能选它。播放的时间按实际观看当天记进今日练习，也会汇总到总看板。";
     renderTimer(); renderVid();
     saveProgress();
     $("footNote").textContent = "视频学习守则：这是妈妈自己学的板块——看的时候跟读出声，学到的句子当天就用在宝宝身上；一个月学会 2 个就很好，不追数量。";
@@ -4960,12 +4992,13 @@ function animVocabAdd(box, en){
      missing — the word must reach the cloud (and the other devices)
      right away. syncNow merges first, so it cannot overwrite words
      the plugin saved in the meantime. */
-  if(typeof syncBooted !== "undefined" && syncBooted && typeof syncNow === "function"){
-    syncNow().then(function(){
-      if(msg && res.created){
-        msg.textContent = "已加入词汇表：" + res.rec.en + "（来源：动画《" + animTitle(ep) + "》第 " + (idx + 1) + " 集，现在共 " + vocabAllKeys().length + " 个）"
-          + (typeof syncEnabled === "function" && syncEnabled() ? "，已触发云同步上传。" : "。云同步还没开启，开启后会自动上传。");
-      }
+  if(res.created){
+    vocabSyncKick(res.key, function(ok, reason){
+      if(!msg) return;
+      msg.textContent = "已加入词汇表：" + res.rec.en + "（来源：动画《" + animTitle(ep) + "》第 " + (idx + 1) + " 集，现在共 " + vocabAllKeys().length + " 个）"
+        + (ok ? "，已同步到云端 ✓" : reason === "off"
+          ? "。云同步还没开启，只保存在这台设备上，开启后会自动上传。"
+          : "。还没同步成功，词已保存在这台设备上，会自动重试。");
     });
   }
   if(!res.rec.cn && typeof vocabTranslateOnline === "function"){
@@ -5018,8 +5051,49 @@ var VID_CATS = { parent:"亲子场景", daily:"日常生活", other:"其他" };
 var VID_MONTH_GOAL = 2;
 var VIDLEARN_NOTE_DEFAULT = "点封面直接播放理解一遍：下方常显当前字幕句，点词查义保存到词汇；理解后进精听一句一句复述。播完自动记 1 遍，时长计入今日练习。";
 var vidPlayers = {}, vidPlaying = {}, vidPending = {}, vidTimers = {};
-var vidFilter = "all";   /* all | deep （可精听） | parent | daily | other — view state only, not saved */
+var vidFilter = "all";   /* all | deep （可精听） | parent | daily | other | a vidCats id — view state only, not saved */
 var vidEditId = null;    /* myVideos id whose card is showing the edit form */
+var vidCatForm = null;   /* null | {mode:"add", draft} | {mode:"rename", id, draft} — the 新增/改名类别 form under the filter tabs */
+var vidCatDelAsk = false; /* the active custom category is asking 删除确认 */
+/* ---- categories: the three built-ins plus her own (state.vidCats) ----
+   可精听 is NOT a category a video is filed under — it overlaps all of
+   them (see vidIsDeep) — so it never appears in the category selects.
+   These helpers avoid the VID_CATS var so ensureReadDefaults (which
+   runs at load, before this section executes) could share the same
+   rules; it inlines its own copy for the same reason. */
+function vidCatList(){ return Array.isArray(state.vidCats)? state.vidCats : []; }
+function vidCatById(id){
+  var list = vidCatList();
+  for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i];
+  return null;
+}
+function vidCatValid(cat){
+  return cat==="parent" || cat==="daily" || cat==="other" || !!vidCatById(cat);
+}
+function vidCatName(cat){
+  if(cat==="parent") return "亲子场景";
+  if(cat==="daily") return "日常生活";
+  if(cat==="other") return "其他";
+  var c = vidCatById(cat);
+  return c? c.name : "其他";
+}
+function vidCatOptionsHTML(selected){
+  return ["parent","daily","other"].map(function(c){
+      return '<option value="'+c+'"'+(selected===c?" selected":"")+'>'+VID_CATS[c]+'</option>';
+    }).join("")
+    + vidCatList().map(function(c){
+      return '<option value="'+escA(c.id)+'"'+(selected===c.id?" selected":"")+'>'+esc(c.name)+'</option>';
+    }).join("");
+}
+/* the add-video form's category select always mirrors the current
+   categories (built-ins + hers), keeping her current choice; a choice
+   whose category was deleted (here or on the other device) falls
+   back to 亲子场景 */
+function renderVidCatSelect(){
+  var sel = $("vidCat"); if(!sel) return;
+  var cur = sel.value;
+  sel.innerHTML = vidCatOptionsHTML(vidCatValid(cur)? cur : "parent");
+}
 
 function parseYTId(s){
   if(!s) return "";
@@ -5143,15 +5217,130 @@ function toggleVidDeep(id){
 }
 function renderVidFilters(){
   var el = $("vidFilters"); if(!el) return;
+  /* the active tab / form may point at a category that was just
+     deleted here or merged away from the other device */
+  if(vidFilter!=="all" && vidFilter!=="deep" && !vidCatValid(vidFilter)){ vidFilter = "all"; vidCatDelAsk = false; }
+  if(vidCatForm && vidCatForm.mode==="rename" && !vidCatById(vidCatForm.id)) vidCatForm = null;
   var counts = { all:0, deep:0, parent:0, daily:0, other:0 };
+  vidCatList().forEach(function(c){ counts[c.id] = 0; });
   var localCaps = pluginLocalCaptions();
   (state.myVideos||[]).forEach(function(v){
-    counts.all++; counts[v.cat]++;
+    counts.all++;
+    if(counts[v.cat]==null) counts[v.cat] = 0;
+    counts[v.cat]++;
     if(vidIsDeep(v, localCaps)) counts.deep++;
   });
-  el.innerHTML = [["all","全部"],["deep","可精听"],["parent","亲子场景"],["daily","日常生活"],["other","其他"]].map(function(f){
-    return '<button class="subtab'+(vidFilter===f[0]?" on":"")+'" data-vidfilter="'+f[0]+'">'+f[1]+'（'+counts[f[0]]+'）</button>';
-  }).join("");
+  var tabs = [["all","全部"],["deep","可精听"],["parent","亲子场景"],["daily","日常生活"],["other","其他"]]
+    .concat(vidCatList().map(function(c){ return [c.id, c.name]; }));
+  el.innerHTML = tabs.map(function(f){
+    return '<button class="subtab'+(vidFilter===f[0]?" on":"")+'" data-vidfilter="'+escA(f[0])+'">'+esc(f[1])+'（'+(counts[f[0]]||0)+'）</button>';
+  }).join("")
+    + '<button class="subtab vidcatadd" data-vidcat-add="1">＋ 新增类别</button>';
+  renderVidCatBar();
+  renderVidCatSelect();
+}
+/* the row under the filter tabs: the 新增/改名类别 form while it is
+   open, otherwise — when a custom category tab is active — its
+   重命名 / 删除类别 controls (built-in tabs and 可精听 have none) */
+function renderVidCatBar(){
+  var el = $("vidCatBar"); if(!el) return;
+  if(vidCatForm){
+    var renaming = vidCatForm.mode==="rename";
+    el.innerHTML = '<div class="vidcatrow"><span class="vidcatnote">'+(renaming? "改类别名称" : "新增类别")+'</span>'
+      + '<input type="text" id="vidCatName" maxlength="20" placeholder="比如：旅行、哄睡、绘本" autocomplete="off" aria-label="类别名称" value="'+escA(vidCatForm.draft||"")+'" />'
+      + '<button class="mini-btn accent" data-vidcat-save="1">'+(renaming? "保存名称" : "保存类别")+'</button>'
+      + '<button class="mini-btn" data-vidcat-cancel="1">取消</button>'
+      + '<span class="vidcatmsg" id="vidCatMsg"></span></div>';
+    return;
+  }
+  var c = vidCatById(vidFilter);
+  if(!c){ el.innerHTML = ""; return; }
+  if(vidCatDelAsk){
+    var n = (state.myVideos||[]).filter(function(v){ return v.cat===c.id; }).length;
+    el.innerHTML = '<div class="vidcatrow"><span class="vidcatnote">删除类别「'+esc(c.name)+'」？'
+      + (n? "里面的 "+n+" 个视频会移到「其他」，视频本身不会删。" : "这个类别里还没有视频。")+'</span>'
+      + '<button class="mini-btn danger" data-vidcat-delconfirm="1">确认删除</button>'
+      + '<button class="mini-btn" data-vidcat-delcancel="1">不删了</button></div>';
+    return;
+  }
+  el.innerHTML = '<div class="vidcatrow"><span class="vidcatnote">我新增的类别「'+esc(c.name)+'」</span>'
+    + '<button class="mini-btn" data-vidcat-rename="1">重命名</button>'
+    + '<button class="mini-btn" data-vidcat-delask="1">删除类别</button></div>';
+}
+function openVidCatForm(mode, id){
+  vidCatDelAsk = false;
+  vidCatForm = mode==="rename"
+    ? { mode:"rename", id:id, draft:(vidCatById(id)||{}).name || "" }
+    : { mode:"add", draft:"" };
+  renderVidCatBar();
+  var inp = $("vidCatName");
+  if(inp){ inp.focus(); inp.select(); }
+}
+function vidCatExistingFilter(name, exceptId){
+  if(name==="全部") return "all";
+  if(name==="可精听") return "deep";
+  for(var k in VID_CATS) if(VID_CATS[k]===name) return k;
+  var list = vidCatList();
+  for(var i=0;i<list.length;i++) if(list[i].name===name && list[i].id!==exceptId) return list[i].id;
+  return "";
+}
+function saveVidCatForm(){
+  if(!vidCatForm) return;
+  var inp = $("vidCatName"), msg = $("vidCatMsg");
+  var name = (inp? inp.value : vidCatForm.draft || "").replace(/\s+/g," ").trim().slice(0,20);
+  if(!name){
+    if(msg) msg.textContent = "先输入类别名称，比如「旅行」";
+    if(inp) inp.focus();
+    return;
+  }
+  var exceptId = vidCatForm.mode==="rename"? vidCatForm.id : "";
+  var existing = vidCatExistingFilter(name, exceptId);
+  if(existing){
+    if(vidCatForm.mode==="rename"){
+      if(msg) msg.textContent = "已经有「"+name+"」这个分类了，换一个名字吧";
+      if(inp) inp.focus();
+      return;
+    }
+    /* adding a name that already exists: just take her to that tab */
+    vidCatForm = null; vidFilter = existing; vidCatDelAsk = false;
+    renderVidFilters(); renderVidList();
+    toast("已经有「"+name+"」这个分类了，已切到它");
+    return;
+  }
+  if(vidCatForm.mode==="rename"){
+    var c = vidCatById(vidCatForm.id);
+    vidCatForm = null;
+    if(c){ c.name = name; c.updatedAt = Date.now(); }
+    saveProgress();
+    renderVidFilters(); renderVidList();
+    toast("类别已改名为「"+name+"」");
+    return;
+  }
+  var id = "vc"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36);
+  if(!Array.isArray(state.vidCats)) state.vidCats = [];
+  state.vidCats.push({ id:id, name:name, updatedAt:Date.now() });
+  markRevived("vidCat:"+id);
+  vidCatForm = null; vidCatDelAsk = false; vidFilter = id;
+  saveProgress();
+  renderVidFilters(); renderVidList();
+  /* preselect the new category in the add-video form, so the next
+     video she adds lands straight in it */
+  var sel = $("vidCat"); if(sel) sel.value = id;
+  toast("已新增类别「"+name+"」· 上面添加视频时已选好这个分类，也可以把已有视频移进来");
+}
+function deleteVidCat(id){
+  var c = vidCatById(id); if(!c) return;
+  var now = Date.now(), moved = 0;
+  (state.myVideos||[]).forEach(function(v){
+    if(v.cat===id){ v.cat = "other"; v.updatedAt = now; moved++; }
+  });
+  state.vidCats = vidCatList().filter(function(x){ return x.id!==id; });
+  markDeleted("vidCat:"+id); /* tombstone: the other device's copy must not resurrect it on merge */
+  vidCatDelAsk = false; vidCatForm = null;
+  if(vidFilter===id) vidFilter = "all";
+  saveProgress();
+  renderVidFilters(); renderVidList();
+  toast("已删除类别「"+c.name+"」"+(moved? "，"+moved+" 个视频已移到「其他」" : ""));
 }
 /* Leaving the board (or re-rendering the list) destroys the video
    players, so a video never keeps playing inside a hidden view. */
@@ -5200,7 +5389,7 @@ function vidCardHTML(v, localCaps){
     : (v.deepMark === false && deepAuto
         ? ' <span class="chip">已手动移出可精听</span>' : "");
   var html = '<div class="item'+(v.learnedDate?" learned":"")+'" data-vidcard="'+v.id+'">'
-    + '<div class="songno">'+VID_CATS[v.cat]+deepChip+'</div>'
+    + '<div class="songno">'+esc(vidCatName(v.cat))+deepChip+'</div>'
     + '<div class="en" style="font-size:20px" data-vidtitle="'+v.id+'">'+esc(v.title)+'</div>'
     + '<div class="vidwrap" id="vidwrap-'+v.id+'"><div class="animcover" data-vidcover="'+v.id+'" role="button" tabindex="0" aria-label="播放这个视频" style="background-image:url(\'https://i.ytimg.com/vi/'+v.vid+'/hqdefault.jpg\')"><span class="animplay" aria-hidden="true"></span></div></div>'
     + '<div class="vidnote" data-vlearnnote="'+v.id+'">'+VIDLEARN_NOTE_DEFAULT+'</div>'
@@ -5220,7 +5409,7 @@ function vidCardHTML(v, localCaps){
   if(vidEditId===v.id){
     html += '<div class="editbox open"><label>标题</label><input type="text" id="ved-title-'+v.id+'" value="'+escA(v.title)+'" />'
       + '<label>分类</label><select id="ved-cat-'+v.id+'" style="width:100%;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px">'
-      + ["parent","daily","other"].map(function(c){ return '<option value="'+c+'"'+(v.cat===c?" selected":"")+'>'+VID_CATS[c]+'</option>'; }).join("")
+      + vidCatOptionsHTML(v.cat)
       + '</select><div class="btnrow"><button class="mini-btn accent" data-vidsave="'+v.id+'">保存</button><button class="mini-btn" data-vidcancel="1">取消</button></div></div>';
   }
   return html + '</div>';
@@ -5239,6 +5428,7 @@ function renderVidList(){
   if(empty){
     if(!(state.myVideos||[]).length){ empty.textContent = "还没有添加视频。在上面的表单里粘贴一个 YouTube 链接，点「＋ 添加视频」，它就会出现在这里。"; empty.style.display = "block"; }
     else if(!list.length && vidFilter==="deep"){ empty.textContent = "还没有可精听的视频。插件抓到字幕、或已经断好句的视频会自动归到这里；也可以在任意视频卡片上点「标记可精听」。"; empty.style.display = "block"; }
+    else if(!list.length && vidCatById(vidFilter)){ empty.textContent = "「"+vidCatName(vidFilter)+"」这个类别下还没有视频。在上面添加视频时分类已选好它（没选上的话在下拉里选「"+vidCatName(vidFilter)+"」）；想把已有视频移进来，去「全部」里点那张卡片的「编辑标题 / 分类」，把分类改成「"+vidCatName(vidFilter)+"」保存即可。"; empty.style.display = "block"; }
     else if(!list.length){ empty.textContent = "这个分类下还没有视频，换个分类看看，或在上面添加一个。"; empty.style.display = "block"; }
     else empty.style.display = "none";
   }
@@ -5299,14 +5489,19 @@ function addVideo(){
   }
   var title = $("vidTitle").value.trim();
   var cat = $("vidCat").value;
-  if(cat!=="daily" && cat!=="other") cat = "parent";
+  if(!vidCatValid(cat)) cat = "parent";
   var item = { id:"v"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名视频", cat:cat, plays:0, learnedDate:"", watchSec:0, watchDays:{} };
   state.myVideos.unshift(item);
-  $("vidUrl").value = ""; $("vidTitle").value = ""; $("vidCat").value = "parent";
+  /* keep the chosen category selected (adding several into the same
+     new category is the common case) and switch the list to it, so
+     the video she just added is right there in front of her */
+  $("vidUrl").value = ""; $("vidTitle").value = "";
+  vidFilter = cat; vidCatDelAsk = false;
   msg.textContent = "";
   saveProgress();
   renderVid(); updateVidTab();
-  toast("已添加《"+item.title+"》");
+  var selAfter = $("vidCat"); if(selAfter) selAfter.value = cat;
+  toast("已添加《"+item.title+"》到「"+vidCatName(cat)+"」");
   /* No title given: ask YouTube's oEmbed for the video's real title and
      fill it in when it arrives; if that fails the card simply keeps
      「未命名视频」. The title is updated in place, never by re-render,
@@ -5331,7 +5526,7 @@ function saveVidEdit(id){
   var tEl = $("ved-title-"+id), cEl = $("ved-cat-"+id);
   var t = tEl? tEl.value.trim() : "";
   v.title = t || "未命名视频";
-  if(cEl && VID_CATS[cEl.value]) v.cat = cEl.value;
+  if(cEl && vidCatValid(cEl.value)) v.cat = cEl.value;
   v.updatedAt = Date.now();
   vidEditId = null;
   saveProgress();
@@ -5359,6 +5554,17 @@ function deleteVid(id){
   toast("已删除《"+(v? v.title : "视频")+"》");
 }
 $("vidAddBtn").addEventListener("click", addVideo);
+/* the 新增/改名类别 input: keep the draft in vidCatForm so a re-render
+   (a sync landing, a count refresh) never eats what she typed;
+   Enter saves, Escape cancels */
+$("vidCatBar").addEventListener("input", function(e){
+  if(e.target && e.target.id==="vidCatName" && vidCatForm) vidCatForm.draft = e.target.value;
+});
+$("vidCatBar").addEventListener("keydown", function(e){
+  if(!e.target || e.target.id!=="vidCatName") return;
+  if(e.key==="Enter"){ e.preventDefault(); saveVidCatForm(); }
+  else if(e.key==="Escape"){ vidCatForm = null; renderVidCatBar(); }
+});
 
 /* ============================== DEEP LISTENING （精听 · 复述） ==============================
    Per-video intensive listening on the video study board. The method is
@@ -7550,7 +7756,7 @@ var vocabSearch = "";          /* list search text — view state only */
 var vocabEditKey = null;       /* vocab key whose row is editing its Chinese */
 var vocabDelKey = null;        /* vocab key whose row is asking 删除确认 */
 var vocabReview = { revealed:false, done:{}, doneDate:"" }; /* today's finished cards */
-var dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:0, surface:"dl", ctx:null };
+var dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", syncNote:"", warn:"", loading:false, token:0, surface:"dl", ctx:null };
 
 function vocabKeyOf(text){
   return String(text || "").toLowerCase().replace(/[’‘]/g, "'")
@@ -7664,6 +7870,66 @@ function vocabSaveCn(key, cn){
   if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
   state.vocabTrans[key] = cn;
   saveProgress();
+}
+/* One-time rescue (2026-12-28): she added several words on the computer
+   while a video was playing and the sync lost them; the one she still
+   remembers is exaggerated 夸张的. Put that one back exactly once
+   (flag rides the snapshot, so no device re-adds it after a delete,
+   and a tombstone from a deliberate delete is respected). If the word
+   is in fact still on this device — only the upload was lost — keep
+   the original record (sentence and all) and just make sure it goes
+   up. Returns true when state changed. */
+function seedVocabRescue(){
+  if(state.seededVocabRescue) return false;
+  state.seededVocabRescue = true;
+  var key = vocabKeyOf("exaggerated");
+  var rec = vocabRec(key);
+  if(!rec && !(state.vocabDeleted && state.vocabDeleted[key])){
+    var res = vocabEnsureRecord("exaggerated", null);
+    rec = res.rec;
+    if(!rec.cn){ rec.cn = "夸张的"; }
+    if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+    if(!state.vocabTrans[key]) state.vocabTrans[key] = "夸张的";
+  } else if(rec && !rec.cn){
+    rec.cn = "夸张的";
+  }
+  saveProgress();
+  return true;
+}
+/* Upload a just-added word NOW and report honestly whether it reached
+   the cloud — never "已加入" as if that meant synced. The old path
+   only armed the 3-second debounce and said nothing about sync, so a
+   word added during playback could sit unsynced (or be overwritten
+   by the plugin's concurrent write) while the UI looked successful.
+   Retries while a sync is already running / a write race retries /
+   the network hiccups; on final failure the word stays saved on this
+   device, dirty-flagged for the next automatic sync, and the caller
+   says so. onDone(ok, reason) with reason "synced"|"off"|"failed". */
+function vocabSyncKick(key, onDone){
+  var done = typeof onDone === "function" ? onDone : function(){};
+  if(typeof syncBooted === "undefined" || !syncBooted ||
+     typeof syncEnabled !== "function" || !syncEnabled() ||
+     typeof syncNow !== "function"){
+    done(false, "off");
+    return;
+  }
+  var startedAt = Date.now();
+  var attempt = 0;
+  (function tryOnce(){
+    attempt++;
+    syncNow().then(function(){
+      var lp = (typeof syncLastPushedVocab !== "undefined") ? syncLastPushedVocab : null;
+      var pushed = !!(lp && lp.keys && lp.keys[key] && lp.at >= startedAt - 1000);
+      var clean = false;
+      try{ clean = localStorage.getItem("baby-english-sync-dirty") !== "1"; }catch(e){}
+      if(vocabRec(key) && (pushed || clean)){ done(true, "synced"); return; }
+      if(attempt < 6){ setTimeout(tryOnce, 1200); return; }
+      done(false, "failed");
+    }, function(){
+      if(attempt < 6){ setTimeout(tryOnce, 1200); return; }
+      done(false, "failed");
+    });
+  })();
 }
 /* snapshot hygiene for restored vocab data (called from
    ensureReadDefaults, so old saves and hand-edited backups stay safe) */
@@ -7808,6 +8074,7 @@ function mergePartsOf(s){
     mySongLearned: mgObj(s.mySongLearned),
     songVid: mgObj(s.songVid),
     myVideos: mgArr(s.myVideos),
+    vidCats: mgArr(s.vidCats),
     vidStudy: mgObj(s.vidStudy),
     vidSubs: mgObj(s.vidSubs),
     pluginCaptions: mgObj(s.pluginCaptions),
@@ -7822,6 +8089,7 @@ function mergePartsOf(s){
     seededWordsV1: !!s.seededWordsV1,
     seededWordsV2: !!s.seededWordsV2,
     seededWordsV3: !!s.seededWordsV3,
+    seededVocabRescue: !!s.seededVocabRescue,
     deleted: mgObj(s.deleted),
     revived: mgObj(s.revived)
   };
@@ -8184,6 +8452,20 @@ function progressMergeFrom(srcSnap){
     }
   }
 
+  /* her own video categories: union by id, the later rename wins the
+     name; a deleted category is dropped by its tombstone below and
+     ensureReadDefaults then files its videos under 其他 */
+  if(!Array.isArray(state.vidCats)) state.vidCats = [];
+  var vcById = {};
+  state.vidCats.forEach(function(c){ if(c && c.id) vcById[c.id] = c; });
+  src.vidCats.forEach(function(c){
+    if(!c || !c.id || typeof c.name !== "string" || !c.name) return;
+    var cur = vcById[c.id];
+    if(!cur){ state.vidCats.push(c); vcById[c.id] = c; return; }
+    cur.name = mgNewer(cur, c).name || cur.name;
+    cur.updatedAt = Math.max(mgNum(cur.updatedAt), mgNum(c.updatedAt)) || cur.updatedAt;
+  });
+
   /* her own videos: union by id, plays maxed, learned kept */
   if(!Array.isArray(state.myVideos)) state.myVideos = [];
   var mvById = {};
@@ -8283,6 +8565,7 @@ function progressMergeFrom(srcSnap){
   state.seededWordsV1 = !!(state.seededWordsV1 || src.seededWordsV1);
   state.seededWordsV2 = !!(state.seededWordsV2 || src.seededWordsV2);
   state.seededWordsV3 = !!(state.seededWordsV3 || src.seededWordsV3);
+  state.seededVocabRescue = !!(state.seededVocabRescue || src.seededVocabRescue);
 
   /* tombstones have the last word over every union above */
   state.myWords = state.myWords.filter(function(w){ return !isDeletedKey("myWord:" + w.id); });
@@ -8296,6 +8579,7 @@ function progressMergeFrom(srcSnap){
   Object.keys(state.mySongLearned).forEach(function(id){
     if(!liveSong[id] || isDeletedKey("learned:ms:" + id)) delete state.mySongLearned[id];
   });
+  state.vidCats = (state.vidCats || []).filter(function(c){ return !isDeletedKey("vidCat:" + c.id); });
   state.myVideos = state.myVideos.filter(function(v){ return !isDeletedKey("myVideo:" + v.id); });
   var liveVid = {};
   state.myVideos.forEach(function(v){ liveVid[v.id] = 1; });
@@ -8449,7 +8733,7 @@ function vocabRenderPhraseBar(){
   });
 }
 function vocabResetDlLookup(){
-  dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", warn:"", loading:false, token:dlVocab.token + 1, surface:"dl", ctx:null };
+  dlVocab = { mode:"word", start:null, end:null, tokens:[], key:"", msg:"", note:"", syncNote:"", warn:"", loading:false, token:dlVocab.token + 1, surface:"dl", ctx:null };
   ["dl", "watch"].forEach(function(surface){
     var box = vocabEls(surface).box;
     if(box){ box.style.display = "none"; box.innerHTML = ""; }
@@ -8482,6 +8766,24 @@ function dlVocabLookup(en, ctx, surface){
   saveProgress();
   vocabPaintTokens();
   updateVocabTab();
+  /* upload right away and say whether it landed — a word tapped
+     during playback must not wait on the debounce while the plugin
+     is also writing the same cloud row */
+  if(res.created){
+    dlVocab.syncNote = (typeof syncEnabled === "function" && syncEnabled())
+      ? "正在同步到云端…" : "云同步还没开启：这个词只保存在这台设备上，去总看板开启同步后会自动上传。";
+    (function(k){
+      vocabSyncKick(k, function(ok, reason){
+        if(dlVocab.key !== k) return;
+        dlVocab.syncNote = ok ? "已同步到云端 ✓ 手机上也能看到。"
+          : reason === "off" ? "云同步还没开启：这个词只保存在这台设备上，去总看板开启同步后会自动上传。"
+          : "还没同步成功：词已保存在这台设备上，会自动重试，先别清浏览器数据。";
+        vocabRenderLookup();
+      });
+    })(res.key);
+  } else {
+    dlVocab.syncNote = "";
+  }
   vocabRenderLookup();
   if(typeof VP !== "undefined" && VP.open && typeof vpRenderStats === "function") vpRenderStats();
   if(!res.rec.cn) vocabFetchTranslation(res.key, res.rec.en);
@@ -8503,6 +8805,7 @@ function vocabFetchTranslation(key, en){
       dlVocab.msg = "在线翻译没连上（或这个词没查到），可以在下面手动填中文意思保存。";
     }
     saveProgress();
+    if(cn) vocabSyncKick(key, function(){});
     if(dlVocab.key === key) vocabRenderLookup();
     if(state.board === "vocab") renderVocabList();
   });
@@ -8520,6 +8823,7 @@ function vocabRenderLookup(){
     + (ipa ? '<span class="vl-ipa">' + esc(ipa) + '</span>' : '')
     + '<span class="voc-badge ' + rec.status + '">' + (rec.status === "mastered" ? "已掌握" : "学习中") + '</span></div>';
   if(dlVocab.note) html += '<div class="vl-msg" style="color:var(--green)">' + esc(dlVocab.note) + '</div>';
+  if(dlVocab.syncNote) html += '<div class="vl-msg">' + esc(dlVocab.syncNote) + '</div>';
   if(dlVocab.warn) html += '<div class="voc-warn">' + esc(dlVocab.warn) + '</div>';
   if(dlVocab.loading) html += '<div class="vl-msg">正在在线翻译…</div>';
   else if(dlVocab.msg) html += '<div class="vl-msg">' + esc(dlVocab.msg) + '</div>';
@@ -9238,7 +9542,12 @@ function vocabAddWord(){
   $("vocabAddForm").style.display = "none";
   vocabOpen[res.key] = 1;
   renderVocab();
-  toast("已添加「" + en + "」，明天进复习");
+  toast("已添加「" + en + "」，明天进复习，正在同步…");
+  vocabSyncKick(res.key, function(ok, reason){
+    toast(ok ? "已添加「" + en + "」并同步到云端 ✓"
+      : reason === "off" ? "已添加「" + en + "」；云同步还没开启，只保存在这台设备上"
+      : "已添加「" + en + "」；还没同步成功，已保存在这台设备上，会自动重试");
+  });
   if(!vocabRec(res.key).cn){
     vocabTranslateOnline(en).then(function(got){
       var rec = vocabRec(res.key);
@@ -11330,7 +11639,21 @@ document.addEventListener("click", function(e){
   var vidLearnBtn = e.target.closest("[data-vidlearn]");
   if(vidLearnBtn){ toggleVidLearned(vidLearnBtn.dataset.vidlearn); return; }
   var vidFilterBtn = e.target.closest("[data-vidfilter]");
-  if(vidFilterBtn){ vidFilter = vidFilterBtn.dataset.vidfilter; renderVidFilters(); renderVidList(); return; }
+  if(vidFilterBtn){ vidFilter = vidFilterBtn.dataset.vidfilter; vidCatDelAsk = false; vidCatForm = null; renderVidFilters(); renderVidList(); return; }
+  var vidCatAddBtn = e.target.closest("[data-vidcat-add]");
+  if(vidCatAddBtn){ openVidCatForm("add"); return; }
+  var vidCatSaveBtn = e.target.closest("[data-vidcat-save]");
+  if(vidCatSaveBtn){ saveVidCatForm(); return; }
+  var vidCatCancelBtn = e.target.closest("[data-vidcat-cancel]");
+  if(vidCatCancelBtn){ vidCatForm = null; renderVidCatBar(); return; }
+  var vidCatRenameBtn = e.target.closest("[data-vidcat-rename]");
+  if(vidCatRenameBtn){ openVidCatForm("rename", vidFilter); return; }
+  var vidCatDelAskBtn = e.target.closest("[data-vidcat-delask]");
+  if(vidCatDelAskBtn){ vidCatDelAsk = true; renderVidCatBar(); return; }
+  var vidCatDelCancelBtn = e.target.closest("[data-vidcat-delcancel]");
+  if(vidCatDelCancelBtn){ vidCatDelAsk = false; renderVidCatBar(); return; }
+  var vidCatDelConfirmBtn = e.target.closest("[data-vidcat-delconfirm]");
+  if(vidCatDelConfirmBtn){ deleteVidCat(vidFilter); return; }
   var vidDeepBtn = e.target.closest("[data-viddeep]");
   if(vidDeepBtn){ toggleVidDeep(vidDeepBtn.dataset.viddeep); return; }
   var vidEditBtn = e.target.closest("[data-videdit]");
@@ -11787,6 +12110,7 @@ $("importFile").addEventListener("change", function(){
       seedMyWordsV1();
       seedMyWordsV2();
       seedMyWordsV3();
+      seedVocabRescue();
       review.forDate=""; saveProgress(); render();
       if(d.wordPhotos && typeof d.wordPhotos==="object"){
         var keepPhotos = {};
@@ -12338,6 +12662,8 @@ var syncKeyCache = {};         /* {pwd, id, key} — memory only, never persiste
 var syncLastHash = "";         /* content hash of the state as of the last save/sync check */
 var syncPhotoVer = 0;          /* bumped on every word-photo change */
 var syncLastRunAt = 0;         /* when syncNow last started (periodic pull throttle) */
+var syncLastPushOkAt = 0;      /* when a push last landed in the cloud */
+var syncLastPushedVocab = { at:0, keys:{} }; /* vocab keys in the last landed push + when its snapshot was taken (vocabSyncKick confirmation: a push that started before the word existed must not confirm it) */
 
 function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
@@ -12569,57 +12895,96 @@ function renderSyncUI(){
    id = text, data = the encrypted payload as a JSON string,
    updated_at = ISO-8601 string. */
 /* expectedUpdatedAt is the updated_at of the cloud row syncNow
-   fetched before deciding to push (null when there was no row,
-   undefined = no guard). Building the payload — collecting photos,
-   encrypting the whole snapshot — takes seconds, and in that window
-   the plugin can save a word tapped in the 动画 board straight to
-   the cloud row; uploading our older snapshot over it would erase
-   that word everywhere (the plugin has already cleared its pending
-   queue, and this page never had the word). So encrypt first, then
-   re-read the row's updated_at, and only POST if it is still the
-   row we based the push on; if it changed, abort with cloudChanged
-   and let syncNow re-fetch and merge instead of overwriting. */
+   fetched before deciding to push (null when there was no row).
+   The write is an atomic compare-and-swap, the same protocol the
+   Chrome plugin uses: PATCH ...&updated_at=eq.<expected> only lands
+   if the row still carries the updated_at we based the push on;
+   zero rows back means the plugin (or another device) wrote first —
+   abort with cloudChanged and let syncNow re-fetch, merge and retry
+   instead of overwriting. The previous form re-read updated_at and
+   then upserted unconditionally: during video playback the plugin
+   syncs captions/words often, and a plugin word landing between
+   that re-read and the upsert was silently erased everywhere (the
+   plugin had already cleared its queue and reported success) —
+   that is how words added mid-playback kept vanishing. Building
+   the payload (photos, encryption) takes seconds, so the CAS, not
+   the timing, is what makes the two writers safe. No row yet:
+   insert-only POST; a 409 means someone created it first. */
 function syncPushPayload(pwd, payloadObj, pushedAt, expectedUpdatedAt){
   return syncEncrypt(pwd, JSON.stringify(payloadObj)).then(function(enc){
     return syncDerive(pwd).then(function(d){
-      var guard = expectedUpdatedAt === undefined ? Promise.resolve()
-        : syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
-            if(r.status<200 || r.status>=300){ var e = new Error("http"); e.httpStatus = r.status; e.reason = syncHttpReason(r.status, r.data); throw e; }
-            var rows = Array.isArray(r.data)? r.data : [];
-            var cur = rows.length? rows[0].updated_at : null;
-            if(cur !== expectedUpdatedAt){
-              var ce = new Error("cloud-changed");
-              ce.cloudChanged = true;
-              throw ce;
-            }
-          });
-      return guard.then(function(){
-        return syncFetch("/rest/v1/baby_sync?on_conflict=id", {
+      var req;
+      if(expectedUpdatedAt === undefined){
+        req = syncFetch("/rest/v1/baby_sync?on_conflict=id", {
           method: "POST", prefer: "resolution=merge-duplicates,return=minimal",
           body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
-        }).then(function(r){
-          if(r.status<200 || r.status>=300){
-            var e = new Error("http");
-            e.httpStatus = r.status;
-            e.reason = syncHttpReason(r.status, r.data);
-            throw e;
-          }
-          return true;
         });
+      } else if(expectedUpdatedAt === null){
+        req = syncFetch("/rest/v1/baby_sync", {
+          method: "POST", prefer: "return=representation",
+          body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
+        });
+      } else {
+        req = syncFetch("/rest/v1/baby_sync?id=eq."+encodeURIComponent(d.id)
+          +"&updated_at=eq."+encodeURIComponent(expectedUpdatedAt), {
+          method: "PATCH", prefer: "return=representation",
+          body: { data: JSON.stringify(enc), updated_at: pushedAt }
+        });
+      }
+      return req.then(function(r){
+        if(r.status === 409 && expectedUpdatedAt === null){
+          var ce = new Error("cloud-changed");
+          ce.cloudChanged = true;
+          throw ce;
+        }
+        if(r.status<200 || r.status>=300){
+          var e = new Error("http");
+          e.httpStatus = r.status;
+          e.reason = syncHttpReason(r.status, r.data);
+          throw e;
+        }
+        if(expectedUpdatedAt !== undefined){
+          var rows = Array.isArray(r.data)? r.data : [];
+          if(!rows.length){
+            var ce2 = new Error("cloud-changed");
+            ce2.cloudChanged = true;
+            throw ce2;
+          }
+        }
+        return true;
       });
     });
   });
 }
 function syncPush(pwd, expectedUpdatedAt){
   var pushedAt = new Date().toISOString();
+  /* the CAS token must change on every write: if this device's clock
+     is behind the row's updated_at (or lands in the same millisecond),
+     writing the same updated_at back would let another writer holding
+     the same expected value also land and overwrite us */
+  if(expectedUpdatedAt){
+    var expMs = Date.parse(expectedUpdatedAt);
+    if(isFinite(expMs) && Date.parse(pushedAt) <= expMs)
+      pushedAt = new Date(expMs + 1).toISOString();
+  }
   var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer;
+  var photosUnreadable = false;
   return collectWordPhotos().then(function(photos){
     Object.keys(photos).forEach(function(k){ if(isDeletedKey("photo:"+k)) delete photos[k]; });
     var payload = { v:1, snapshot: stateSnapshot(), photos: photos, exportedAt: pushedAt };
     return payload;
-  }, function(){ var e = new Error("photos"); e.reason = "读取本机上传的单词照片失败，这次没有同步（进度本身没受影响）"; throw e; }).then(function(payload){
+  }, function(){
+    /* unreadable local photos must never block the progress itself —
+       words added during playback were stranded by exactly this.
+       Push without photos (other devices keep theirs by union and
+       push them back) and report the omission in the status. */
+    photosUnreadable = true;
+    return { v:1, snapshot: stateSnapshot(), photos: {}, photosOmitted: -1, exportedAt: pushedAt };
+  }).then(function(payload){
+    var pushedVocabKeys = {};
+    Object.keys((payload.snapshot && payload.snapshot.vocab) || {}).forEach(function(k){ pushedVocabKeys[k] = 1; });
+    var pushedSnapshotAt = Date.now();
     var photoCount = Object.keys(payload.photos || {}).length;
-    var plainBytes = 0; try{ plainBytes = JSON.stringify(payload).length; }catch(e){}
     return syncPushPayload(pwd, payload, pushedAt, expectedUpdatedAt).then(function(){
       return { photosDropped: false };
     }, function(err){
@@ -12629,17 +12994,21 @@ function syncPush(pwd, expectedUpdatedAt){
          base64 data URL, then the whole payload is base64'd again
          by encryption). Retry once without photos so the progress
          itself still syncs, and report the omission honestly. */
-      if(photoCount>0 && plainBytes>700000 && err && err.httpStatus>=400){
+      if(photoCount>0 && err && err.httpStatus>=400 && err.httpStatus<500){
         var slim = { v:1, snapshot: payload.snapshot, photos: {}, photosOmitted: photoCount, exportedAt: pushedAt };
         return syncPushPayload(pwd, slim, pushedAt, expectedUpdatedAt).then(function(){ return { photosDropped: true }; });
       }
       throw err;
     }).then(function(res){
+      syncLastPushOkAt = Date.now();
+      syncLastPushedVocab = { at: pushedSnapshotAt, keys: pushedVocabKeys };
       syncLSSet(SYNC_LAST_KEY, pushedAt);
       if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart){
         syncLSSet(SYNC_DIRTY_KEY, "0");
         syncLSSet(SYNC_MOD_KEY, pushedAt);
-        if(res.photosDropped){
+        if(photosUnreadable){
+          syncSetStatus("partial", "本机照片读不出来");
+        } else if(res.photosDropped){
           syncSetStatus("partial", photoCount+" 张照片");
           toast("进度已同步；照片体积太大没传上去，照片仍只在这台设备上");
         } else {
@@ -12666,14 +13035,22 @@ function syncApplyRow(row, pwd){
     try{ obj = JSON.parse(text); }catch(e){}
     if(!obj || !obj.snapshot) throw new Error("decrypt");
     syncApplying = true;
-    var mergeRes = progressMergeFrom(obj.snapshot);
-    seedMyWordsV1();
-    seedMyWordsV2();
-    seedMyWordsV3();
-    review.forDate = "";
-    saveProgress();
-    syncLastHash = syncSnapshotHash();
-    syncApplying = false;
+    var mergeRes, seededRescue = false;
+    try{
+      mergeRes = progressMergeFrom(obj.snapshot);
+      seedMyWordsV1();
+      seedMyWordsV2();
+      seedMyWordsV3();
+      seededRescue = seedVocabRescue();
+      review.forDate = "";
+      saveProgress();
+      syncLastHash = syncSnapshotHash();
+    } finally {
+      /* a throw here used to leave syncApplying stuck true, after
+         which no local change ever marked itself dirty again and
+         words added later silently never synced */
+      syncApplying = false;
+    }
     syncLSSet(SYNC_LAST_KEY, row.updated_at);
     /* photos union: keep this device's, add the cloud's, drop any a
        tombstone says were deleted. A payload from the oversized-photo
@@ -12721,11 +13098,11 @@ function syncApplyRow(row, pwd){
         }
       }
       if(mergeRes.changed) toast("已把云端和本机数据逐项合并，时长和进度都保留了");
-      return { mergeRes: mergeRes, extraPhotos: extraPhotos };
+      return { mergeRes: mergeRes, extraPhotos: extraPhotos, seededRescue: seededRescue };
     });
   }, function(){ throw new Error("decrypt"); });
 }
-function syncNow(){
+function syncNow(attempt){
   if(!syncEnabled()) return Promise.resolve(false);
   if(syncBusy){
     /* a sync is still running (photos make it slow): retry shortly
@@ -12767,7 +13144,7 @@ function syncNow(){
            was being applied marked itself dirty after `dirty` was
            read above — clearing the flag here would strand that edit
            locally until some later change happened to re-mark it */
-        if(res.mergeRes.differsFromSrc || res.extraPhotos || dirty
+        if(res.mergeRes.differsFromSrc || res.extraPhotos || res.seededRescue || dirty
            || syncLSGet(SYNC_DIRTY_KEY) === "1"){
           return syncPush(pwd, row.updated_at).then(function(){ syncBusy = false; return true; });
         }
@@ -12782,10 +13159,14 @@ function syncNow(){
     syncLSSet(SYNC_DIRTY_KEY, "1"); /* retry the merge/push next time */
     if(e && e.cloudChanged){
       /* the cloud row changed while our push was being built (the
-         plugin saved a word, or another device synced): nothing was
-         overwritten — re-fetch and merge right away */
+         plugin saved a word, or another device synced): the CAS
+         refused the write, nothing was overwritten — re-fetch,
+         merge and retry, a few times with backoff; after that the
+         dirty flag + debounced push keep trying on their own */
       syncSetStatus("pending");
-      setTimeout(function(){ syncNow(); }, 800);
+      var n = (attempt || 0) + 1;
+      if(n <= 6) setTimeout(function(){ syncNow(n); }, 600 * n);
+      else scheduleSyncPush();
       return false;
     }
     syncSetStatus("failed", syncFailReason(e));
@@ -12870,6 +13251,18 @@ syncMyWordLearned();
 render();
 loadCustomWordImgs();
 syncInit();
+/* lost-word rescue runs after sync is armed, so the restored word
+   marks itself dirty and uploads right away instead of waiting for
+   some later edit; if a sync is already in flight the kick retries */
+if(seedVocabRescue()){
+  updateVocabTab();
+  if(state.board === "vocab" && typeof renderVocab === "function") renderVocab();
+  vocabSyncKick(vocabKeyOf("exaggerated"), function(ok, reason){
+    if(ok) toast("exaggerated（夸张的）已补回词汇表并同步到云端 ✓");
+    else if(reason === "off") toast("exaggerated（夸张的）已补回词汇表；云同步还没开启，开启后会自动上传");
+    else toast("exaggerated（夸张的）已补回词汇表，正在自动重试同步");
+  });
+}
 </script>
 </body>
 </html>
