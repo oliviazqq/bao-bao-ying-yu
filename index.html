@@ -1953,6 +1953,7 @@ var state = {
   seededWordsV2:false,                    /* same one-time merge for the second batch of 16 mind-map words (2026-12-16) */
   seededWordsV3:false,                    /* same one-time merge for the daily spoken sentences practiced by voice on 2026-12-20 / 12-22 (see SEED_SENTENCES) */
   seededVocabRescue:false,                /* true once the 2026-12-28 lost-word rescue (exaggerated 夸张的, added during video playback but eaten by a sync write race) has run; one-time, so deleting the word later stays deleted */
+  seededVocabRescueV2:false,              /* v2 rescue (exaggerated 夸张的 + glottal 声门的/喉塞音相关）: LOCAL marker only — deliberately NOT OR-merged from the cloud, because the v1 flag arriving true from another device short-circuited the rescue on devices where the word itself never landed. A word that is missing with no tombstone is restored even if this flag is already true; a deliberate delete leaves a tombstone, so it stays deleted */
   myWordsOpen:true,                       /* whether the 我添加的单词 card is expanded; toggled by clicking its title row, remembered across opens like 全部词表 folds */
   mySongs:[],                             /* song board: songs she adds herself by pasting a YouTube link: [{id, vid, title, listen, sing}] — same card treatment as the scheduled 40 (player, counts, todos, learned mark) but in their own area; never in the 4-week schedule or the X/40 counts */
   mySongTodos:{},                         /* mySongs id -> [{t, done}] per-song checklist, defaulting to the same three todos as the 40 */
@@ -2174,7 +2175,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidCats:state.vidCats, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, myWordsOpen:state.myWordsOpen,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidCats:state.vidCats, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, seededVocabRescueV2:state.seededVocabRescueV2, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     studySessions:state.studySessions, tlSince:state.tlSince, deleted:state.deleted, revived:state.revived,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
@@ -2623,6 +2624,7 @@ function ensureReadDefaults(){
   state.seededWordsV2 = !!state.seededWordsV2;
   state.seededWordsV3 = !!state.seededWordsV3;
   state.seededVocabRescue = !!state.seededVocabRescue;
+  state.seededVocabRescueV2 = !!state.seededVocabRescueV2;
   state.myWordsOpen = state.myWordsOpen!==false; /* older saves predate the fold: default expanded, as the card always was */
   /* study timeline sessions: keep only well-formed stretches, oldest
      first; a very long history is trimmed from the front so the
@@ -2686,6 +2688,7 @@ function applySnapshot(d){
   state.seededWordsV2 = !!d.seededWordsV2;
   state.seededWordsV3 = !!d.seededWordsV3;
   state.seededVocabRescue = !!d.seededVocabRescue;
+  state.seededVocabRescueV2 = !!d.seededVocabRescueV2;
   state.myWordsOpen = d.myWordsOpen!==false;
   if(Array.isArray(d.studySessions)) state.studySessions=d.studySessions;
   if(d.deleted && typeof d.deleted==="object") state.deleted=d.deleted;
@@ -2792,6 +2795,10 @@ window.addEventListener("storage", function(ev){
      (and the open 精听 / direct-play panel, when it is that video) */
   if(ev.key === PLUGIN_CAP_KEY){
     if(typeof pluginHandleExternalCaptions === "function") pluginHandleExternalCaptions(null);
+    return;
+  }
+  if(ev.key === PLUGIN_VOCAB_KEY){
+    if(typeof pluginIngestVocab === "function") pluginIngestVocab();
     return;
   }
   if(ev.key !== STORAGE_KEY || !ev.newValue) return;
@@ -7896,15 +7903,162 @@ function seedVocabRescue(){
   saveProgress();
   return true;
 }
+/* Rescue v2 (2026-12-28, second pass): the v1 rescue could be
+   short-circuited — its flag OR-merged in from the cloud, so a
+   device where exaggerated never landed still saw "already rescued"
+   and added nothing; and a second lost word, glottal, was remembered
+   afterwards. V2 therefore (a) uses a new marker that is never
+   OR-merged from the cloud (see progressMergeFrom), and (b) restores
+   a rescue word whenever it is MISSING and has no tombstone, even if
+   the marker is already true — a deliberate delete writes a
+   tombstone (vocabDelete), so deleted stays deleted, while a word
+   eaten by a sync race has no tombstone and comes back. Words that
+   are present keep their original record; only a missing Chinese
+   meaning is filled. Returns the keys that need uploading ([] when
+   nothing had to change). */
+var VOCAB_RESCUE_V2 = [
+  { en:"exaggerated", cn:"夸张的" },
+  { en:"glottal", cn:"声门的（喉塞音相关）" }
+];
+function seedVocabRescueV2(){
+  var firstRun = !state.seededVocabRescueV2;
+  var keys = [], changed = false;
+  VOCAB_RESCUE_V2.forEach(function(w){
+    var key = vocabKeyOf(w.en);
+    var rec = vocabRec(key);
+    var tomb = state.vocabDeleted && state.vocabDeleted[key];
+    if(!rec && !tomb){
+      rec = vocabEnsureRecord(w.en, null).rec;
+      changed = true;
+      keys.push(key);
+    }
+    if(rec){
+      if(!rec.cn){ rec.cn = w.cn; changed = true; }
+      if(!state.vocabTrans || typeof state.vocabTrans !== "object") state.vocabTrans = {};
+      if(!state.vocabTrans[key]){ state.vocabTrans[key] = w.cn; changed = true; }
+      /* on the first run also re-upload words that were already here:
+         their original upload is exactly what may have been lost */
+      if(firstRun && keys.indexOf(key) < 0) keys.push(key);
+    }
+  });
+  if(firstRun){ state.seededVocabRescueV2 = true; changed = true; }
+  if(changed) saveProgress();
+  return keys;
+}
+/* ---- plugin vocab channel （插件同机通道） ----
+   The Chrome plugin also hands tapped words to this page on the same
+   machine through localStorage baby-plugin-vocab-v1 (plus a
+   baby-plugin-vocab window event), the same way it hands over
+   captions. Until now the page never listened, so a word saved by
+   the plugin while this page was open only appeared if the plugin's
+   own cloud write survived AND a later pull merged it — either step
+   losing the race lost the word. Now the page folds the channel
+   into state.vocab itself (poll + storage event + custom event +
+   at sync time) and syncs it like any locally added word.
+   Accepted shapes (the plugin's queue format may vary by version):
+   a snapshot-like {vocab:{key:rec}, vocabTrans:{}, vocabDeleted:{}},
+   a bare {key:rec} map, an array of records, {words:[rec…]} /
+   {items:[rec…]}, or one record {en, cn, …}. Merging goes through
+   vocabMergeFrom, so tombstones and newer-updatedAt-wins apply
+   exactly as for cloud data; re-reading the same channel content is
+   a no-op (nothing saved, nothing synced), and a word deleted here
+   is not resurrected by the channel copy because its tombstone is
+   newer than the channel record. The channel key is never cleared
+   by the page — it belongs to the plugin. */
+var PLUGIN_VOCAB_KEY = "baby-plugin-vocab-v1";
+var pluginVocabLastRaw = null;
+function pluginVocabNormalize(data){
+  var out = { vocab:{}, vocabTrans:{}, vocabDeleted:{} };
+  function addRec(keyHint, rec){
+    if(!rec || typeof rec !== "object") return;
+    var en = typeof rec.en === "string" && rec.en ? rec.en
+           : (typeof rec.word === "string" && rec.word ? rec.word
+           : (typeof keyHint === "string" ? keyHint : ""));
+    var key = vocabKeyOf(en);
+    if(!key) return;
+    var r = {};
+    for(var f in rec) r[f] = rec[f];
+    r.en = en.trim();
+    if(typeof r.cn !== "string") r.cn = typeof rec.meaning === "string" ? rec.meaning
+                                 : (typeof rec.translation === "string" ? rec.translation : "");
+    r.createdAt = +r.createdAt || +r.addedAt || +r.updatedAt || Date.now();
+    r.updatedAt = +r.updatedAt || r.createdAt;
+    out.vocab[key] = r;
+    if(r.cn && !out.vocabTrans[key]) out.vocabTrans[key] = r.cn;
+  }
+  function addMap(map){
+    if(!map || typeof map !== "object") return;
+    Object.keys(map).forEach(function(k){ addRec(k, map[k]); });
+  }
+  if(Array.isArray(data)){
+    data.forEach(function(rec){ addRec(null, rec); });
+  } else if(data && typeof data === "object"){
+    if(data.vocab && typeof data.vocab === "object") addMap(data.vocab);
+    if(Array.isArray(data.words)) data.words.forEach(function(rec){ addRec(null, rec); });
+    if(Array.isArray(data.items)) data.items.forEach(function(rec){ addRec(null, rec); });
+    if(typeof data.en === "string" || typeof data.word === "string") addRec(null, data);
+    if(!Object.keys(out.vocab).length && !data.vocab && !data.words && !data.items) addMap(data);
+    if(data.vocabTrans && typeof data.vocabTrans === "object"){
+      Object.keys(data.vocabTrans).forEach(function(k){
+        if(typeof data.vocabTrans[k] === "string" && data.vocabTrans[k])
+          out.vocabTrans[vocabKeyOf(k)] = data.vocabTrans[k];
+      });
+    }
+    if(data.vocabDeleted && typeof data.vocabDeleted === "object"){
+      Object.keys(data.vocabDeleted).forEach(function(k){
+        var t = +data.vocabDeleted[k] || 0;
+        if(t > 0) out.vocabDeleted[vocabKeyOf(k)] = t;
+      });
+    }
+  }
+  return out;
+}
+/* fold the plugin channel into state; returns the vocab keys that
+   actually changed ([] = nothing new). With opts.sync !== false a
+   change is saved (which marks sync dirty) and kicked up right away;
+   callers already inside a sync pass {sync:false} and let that sync
+   carry the words. */
+function pluginIngestVocab(opts){
+  opts = opts || {};
+  var raw = null;
+  try{ raw = localStorage.getItem(PLUGIN_VOCAB_KEY); }catch(e){}
+  if(raw == null || raw === ""){ pluginVocabLastRaw = raw; return []; }
+  if(raw === pluginVocabLastRaw && !opts.force) return [];
+  var data = null;
+  try{ data = JSON.parse(raw); }catch(e){ pluginVocabLastRaw = raw; return []; }
+  var src = pluginVocabNormalize(data);
+  if(!Object.keys(src.vocab).length && !Object.keys(src.vocabDeleted).length){
+    pluginVocabLastRaw = raw; return [];
+  }
+  var before = JSON.stringify([state.vocab || {}, state.vocabTrans || {}, state.vocabDeleted || {}]);
+  vocabMergeFrom(src);
+  var after = JSON.stringify([state.vocab || {}, state.vocabTrans || {}, state.vocabDeleted || {}]);
+  pluginVocabLastRaw = raw;
+  if(before === after) return [];
+  var changedKeys = Object.keys(src.vocab).filter(function(k){ return !!vocabRec(k); });
+  saveProgress();
+  if(typeof updateVocabTab === "function") updateVocabTab();
+  var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName || "");
+  if(!opts.quiet && !typing && state.board === "vocab" && typeof renderVocab === "function") renderVocab();
+  if(opts.sync !== false && changedKeys.length){
+    changedKeys.forEach(function(k){ vocabSyncKick(k, function(){}); });
+  }
+  return changedKeys;
+}
+window.addEventListener("baby-plugin-vocab", function(){ pluginIngestVocab(); });
 /* Upload a just-added word NOW and report honestly whether it reached
    the cloud — never "已加入" as if that meant synced. The old path
    only armed the 3-second debounce and said nothing about sync, so a
    word added during playback could sit unsynced (or be overwritten
    by the plugin's concurrent write) while the UI looked successful.
-   Retries while a sync is already running / a write race retries /
-   the network hiccups; on final failure the word stays saved on this
-   device, dirty-flagged for the next automatic sync, and the caller
-   says so. onDone(ok, reason) with reason "synced"|"off"|"failed". */
+   While another sync is running this WAITS for syncBusy to clear
+   and then runs its own sync — the old version called syncNow into
+   the busy flag, got an immediate "false", and burned its few
+   retries before the slow (photo-carrying) sync had even finished,
+   reporting failure for a word that then never got its own push.
+   onDone(ok, reason) with reason "synced"|"off"|"failed"; on final
+   failure the word stays saved on this device, dirty-flagged for
+   the next automatic sync, and the caller says so. */
 function vocabSyncKick(key, onDone){
   var done = typeof onDone === "function" ? onDone : function(){};
   if(typeof syncBooted === "undefined" || !syncBooted ||
@@ -7914,20 +8068,36 @@ function vocabSyncKick(key, onDone){
     return;
   }
   var startedAt = Date.now();
-  var attempt = 0;
+  var attempt = 0, finished = false;
+  function finish(ok, reason){ if(!finished){ finished = true; done(ok, reason); } }
+  function waitIdle(cb){
+    var waited = 0;
+    (function poll(){
+      if(typeof syncBusy === "undefined" || !syncBusy){ cb(); return; }
+      waited += 300;
+      if(waited > 90000){ cb(); return; } /* never wait forever: try anyway, syncNow re-queues */
+      setTimeout(poll, 300);
+    })();
+  }
   (function tryOnce(){
-    attempt++;
-    syncNow().then(function(){
-      var lp = (typeof syncLastPushedVocab !== "undefined") ? syncLastPushedVocab : null;
-      var pushed = !!(lp && lp.keys && lp.keys[key] && lp.at >= startedAt - 1000);
-      var clean = false;
-      try{ clean = localStorage.getItem("baby-english-sync-dirty") !== "1"; }catch(e){}
-      if(vocabRec(key) && (pushed || clean)){ done(true, "synced"); return; }
-      if(attempt < 6){ setTimeout(tryOnce, 1200); return; }
-      done(false, "failed");
-    }, function(){
-      if(attempt < 6){ setTimeout(tryOnce, 1200); return; }
-      done(false, "failed");
+    waitIdle(function(){
+      attempt++;
+      syncNow().then(function(){
+        /* syncNow may have handed off to a scheduled retry (cloud
+           changed under it): wait for that to settle before judging */
+        waitIdle(function(){
+          var lp = (typeof syncLastPushedVocab !== "undefined") ? syncLastPushedVocab : null;
+          var pushed = !!(lp && lp.keys && lp.keys[key] && lp.at >= startedAt - 1000);
+          var clean = false;
+          try{ clean = localStorage.getItem("baby-english-sync-dirty") !== "1"; }catch(e){}
+          if(vocabRec(key) && (pushed || clean)){ finish(true, "synced"); return; }
+          if(attempt < 6 && Date.now() - startedAt < 120000){ setTimeout(tryOnce, 1200); return; }
+          finish(false, "failed");
+        });
+      }, function(){
+        if(attempt < 6 && Date.now() - startedAt < 120000){ setTimeout(tryOnce, 1200); return; }
+        finish(false, "failed");
+      });
     });
   })();
 }
@@ -8566,6 +8736,12 @@ function progressMergeFrom(srcSnap){
   state.seededWordsV2 = !!(state.seededWordsV2 || src.seededWordsV2);
   state.seededWordsV3 = !!(state.seededWordsV3 || src.seededWordsV3);
   state.seededVocabRescue = !!(state.seededVocabRescue || src.seededVocabRescue);
+  /* seededVocabRescueV2 is intentionally NOT merged here (and not in
+     mergePartsOf): it is a per-device marker. OR-ing the cloud copy
+     in — the v1 mistake — let a device whose cloud flag was already
+     true skip restoring a word that had never actually reached it.
+     seedVocabRescueV2() runs after every merge and restores any
+     rescue word that is missing without a tombstone. */
 
   /* tombstones have the last word over every union above */
   state.myWords = state.myWords.filter(function(w){ return !isDeletedKey("myWord:" + w.id); });
@@ -12111,6 +12287,7 @@ $("importFile").addEventListener("change", function(){
       seedMyWordsV2();
       seedMyWordsV3();
       seedVocabRescue();
+      seedVocabRescueV2();
       review.forDate=""; saveProgress(); render();
       if(d.wordPhotos && typeof d.wordPhotos==="object"){
         var keepPhotos = {};
@@ -12812,8 +12989,14 @@ function syncFetch(path, opts){
   if(opts.prefer) headers["Prefer"] = opts.prefer;
   var ctrl = ("AbortController" in window)? new AbortController() : null;
   var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, 15000) : null;
+  var method = opts.method || "GET";
   return window.fetch(SYNC_URL+path, {
-    method: opts.method || "GET", headers: headers,
+    method: method, headers: headers,
+    /* a cached GET here is a stale cloud row: syncNow compared it
+       against the last-synced stamp, saw "unchanged", and pushed the
+       local snapshot straight over words the plugin had just written
+       to the real row. Cloud reads must always hit the network. */
+    cache: method === "GET" ? "no-store" : "default",
     body: opts.body===undefined? undefined : JSON.stringify(opts.body),
     signal: ctrl? ctrl.signal : undefined
   }).then(function(res){
@@ -13037,11 +13220,17 @@ function syncApplyRow(row, pwd){
     syncApplying = true;
     var mergeRes, seededRescue = false;
     try{
+      /* words the plugin left on this machine ride this same sync:
+         fold them in before merging/pushing so the push below is
+         the union of local + plugin + cloud, not a race between
+         three writers */
+      if(typeof pluginIngestVocab === "function") pluginIngestVocab({ sync:false, force:true, quiet:true });
       mergeRes = progressMergeFrom(obj.snapshot);
       seedMyWordsV1();
       seedMyWordsV2();
       seedMyWordsV3();
       seededRescue = seedVocabRescue();
+      if(seedVocabRescueV2().length) seededRescue = true;
       review.forDate = "";
       saveProgress();
       syncLastHash = syncSnapshotHash();
@@ -13114,6 +13303,13 @@ function syncNow(attempt){
   syncBusy = true;
   syncLastRunAt = Date.now();
   syncSetStatus("syncing");
+  /* fold in any words the plugin left in the same-machine channel
+     before reading the dirty flag / fetching, so they are part of
+     this sync instead of waiting for a later one (or being pushed
+     over). sync:false — this syncNow is the one that carries them. */
+  if(typeof pluginIngestVocab === "function"){
+    try{ pluginIngestVocab({ sync:false, quiet:true }); }catch(e){}
+  }
   return syncDerive(pwd).then(function(d){
     return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
       if(r.status<200 || r.status>=300){ var e = new Error("http"); e.httpStatus = r.status; e.reason = syncHttpReason(r.status, r.data); throw e; }
@@ -13124,15 +13320,22 @@ function syncNow(attempt){
       if(!row){
         return syncPush(pwd, null).then(function(){ syncBusy = false; return true; });
       }
-      if(last && row.updated_at===last){
-        /* cloud copy is exactly the one last synced here: local data
-           already contains it, so unsynced local changes can go
-           straight up */
-        if(dirty) return syncPush(pwd, row.updated_at).then(function(){ syncBusy = false; return true; });
+      if(last && row.updated_at===last && !dirty){
+        /* cloud copy is exactly the one last synced here and nothing
+           local is waiting: nothing to merge, nothing to push */
         syncBusy = false;
         syncSetStatus("synced");
         return true;
       }
+      /* dirty (or the cloud row moved): MERGE the cloud copy first,
+         then push — never push the local snapshot straight over the
+         row. The old dirty short-circuit trusted row.updated_at ===
+         last-synced to mean "cloud unchanged", but the plugin writes
+         this same row from outside the page; any stamp that failed
+         to reflect its write (cached GET, same-millisecond stamp)
+         turned the direct push into an overwrite that erased the
+         plugin's words. Merging first makes the push a union either
+         way, and the CAS in syncPush still guards the write itself. */
       /* the cloud copy is not the one last synced here — newer, older
          (a stale tab pushed last), or first sync on this device.
          MERGE it into local data item by item, then push the merged
@@ -13221,6 +13424,17 @@ function syncInit(){
      page was closed: fold them into state now, so this boot's sync
      carries them to her other devices like everything else */
   pluginIngestCaptions(null);
+  /* same for words the plugin left in baby-plugin-vocab-v1 while
+     the page was closed, and keep listening while it stays open:
+     the plugin writes that key from another tab/context, where no
+     storage event reaches this page if it was the writer's own
+     origin view — polling the raw value is cheap and a no-op when
+     unchanged */
+  pluginIngestVocab({ sync:false });
+  setInterval(function(){
+    if(document.visibilityState !== "visible") return;
+    pluginIngestVocab();
+  }, 3000);
   if(syncEnabled()){
     syncSetStatus(syncLSGet(SYNC_DIRTY_KEY)==="1"? "pending" : "synced");
     syncNow();
@@ -13251,18 +13465,37 @@ syncMyWordLearned();
 render();
 loadCustomWordImgs();
 syncInit();
-/* lost-word rescue runs after sync is armed, so the restored word
-   marks itself dirty and uploads right away instead of waiting for
-   some later edit; if a sync is already in flight the kick retries */
-if(seedVocabRescue()){
+/* lost-word rescue runs after sync is armed, so the restored words
+   mark themselves dirty and upload right away instead of waiting for
+   some later edit; if a sync is already in flight the kick waits for
+   it to finish and then runs its own. V2 (exaggerated + glottal) is
+   the one that matters now; v1 stays for devices that never ran it. */
+(function(){
+  var v1 = seedVocabRescue();
+  var v2Keys = seedVocabRescueV2();
+  if(!v1 && !v2Keys.length) return;
   updateVocabTab();
   if(state.board === "vocab" && typeof renderVocab === "function") renderVocab();
-  vocabSyncKick(vocabKeyOf("exaggerated"), function(ok, reason){
-    if(ok) toast("exaggerated（夸张的）已补回词汇表并同步到云端 ✓");
-    else if(reason === "off") toast("exaggerated（夸张的）已补回词汇表；云同步还没开启，开启后会自动上传");
-    else toast("exaggerated（夸张的）已补回词汇表，正在自动重试同步");
+  var keys = v2Keys.slice();
+  var exKey = vocabKeyOf("exaggerated");
+  if(v1 && keys.indexOf(exKey) < 0 && vocabRec(exKey)) keys.push(exKey);
+  if(!keys.length) return;
+  var names = keys.map(function(k){
+    var r = vocabRec(k);
+    return r ? (r.en + (r.cn ? "（" + r.cn + "）" : "")) : k;
+  }).join("、");
+  var pending = keys.length, anyOff = false, anyFailed = false;
+  keys.forEach(function(k){
+    vocabSyncKick(k, function(ok, reason){
+      if(!ok && reason === "off") anyOff = true;
+      else if(!ok) anyFailed = true;
+      if(--pending > 0) return;
+      if(anyOff) toast(names + " 已补回词汇表；云同步还没开启，开启后会自动上传");
+      else if(anyFailed) toast(names + " 已补回词汇表，正在自动重试同步");
+      else toast(names + " 已补回词汇表并同步到云端 ✓");
+    });
   });
-}
+})();
 </script>
 </body>
 </html>
