@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-29i";
+<script>window.BABY_APP_VERSION="2026-12-29j";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -1957,6 +1957,7 @@ var state = {
   sel:{ point:"2026-12-04", song:"2026-11-30", read:todayISO(), anim:todayISO(), video:todayISO(), vocab:todayISO(), plan:todayISO(), dash:todayISO() },
   minutes:{ point:{}, song:{}, read:{}, anim:{}, video:{}, vocab:{}, plan:{}, dash:{} }, /* iso -> seconds (read = reading seconds per day) */
   goals:{ point:15, song:120, read:30, anim:15, video:15, vocab:10, plan:10, dash:10 },
+  goalsAt:{},                             /* board -> epoch ms of her last goal edit on any device; goal merge is newer-edit-wins (legacy snapshots without it fall back to custom-beats-default, then larger-wins, both deterministic so devices converge) */
   learned:{ point:{}, song:{}, read:{} }, /* idx -> {date, stage, due, lapses, mastered, reviews} */
   revLog:{ point:{}, song:{}, read:{} },  /* iso -> {done, know, fuzzy, forgot} */
   moments:{},                             /* iso -> [bool x5] */
@@ -2201,7 +2202,7 @@ $("tlTodayBtn").addEventListener("click", function(){ tlDay=todayISO(); renderTi
 var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
-  return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals,
+  return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals, goalsAt:state.goalsAt,
     minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidCats:state.vidCats, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, seededVocabRescueV2:state.seededVocabRescueV2, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     studySessions:state.studySessions, tlSince:state.tlSince, deleted:state.deleted, revived:state.revived,
@@ -2658,6 +2659,7 @@ function ensureReadDefaults(){
   if(!state.sel.plan) state.sel.plan=todayISO();
   if(!state.minutes.dash) state.minutes.dash={};
   if(!state.goals.dash) state.goals.dash=10;
+  if(!state.goalsAt || typeof state.goalsAt!=="object" || Array.isArray(state.goalsAt)) state.goalsAt={};
   if(!state.sel.dash) state.sel.dash=todayISO();
   if(!state.plan || typeof state.plan!=="object") state.plan={link:"",months:{}};
   if(typeof state.plan.link!=="string") state.plan.link="";
@@ -2735,6 +2737,7 @@ function applySnapshot(d){
   if(d.board==="point"||d.board==="song"||d.board==="read"||d.board==="anim"||d.board==="video"||d.board==="vocab"||d.board==="plan"||d.board==="dash") state.board=d.board;
   if(d.sel) state.sel=d.sel;
   if(d.goals) state.goals=d.goals;
+  if(d.goalsAt && typeof d.goalsAt==="object") state.goalsAt=d.goalsAt;
   if(d.minutes) state.minutes=d.minutes;
   if(d.learned) state.learned=d.learned;
   if(d.revLog) state.revLog=d.revLog;
@@ -8604,7 +8607,14 @@ var MG_SCHED = ["point","song","read"];
 function mergePartsOf(s){
   s = mgObj(s);
   var plan = mgObj(s.plan), reading = mgObj(s.reading), plays = mgObj(s.plays);
+  var goalsIn = mgObj(s.goals), goalsAtIn = mgObj(s.goalsAt), goalsNorm = {}, goalsAtNorm = {};
+  MG_BOARDS.forEach(function(b){
+    goalsNorm[b] = mgNum(goalsIn[b]) || (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0);
+    goalsAtNorm[b] = mgNum(goalsAtIn[b]);
+  });
   return {
+    goals: goalsNorm,
+    goalsAt: goalsAtNorm,
     minutes: mgBoardMap(s.minutes, MG_BOARDS),
     learned: mgBoardMap(s.learned, MG_SCHED),
     revLog: mgBoardMap(s.revLog, MG_SCHED),
@@ -8999,16 +9009,29 @@ function progressMergeFrom(srcSnap){
     if(!state.minutes[b] || typeof state.minutes[b] !== "object") state.minutes[b] = {};
     mgMaxInto(state.minutes[b], src.minutes[b]);
   });
-  /* goals: a custom goal from the other side is adopted only while
-     this device still sits on the default */
-  if(raw.goals && typeof raw.goals === "object"){
-    MG_BOARDS.forEach(function(b){
-      var g = mgNum(raw.goals[b]);
-      if(g && BOARD_CONF[b] && mgNum(state.goals[b]) === BOARD_CONF[b].goalDefault && g !== BOARD_CONF[b].goalDefault){
-        state.goals[b] = g;
-      }
-    });
-  }
+  /* goals: the newer edit wins (goalsAt). Legacy snapshots carry no
+     goalsAt: a custom value beats the default, and two different
+     customs resolve to the larger on BOTH sides — the old rule
+     (adopt only while local sits on the default) left phone at a
+     120 total and computer at the 180 default forever, because the
+     custom side never pushed its goal back and the default side
+     never adopted it once any local goal differed. Deterministic
+     rules + goals inside mergePartsOf (so differs detection sees
+     them) make both devices land on the same number. */
+  if(!state.goalsAt || typeof state.goalsAt !== "object") state.goalsAt = {};
+  MG_BOARDS.forEach(function(b){
+    var g = src.goals[b], gAt = src.goalsAt[b];
+    var cur = mgNum(state.goals[b]) || (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0);
+    var curAt = mgNum(state.goalsAt[b]);
+    var def = BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0;
+    if(gAt > curAt){ state.goals[b] = g; state.goalsAt[b] = gAt; }
+    else if(gAt === curAt && g !== cur){
+      if(cur === def && g !== def) state.goals[b] = g;
+      else if(g !== def && cur !== def) state.goals[b] = Math.max(cur, g);
+      /* g is the default and cur is custom: keep cur */
+    }
+    if(gAt > mgNum(state.goalsAt[b])) state.goalsAt[b] = gAt;
+  });
   /* scheduled boards: learned records further-along, review logs and
      test scores maxed, steps ticked union, day text kept from both */
   MG_SCHED.forEach(function(b){
@@ -12620,6 +12643,14 @@ function timerStop(opts){
   state.timer = { running:false, lastTick:0, board:"", auto:false, label:"", sessionSec:0 };
   renderTimer();
   saveProgress(); /* settled seconds enter backup + cloud sync now, not at the next autosave */
+  /* a settled stretch is exactly when she may switch devices: push
+     the minutes promptly instead of waiting for an unrelated edit
+     (throttled so board-switch auto-stops cannot spam multi-MB
+     pushes; hide/boot/manual force bypass the throttle) */
+  if(sec > 0 && typeof syncEnabled === "function" && syncEnabled()
+     && typeof syncMinutesPending === "function" && syncMinutesPending()
+     && Date.now() - syncLastPushOkAt >= 15000)
+    syncRequest(false, "timer-stop");
   if(!storageOK) toast("计时已结算，但这个浏览器不允许本地保存——请用「导出进度」备份，不然关掉页面会丢。");
   return sec;
 }
@@ -12712,7 +12743,21 @@ setInterval(function(){
 }, 1000);
 $("goalInput").addEventListener("change", function(){
   var v=Math.max(1, Math.min(600, +$("goalInput").value||BOARD_CONF[state.board].goalDefault));
-  state.goals[state.board]=v; renderTimer(); saveProgress(); toast("每日目标已改为 "+v+" 分钟");
+  if(!state.goalsAt || typeof state.goalsAt!=="object") state.goalsAt={};
+  if(state.board==="dash"){
+    /* the dashboard input shows the SUM of song+anim+read+point;
+       writing goals.dash changed nothing she could see. Apply the
+       delta to the song goal (the big block) so the total she typed
+       is the total both devices converge on. */
+    var sum=dashGoal("song")+dashGoal("anim")+dashGoal("read")+dashGoal("point");
+    state.goals.song=Math.max(1, dashGoal("song")+(v-sum));
+    state.goalsAt.song=Date.now();
+    renderTimer(); saveProgress();
+    toast("每日目标合计已改为 "+(dashGoal("song")+dashGoal("anim")+dashGoal("read")+dashGoal("point"))+" 分钟（调整的是儿歌目标）");
+    return;
+  }
+  state.goals[state.board]=v; state.goalsAt[state.board]=Date.now();
+  renderTimer(); saveProgress(); toast("每日目标已改为 "+v+" 分钟");
 });
 
 /* edit */
@@ -13352,6 +13397,32 @@ function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return nu
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 function syncGetPwd(){ return syncLSGet(SYNC_PWD_KEY) || ""; }
 function syncEnabled(){ return syncLSGet(SYNC_ON_KEY)==="1" && !!syncGetPwd(); }
+/* Durations are excluded from the content hash (below) so the 1s
+   ticker cannot retrigger sync forever — but that also meant a
+   practice stretch booked ONLY minutes, the hash check called it
+   "navigation-only", cleared dirty, and the seconds never left the
+   device until some unrelated edit pushed: phone today 13分 vs
+   computer 1小时18分, cumulative 36h41 vs 40h26, both "已同步".
+   So durations get their own fingerprint, compared against the
+   last PUSHED one: pending minutes keep dirty set, schedule a
+   throttled sync, flush on hide, and ride the poll. The timeline
+   stretches ride with them (summary form: count + booked seconds
+   + last stretch end — tlTick moves all three). */
+var SYNC_MINUTES_FP_KEY = "baby-english-sync-minutes-fp";
+var syncLastPushedMinutesFp = "";
+try{ syncLastPushedMinutesFp = localStorage.getItem(SYNC_MINUTES_FP_KEY) || ""; }catch(e){}
+function syncMinutesFp(){
+  var sess = state.studySessions || [], sec = 0, lastEnd = 0;
+  for(var i=0;i<sess.length;i++){ sec += mgNum(sess[i] && sess[i].sec); if(mgNum(sess[i] && sess[i].end) > lastEnd) lastEnd = mgNum(sess[i].end); }
+  return canonHash({ minutes: state.minutes, sessN: sess.length, sessSec: sec, sessEnd: lastEnd, tlSince: state.tlSince || "" });
+}
+function syncMinutesPending(){
+  return syncMinutesFp() !== syncLastPushedMinutesFp;
+}
+function syncMarkMinutesPushed(fp){
+  syncLastPushedMinutesFp = fp || syncMinutesFp();
+  try{ localStorage.setItem(SYNC_MINUTES_FP_KEY, syncLastPushedMinutesFp); }catch(e){}
+}
 function syncSnapshotHash(){
   /* savedAt is a fresh timestamp on EVERY stateSnapshot() call, so it
      must not feed the content hash: with it included, two hashes of
@@ -13391,7 +13462,7 @@ function syncNoteLocalChange(){
     syncHashCheckTimer = null;
     if(syncBusy) return; /* the running sync re-checks hash itself */
     var h = syncSnapshotHash();
-    if(h === syncLastHash){
+    if(h === syncLastHash && !syncMinutesPending()){
       if(syncLSGet(SYNC_DIRTY_KEY) === "1") syncLSSet(SYNC_DIRTY_KEY, "0");
       if(syncStatusKind === "pending") syncSetStatus("synced");
     } else {
@@ -13424,17 +13495,26 @@ function syncMarkDirty(){
 function scheduleSyncPush(){
   if(!syncEnabled()) return;
   if(syncPushTimer) clearTimeout(syncPushTimer);
+  /* duration-only change while a stretch is still running: push at
+     most once a minute (the payload is multi-MB); timer stop / hide /
+     boot / manual all bypass this throttle. Content edits keep the
+     fast 800ms path. */
+  var durationOnly = syncSnapshotHash() === syncLastHash && syncMinutesPending();
+  var delay = 800;
+  if(durationOnly && state.timer && state.timer.running)
+    delay = Math.max(800, 60000 - (Date.now() - syncLastPushOkAt));
   syncPushTimer = setTimeout(function(){
     syncPushTimer = null;
-    /* navigation-only dirty (board/day change): hash unchanged since
-       last sync -> clear and skip the cloud merge+push entirely */
-    if(!syncBusy && syncSnapshotHash() === syncLastHash){
+    /* navigation-only dirty (board/day change): content hash AND
+       duration fingerprint unchanged since last sync -> clear and
+       skip the cloud merge+push entirely */
+    if(!syncBusy && syncSnapshotHash() === syncLastHash && !syncMinutesPending()){
       syncLSSet(SYNC_DIRTY_KEY, "0");
       if(syncStatusKind === "pending") syncSetStatus("synced");
       return;
     }
-    syncRequest(false, "edit");
-  }, 800);
+    syncRequest(false, durationOnly ? "duration" : "edit");
+  }, delay);
 }
 
 /* ---- word photos as base64 (shared by backup export/import and sync) ---- */
@@ -13716,7 +13796,7 @@ function syncPush(pwd, expectedUpdatedAt){
     if(isFinite(expMs) && Date.parse(pushedAt) <= expMs)
       pushedAt = new Date(expMs + 1).toISOString();
   }
-  var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer;
+  var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer, minutesFpAtStart = syncMinutesFp();
   var photosUnreadable = false;
   return collectWordPhotos().then(function(photos){
     Object.keys(photos).forEach(function(k){ if(isDeletedKey("photo:"+k)) delete photos[k]; });
@@ -13760,8 +13840,10 @@ function syncPush(pwd, expectedUpdatedAt){
       syncLastPushedVocab = { at: pushedSnapshotAt, keys: pushedVocabKeys };
       syncLastPushedVideos = { at: pushedSnapshotAt, ids: pushedVideoIds };
       syncLSSet(SYNC_LAST_KEY, pushedAt);
-      if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart){
+      if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart
+         && syncMinutesFp()===minutesFpAtStart){
         syncLastHash = hashAtStart;
+        syncMarkMinutesPushed(minutesFpAtStart);
         syncLSSet(SYNC_DIRTY_KEY, "0");
         syncLSSet(SYNC_MOD_KEY, pushedAt);
         if(photosUnreadable){
@@ -13882,7 +13964,9 @@ function syncApplyRow(row, pwd){
       }
       syncApplying = false;
       if(mergeRes.changed) toast("已把云端和本机数据逐项合并，时长和进度都保留了");
-      return { mergeRes: mergeRes, extraPhotos: extraPhotos, seededRescue: seededRescue };
+      var srcParts = mergePartsOf(obj.snapshot);
+      return { mergeRes: mergeRes, extraPhotos: extraPhotos, seededRescue: seededRescue,
+               srcMinutes: srcParts.minutes, srcGoals: srcParts.goals, srcGoalsAt: srcParts.goalsAt };
     });
   }, function(){ throw new Error("decrypt"); });
 }
@@ -14003,7 +14087,21 @@ function syncEngineFull(pwd, d){
       var dirtyReal = syncSnapshotHash() !== syncLastHash;
       var curFp = "";
       try{ curFp = mergeFingerprint(mergePartsOf(state)); }catch(e){}
-      var needPush = res.extraPhotos || res.seededRescue || dirtyReal
+      /* merged minutes/goals strictly beyond the cloud copy must go
+         back even when the fingerprint guard below would settle:
+         another writer may have overwritten the row with an older
+         snapshot after our last verified push */
+      var exceedsSrc = false;
+      MG_BOARDS.forEach(function(b){
+        var lm = state.minutes[b] || {}, sm = (res.srcMinutes && res.srcMinutes[b]) || {};
+        for(var iso in lm){ if(mgNum(lm[iso]) > mgNum(sm[iso])) exceedsSrc = true; }
+        if(mgNum(state.goalsAt && state.goalsAt[b]) > mgNum(res.srcGoalsAt && res.srcGoalsAt[b])) exceedsSrc = true;
+        else if(mgNum(state.goals[b]) !== mgNum(res.srcGoals && res.srcGoals[b])
+                && mgNum(state.goalsAt && state.goalsAt[b]) >= mgNum(res.srcGoalsAt && res.srcGoalsAt[b])
+                && mgNum(res.srcGoals && res.srcGoals[b]) === (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0)
+                && mgNum(state.goals[b]) !== (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0)) exceedsSrc = true;
+      });
+      var needPush = res.extraPhotos || res.seededRescue || dirtyReal || exceedsSrc
         || (res.mergeRes.differsFromSrc && curFp !== syncLastPushedFp);
       /* differsFromSrc alone is not proof: merging fills defaults the
          cloud copy lacked, so it can differ every round while holding
@@ -14012,6 +14110,7 @@ function syncEngineFull(pwd, d){
          settle instead. */
       if(!needPush){
         /* merged == cloud: this row is verified as-is */
+        syncMarkMinutesPushed();
         syncLSSet(SYNC_DIRTY_KEY, "0");
         syncLastHash = syncSnapshotHash();
         syncLastOkAt = Date.now();
@@ -14110,7 +14209,7 @@ document.addEventListener("visibilitychange", function(){
    sync first thing. */
 function syncFlushOnHide(){
   if(!syncEnabled()) return;
-  if(syncLSGet(SYNC_DIRTY_KEY) !== "1") return;
+  if(syncLSGet(SYNC_DIRTY_KEY) !== "1" && !syncMinutesPending()) return;
   if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer = null; }
   syncRequest(true, "hide"); /* queued behind a running sync, never dropped */
 }
@@ -14158,6 +14257,14 @@ function syncInit(){
   setInterval(function(){
     if(!syncEnabled() || syncBusy) return;
     if(document.visibilityState !== "visible") return;
+    /* booked minutes that have not reached the cloud yet (a long
+       practice stretch with no other edit) push on their own,
+       throttled to once a minute */
+    if(syncMinutesPending() && Date.now() - syncLastPushOkAt >= 60000
+       && Date.now() - syncLastRunAt >= 30000){
+      syncRequest(false, "duration");
+      return;
+    }
     if(Date.now() - syncLastRunAt < 40000) return;
     syncRequest(false, "poll");
   }, 15000);
