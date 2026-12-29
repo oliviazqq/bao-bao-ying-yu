@@ -1032,6 +1032,7 @@
   <div id="vidView" style="display:none;margin-top:28px">
     <div id="vidGoal"></div>
     <div class="readstats" id="vidStats" style="grid-template-columns:repeat(auto-fit,minmax(168px,1fr))"></div>
+    <div id="vidSyncLine" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;font-size:14px;color:var(--ink2)"></div>
     <div class="card" id="vidAddCard">
       <h2 class="sec">添加视频</h2>
       <div class="mwform vidform">
@@ -2523,7 +2524,13 @@ function ensureReadDefaults(){
     if(v.deepMark !== true && v.deepMark !== false) delete v.deepMark;
     v.deepMarkAt = Math.max(0, +v.deepMarkAt || 0);
     if(!v.deepMarkAt) delete v.deepMarkAt;
+    v.updatedAt = Math.max(0, +v.updatedAt || 0);
+    if(!v.updatedAt) delete v.updatedAt;
   });
+  /* same YouTube video added on both devices = two local ids: fold
+     to one record here too, so the count on this device is already
+     the converged count before the next sync (see mgDedupeMyVideos) */
+  if(typeof mgDedupeMyVideos === "function") mgDedupeMyVideos();
   /* deep listening: progress records + the caption cache (recordings
      themselves live in IndexedDB and are never part of the snapshot) */
   if(!state.vidStudy || typeof state.vidStudy!=="object") state.vidStudy={};
@@ -4555,6 +4562,35 @@ function renderAnimStats(){
     [(EPISODES.length-st.watched)+" 集", "还没看"]
   ].map(function(s){ return '<div class="stat"><div class="sv" style="font-size:22px">'+s[0]+'</div><div class="sl">'+s[1]+'</div></div>'; }).join("");
 }
+/* One line under the stats so a phone/computer count mismatch is
+   diagnosable at a glance: this device's video count, whether cloud
+   sync is on here, when it last landed, and a manual sync button.
+   Both devices showing 已同步 with the same count = converged. */
+function renderVidSyncLine(){
+  var el = $("vidSyncLine"); if(!el) return;
+  var n = (state.myVideos || []).length;
+  var on = typeof syncEnabled === "function" && syncEnabled();
+  var kind = typeof syncStatusKind !== "undefined" ? syncStatusKind : "off";
+  var last = "";
+  try{ last = localStorage.getItem("baby-english-sync-last") || ""; }catch(e){}
+  var when = last && typeof syncFmtTime === "function" ? syncFmtTime(last) : "";
+  var txt;
+  if(!on) txt = "本机共 <b>" + n + " 个</b>视频 · 云同步未开启，这台设备新增的视频另一台看不到——去总看板开启同步，两台输同一个密码";
+  else if(kind === "syncing") txt = "本机共 <b>" + n + " 个</b>视频 · 正在同步…";
+  else if(kind === "pending") txt = "本机共 <b>" + n + " 个</b>视频 · 有改动待同步…";
+  else if(kind === "failed") txt = "本机共 <b>" + n + " 个</b>视频 · 同步失败" + (typeof syncStatusDetail !== "undefined" && syncStatusDetail ? "：" + esc(syncStatusDetail) : "") + "，点「立即同步」重试";
+  else txt = "本机共 <b>" + n + " 个</b>视频 · 已同步" + (when ? " · " + when : "") + "（另一台也显示已同步时，两边数量应一致）";
+  el.innerHTML = "<span>" + txt + "</span>"
+    + '<button class="mini-btn" id="vidSyncNowBtn" style="min-height:36px;padding:6px 16px">立即同步</button>';
+  var btn = $("vidSyncNowBtn");
+  if(btn) btn.addEventListener("click", function(){
+    if(typeof syncEnabled !== "function" || !syncEnabled()){
+      toast("云同步未开启——去总看板输入同步密码开启，两台输同一个");
+      return;
+    }
+    if(typeof syncNow === "function") syncNow();
+  });
+}
 /* Leaving the board destroys the episode players, so a video never keeps
    playing (audio) inside the hidden view. */
 function teardownAnim(){
@@ -5178,6 +5214,7 @@ function renderVidStats(){
     [voc.learning+" 个", "学习中词（词汇板块）"],
     [voc.mastered+" 个", "已掌握词 · 估算词汇量"]
   ].map(function(s){ return '<div class="stat"><div class="sv" style="font-size:22px">'+s[0]+'</div><div class="sl">'+s[1]+'</div></div>'; }).join("");
+  renderVidSyncLine();
 }
 /* ---- 可精听 category ----
    A video is 可精听 when it can be listened to sentence by sentence:
@@ -5320,7 +5357,7 @@ function saveVidCatForm(){
     if(c){ c.name = name; c.updatedAt = Date.now(); }
     saveProgress();
     renderVidFilters(); renderVidList();
-    toast("类别已改名为「"+name+"」");
+    vidSyncKick(null, "类别已改名为「"+name+"」", $("vidAddMsg"));
     return;
   }
   var id = "vc"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36);
@@ -5333,7 +5370,7 @@ function saveVidCatForm(){
   /* preselect the new category in the add-video form, so the next
      video she adds lands straight in it */
   var sel = $("vidCat"); if(sel) sel.value = id;
-  toast("已新增类别「"+name+"」· 上面添加视频时已选好这个分类，也可以把已有视频移进来");
+  vidSyncKick(null, "已新增类别「"+name+"」· 上面添加视频时已选好这个分类", $("vidAddMsg"));
 }
 function deleteVidCat(id){
   var c = vidCatById(id); if(!c) return;
@@ -5347,7 +5384,7 @@ function deleteVidCat(id){
   if(vidFilter===id) vidFilter = "all";
   saveProgress();
   renderVidFilters(); renderVidList();
-  toast("已删除类别「"+c.name+"」"+(moved? "，"+moved+" 个视频已移到「其他」" : ""));
+  vidSyncKick(null, "已删除类别「"+c.name+"」"+(moved? "，"+moved+" 个视频已移到「其他」" : ""), $("vidAddMsg"));
 }
 /* Leaving the board (or re-rendering the list) destroys the video
    players, so a video never keeps playing inside a hidden view. */
@@ -5497,18 +5534,21 @@ function addVideo(){
   var title = $("vidTitle").value.trim();
   var cat = $("vidCat").value;
   if(!vidCatValid(cat)) cat = "parent";
-  var item = { id:"v"+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名视频", cat:cat, plays:0, learnedDate:"", watchSec:0, watchDays:{} };
+  var nowMs = Date.now();
+  var item = { id:"v"+nowMs.toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名视频", cat:cat, plays:0, learnedDate:"", watchSec:0, watchDays:{}, addedAt:nowMs, updatedAt:nowMs };
   state.myVideos.unshift(item);
+  markRevived("myVideo:"+item.id);
   /* keep the chosen category selected (adding several into the same
      new category is the common case) and switch the list to it, so
      the video she just added is right there in front of her */
   $("vidUrl").value = ""; $("vidTitle").value = "";
   vidFilter = cat; vidCatDelAsk = false;
-  msg.textContent = "";
   saveProgress();
   renderVid(); updateVidTab();
   var selAfter = $("vidCat"); if(selAfter) selAfter.value = cat;
-  toast("已添加《"+item.title+"》到「"+vidCatName(cat)+"」");
+  /* upload NOW and say whether it landed — the old debounce-only path
+     lost phone-added videos when she locked the phone within 3s */
+  vidSyncKick(item.id, "已添加《"+item.title+"》到「"+vidCatName(cat)+"」", msg);
   /* No title given: ask YouTube's oEmbed for the video's real title and
      fill it in when it arrives; if that fails the card simply keeps
      「未命名视频」. The title is updated in place, never by re-render,
@@ -5520,6 +5560,7 @@ function addVideo(){
         .then(function(d){
           if(d && d.title){
             item.title = d.title;
+            item.updatedAt = Date.now();
             saveProgress();
             var els = document.querySelectorAll('[data-vidtitle="'+item.id+'"]');
             for(var i=0;i<els.length;i++) els[i].textContent = d.title;
@@ -5538,7 +5579,7 @@ function saveVidEdit(id){
   vidEditId = null;
   saveProgress();
   renderVidList(); renderVidFilters(); updateVidTab();
-  toast("已保存修改");
+  vidSyncKick(id, "已保存《"+v.title+"》的修改", $("vidAddMsg"));
 }
 function deleteVid(id){
   if(typeof VP!=="undefined" && VP.vidId===id) vpTeardown();
@@ -5558,7 +5599,7 @@ function deleteVid(id){
   if(vidEditId===id) vidEditId = null;
   saveProgress();
   renderVid(); updateVidTab();
-  toast("已删除《"+(v? v.title : "视频")+"》");
+  vidSyncKick(null, "已删除《"+(v? v.title : "视频")+"》", $("vidAddMsg"));
 }
 $("vidAddBtn").addEventListener("click", addVideo);
 /* the 新增/改名类别 input: keep the draft in vidCatForm so a re-render
@@ -8059,7 +8100,7 @@ window.addEventListener("baby-plugin-vocab", function(){ pluginIngestVocab(); })
    onDone(ok, reason) with reason "synced"|"off"|"failed"; on final
    failure the word stays saved on this device, dirty-flagged for
    the next automatic sync, and the caller says so. */
-function vocabSyncKick(key, onDone){
+function syncKickNow(isPushed, onDone){
   var done = typeof onDone === "function" ? onDone : function(){};
   if(typeof syncBooted === "undefined" || !syncBooted ||
      typeof syncEnabled !== "function" || !syncEnabled() ||
@@ -8086,11 +8127,11 @@ function vocabSyncKick(key, onDone){
         /* syncNow may have handed off to a scheduled retry (cloud
            changed under it): wait for that to settle before judging */
         waitIdle(function(){
-          var lp = (typeof syncLastPushedVocab !== "undefined") ? syncLastPushedVocab : null;
-          var pushed = !!(lp && lp.keys && lp.keys[key] && lp.at >= startedAt - 1000);
+          var pushed = false;
+          try{ pushed = !!(isPushed && isPushed(startedAt)); }catch(e){}
           var clean = false;
           try{ clean = localStorage.getItem("baby-english-sync-dirty") !== "1"; }catch(e){}
-          if(vocabRec(key) && (pushed || clean)){ finish(true, "synced"); return; }
+          if(pushed || clean){ finish(true, "synced"); return; }
           if(attempt < 6 && Date.now() - startedAt < 120000){ setTimeout(tryOnce, 1200); return; }
           finish(false, "failed");
         });
@@ -8100,6 +8141,43 @@ function vocabSyncKick(key, onDone){
       });
     });
   })();
+}
+function vocabSyncKick(key, onDone){
+  syncKickNow(function(startedAt){
+    var lp = (typeof syncLastPushedVocab !== "undefined") ? syncLastPushedVocab : null;
+    return !!(vocabRec(key) && lp && lp.keys && lp.keys[key] && lp.at >= startedAt - 1000);
+  }, onDone);
+}
+/* Video-board edits (add / delete / edit / category) get the same
+   immediate, honestly-reported upload as a tapped word. They used to
+   rely on the 3-second debounce alone: add six videos on the phone,
+   lock it or switch app inside those 3 seconds (mobile timers stop),
+   and the computer never saw them while the toast had already said
+   「已添加」. msgEl (the add form's message line) keeps the result on
+   screen after the toast fades; videoId, when given, must be inside
+   the landed push's snapshot to count as synced. */
+function vidSyncKick(videoId, label, msgEl){
+  var msg = msgEl || null;
+  function say(text){ if(msg) msg.textContent = text; }
+  say(label + " · 正在同步到云端…");
+  syncKickNow(function(startedAt){
+    if(!videoId) return false;
+    var lp = (typeof syncLastPushedVideos !== "undefined") ? syncLastPushedVideos : null;
+    return !!(vidById(videoId) && lp && lp.ids && lp.ids[videoId] && lp.at >= startedAt - 1000);
+  }, function(ok, reason){
+    var n = (state.myVideos || []).length;
+    if(ok){
+      say("✓ " + label + "，已同步到云端（本机共 " + n + " 个视频）。另一台设备打开或等自动同步后，数量应一致。");
+      toast(label + " · 已同步到云端 ✓");
+    } else if(reason === "off"){
+      say(label + "，但云同步未开启——只保存在这台设备上，另一台看不到。去总看板开启同步，两台输同一个密码。");
+      toast(label + " · 云同步未开启，另一台看不到");
+    } else {
+      say(label + "，已保存在本机，但这次同步没成功，会自动重试——先别删，联网后点上方「立即同步」。");
+      toast(label + " · 已存本机，同步将自动重试");
+    }
+    if(typeof renderVidSyncLine === "function") renderVidSyncLine();
+  });
 }
 /* snapshot hygiene for restored vocab data (called from
    ensureReadDefaults, so old saves and hand-edited backups stay safe) */
@@ -8495,6 +8573,91 @@ function dlMergeFrom(src){
     state.vidStudy[vid] = merged;
   }
 }
+/* The same YouTube video added on BOTH devices gets two different
+   local ids, so the union-by-id merge kept both copies — phone and
+   computer then showed different video counts (133 vs 137) and each
+   copy carried only part of the plays / 精听 progress. addVideo
+   already refuses a second copy of a vid on one device, so one
+   record per YouTube id is the intended shape: fold duplicates into
+   the richer record (counts/durations maxed, learned kept, newer
+   title/category/可精听 mark wins), move 精听 progress + caption
+   cache + vocab sentence-card links from the dropped id to the kept
+   one, and tombstone the dropped id so the other device drops its
+   copy on merge instead of resurrecting it. Idempotent: with no
+   duplicates it changes nothing (no tombstone churn, no push loop). */
+function mgDedupeMyVideos(){
+  if(!Array.isArray(state.myVideos) || state.myVideos.length < 2) return 0;
+  var byVid = {}, order = [];
+  state.myVideos.forEach(function(v){
+    if(!v || typeof v.vid !== "string" || !v.vid) return;
+    if(!byVid[v.vid]){ byVid[v.vid] = []; order.push(v.vid); }
+    byVid[v.vid].push(v);
+  });
+  function richness(v){
+    var dst = (state.vidStudy || {})[v.id];
+    return (v.learnedDate ? 1e12 : 0)
+      + mgNum(v.watchSec) * 1000 + mgNum(v.plays) * 100
+      + mgNum(dst && dst.totalSec) * 1000 + mgNum(dst && dst.doneCount) * 100
+      + ((state.vidSubs || {})[v.id] ? 50 : 0)
+      + (v.title && v.title !== "未命名视频" ? 10 : 0)
+      + Math.min(mgNum(v.updatedAt) / 1e13, 1);
+  }
+  var dropped = {}, removed = 0;
+  order.forEach(function(vid){
+    var group = byVid[vid];
+    if(group.length < 2) return;
+    var keep = group[0];
+    group.forEach(function(v){ if(richness(v) > richness(keep)) keep = v; });
+    group.forEach(function(v){
+      if(v === keep) return;
+      keep.plays = Math.max(mgNum(keep.plays), mgNum(v.plays));
+      keep.watchSec = Math.max(mgNum(keep.watchSec), mgNum(v.watchSec));
+      if(!keep.watchDays || typeof keep.watchDays !== "object") keep.watchDays = {};
+      mgMaxInto(keep.watchDays, mgObj(v.watchDays));
+      keep.learnedDate = [keep.learnedDate, v.learnedDate]
+        .filter(function(d){ return typeof d === "string" && d; }).sort()[0] || "";
+      var win = mgNewer(keep, v);
+      if(win.title && win.title !== "未命名视频") keep.title = win.title;
+      else if((!keep.title || keep.title === "未命名视频") && v.title) keep.title = v.title;
+      keep.cat = win.cat || keep.cat;
+      keep.updatedAt = Math.max(mgNum(keep.updatedAt), mgNum(v.updatedAt)) || keep.updatedAt;
+      if(mgNum(v.deepMarkAt) > mgNum(keep.deepMarkAt)){
+        if(v.deepMark === true || v.deepMark === false) keep.deepMark = v.deepMark;
+        else delete keep.deepMark;
+        keep.deepMarkAt = mgNum(v.deepMarkAt);
+      }
+      /* 精听 progress / captions keyed by the dropped id move over;
+         when both sides have some, keep the further-along record */
+      if(state.vidStudy && state.vidStudy[v.id]){
+        var curSt = state.vidStudy[keep.id], dupSt = state.vidStudy[v.id];
+        if(!curSt || mgNum(dupSt.totalSec) + mgNum(dupSt.doneCount) * 60 >
+                      mgNum(curSt.totalSec) + mgNum(curSt.doneCount) * 60){
+          state.vidStudy[keep.id] = dupSt;
+        }
+        delete state.vidStudy[v.id];
+      }
+      if(state.vidSubs && state.vidSubs[v.id]){
+        var curSub = state.vidSubs[keep.id], dupSub = state.vidSubs[v.id];
+        var dupBetter = !curSub ||
+          (!!(dupSub.marks && dupSub.marks.length) && !(curSub.marks && curSub.marks.length));
+        if(dupBetter) state.vidSubs[keep.id] = dupSub;
+        delete state.vidSubs[v.id];
+      }
+      if(state.vocab) for(var vk in state.vocab){
+        var rec = state.vocab[vk];
+        if(rec && rec.vidId === v.id) rec.vidId = keep.id;
+      }
+      dropped[v.id] = 1;
+      removed++;
+      if(v.id){
+        if(!state.deleted || typeof state.deleted !== "object") state.deleted = {};
+        state.deleted["myVideo:" + v.id] = Date.now();
+      }
+    });
+  });
+  if(removed) state.myVideos = state.myVideos.filter(function(v){ return !dropped[v.id]; });
+  return removed;
+}
 function progressMergeFrom(srcSnap){
   var raw = mgClone(mgObj(srcSnap));
   /* v1 backups predate the 4-week song sprint (indices changed): their
@@ -8757,6 +8920,7 @@ function progressMergeFrom(srcSnap){
   });
   state.vidCats = (state.vidCats || []).filter(function(c){ return !isDeletedKey("vidCat:" + c.id); });
   state.myVideos = state.myVideos.filter(function(v){ return !isDeletedKey("myVideo:" + v.id); });
+  mgDedupeMyVideos();
   var liveVid = {};
   state.myVideos.forEach(function(v){ liveVid[v.id] = 1; });
   Object.keys(mgObj(state.vidStudy)).forEach(function(id){
@@ -12841,6 +13005,7 @@ var syncPhotoVer = 0;          /* bumped on every word-photo change */
 var syncLastRunAt = 0;         /* when syncNow last started (periodic pull throttle) */
 var syncLastPushOkAt = 0;      /* when a push last landed in the cloud */
 var syncLastPushedVocab = { at:0, keys:{} }; /* vocab keys in the last landed push + when its snapshot was taken (vocabSyncKick confirmation: a push that started before the word existed must not confirm it) */
+var syncLastPushedVideos = { at:0, ids:{} }; /* same, for myVideos ids (vidSyncKick confirmation) */
 
 function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
@@ -13064,6 +13229,7 @@ function renderSyncUI(){
   else if(syncStatusKind==="partial") txt = "同步状态：进度已同步，但"+syncStatusDetail+"体积太大没能一起传（照片仍留在这台设备上，进度不受影响）";
   else { var last = syncLSGet(SYNC_LAST_KEY); txt = "同步状态：已同步"+(last? " · "+syncFmtTime(last) : ""); }
   st.textContent = txt;
+  if(typeof renderVidSyncLine === "function") renderVidSyncLine();
 }
 
 /* ---- push / pull ---- */
@@ -13166,6 +13332,8 @@ function syncPush(pwd, expectedUpdatedAt){
   }).then(function(payload){
     var pushedVocabKeys = {};
     Object.keys((payload.snapshot && payload.snapshot.vocab) || {}).forEach(function(k){ pushedVocabKeys[k] = 1; });
+    var pushedVideoIds = {};
+    ((payload.snapshot && payload.snapshot.myVideos) || []).forEach(function(v){ if(v && v.id) pushedVideoIds[v.id] = 1; });
     var pushedSnapshotAt = Date.now();
     var photoCount = Object.keys(payload.photos || {}).length;
     return syncPushPayload(pwd, payload, pushedAt, expectedUpdatedAt).then(function(){
@@ -13185,6 +13353,7 @@ function syncPush(pwd, expectedUpdatedAt){
     }).then(function(res){
       syncLastPushOkAt = Date.now();
       syncLastPushedVocab = { at: pushedSnapshotAt, keys: pushedVocabKeys };
+      syncLastPushedVideos = { at: pushedSnapshotAt, ids: pushedVideoIds };
       syncLSSet(SYNC_LAST_KEY, pushedAt);
       if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart){
         syncLSSet(SYNC_DIRTY_KEY, "0");
@@ -13284,6 +13453,19 @@ function syncApplyRow(row, pwd){
         if(state.board === "vocab" && !playing &&
            typeof renderVocabList === "function"){
           renderVocabTabs(); renderVocabList();
+        }
+        /* same on the video board: videos merged in from the other
+           device must show (and the count must move) even while she
+           is typing the next link — the add form is static markup
+           outside the list, so repainting stats/filters/list cannot
+           eat it; skip only while a card edit form is open */
+        if(state.board === "video" && !playing &&
+           typeof renderVidList === "function"){
+          renderVidStats();
+          if(typeof vidEditId === "undefined" || !vidEditId){
+            renderVidFilters(); renderVidList();
+          }
+          updateVidTab();
         }
       }
       if(mergeRes.changed) toast("已把云端和本机数据逐项合并，时长和进度都保留了");
@@ -13412,6 +13594,24 @@ function syncPullOnReturn(){
 window.addEventListener("focus", syncPullOnReturn);
 document.addEventListener("visibilitychange", function(){
   if(document.visibilityState==="visible") syncPullOnReturn();
+});
+/* Leaving the page (lock phone / switch app / close tab) with unsynced
+   edits: start the upload NOW instead of trusting the 3-second
+   debounce, whose timer mobile browsers freeze or kill on hide —
+   videos added on the phone then never reached the computer. The
+   timer's own pagehide/visibility save was registered earlier, so
+   the edit is already saved + dirty-flagged when this runs; if the
+   upload still does not land, the dirty flag makes the next open
+   sync first thing. */
+function syncFlushOnHide(){
+  if(!syncEnabled() || syncBusy) return;
+  if(syncLSGet(SYNC_DIRTY_KEY) !== "1") return;
+  if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer = null; }
+  syncNow();
+}
+window.addEventListener("pagehide", syncFlushOnHide);
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState === "hidden") syncFlushOnHide();
 });
 
 /* boot: arm the change hooks, paint the card, and (if sync is on)
