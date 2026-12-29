@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-29h";
+<script>window.BABY_APP_VERSION="2026-12-29i";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -16,8 +16,10 @@
    sessionStorage guard makes a loop impossible. */
 (function(){try{
   if(location.protocol!=="https:"||location.hostname!=="oliviazqq.github.io")return;
-  if(sessionStorage.getItem("baby-ver-check")==="1")return;
-  sessionStorage.setItem("baby-ver-check","1");
+  var _vk="baby-ver-check-"+window.BABY_APP_VERSION;
+  var _vn=parseInt(sessionStorage.getItem(_vk)||"0",10)||0;
+  if(_vn>=2)return;
+  sessionStorage.setItem(_vk,String(_vn+1));
   fetch(location.pathname,{cache:"no-store",headers:{"Range":"bytes=0-3000"}})
     .then(function(r){return r.text();})
     .then(function(t){
@@ -4740,6 +4742,7 @@ function renderVidSyncLine(){
   txt += "<br>诊断：版本 " + (window.BABY_APP_VERSION || "?")
     + " · 同步标识 " + (diag.rowSuffix || "未连接")
     + " · 云端数量 " + (diag.cloudVideos == null ? "未知" : diag.cloudVideos + " 个")
+    + (diag.lastResult ? " · 上次同步：" + esc(diag.lastResult) : "")
     + (diag.lastError ? " · 上次错误：" + esc(diag.lastError) : "");
   el.innerHTML = "<span>" + txt + "</span>"
     + '<button class="mini-btn" id="vidSyncNowBtn" style="min-height:36px;padding:6px 16px">立即同步</button>';
@@ -8298,7 +8301,9 @@ function pluginIngestVocab(opts){
   var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName || "");
   if(!opts.quiet && !typing && state.board === "vocab" && typeof renderVocab === "function") renderVocab();
   if(opts.sync !== false && changedKeys.length){
-    changedKeys.forEach(function(k){ vocabSyncKick(k, function(){}); });
+    /* one coalesced kick for the whole batch: per-word kicks used to
+       pile sync runs on top of each other and freeze the page */
+    vocabSyncKick(changedKeys[0], function(){});
   }
   return changedKeys;
 }
@@ -8956,7 +8961,7 @@ function mgDedupeMyVideos(){
       removed++;
       if(v.id){
         if(!state.deleted || typeof state.deleted !== "object") state.deleted = {};
-        state.deleted["myVideo:" + v.id] = Date.now();
+        if(!state.deleted["myVideo:" + v.id]) state.deleted["myVideo:" + v.id] = Date.now();
       }
     });
   });
@@ -13328,11 +13333,12 @@ var syncLastPushedVocab = { at:0, keys:{} }; /* vocab keys in the last landed pu
 var syncLastPushedVideos = { at:0, ids:{} }; /* same, for myVideos ids (vidSyncKick confirmation) */
 var syncLastOkAt = 0;         /* when a sync last completed (push or verified pull) */
 var SYNC_DIAG_KEY = "baby-english-sync-diag";
-var syncDiag = { rowSuffix:"", cloudVideos:null, lastError:"" };
+var syncDiag = { rowSuffix:"", cloudVideos:null, lastError:"", lastReason:"", lastResult:"", verifiedAt:"" };
 try{ var _sd = JSON.parse(localStorage.getItem(SYNC_DIAG_KEY) || "null");
   if(_sd && typeof _sd === "object") syncDiag = { rowSuffix:_sd.rowSuffix||"",
     cloudVideos:(typeof _sd.cloudVideos==="number"? _sd.cloudVideos : null),
-    lastError:_sd.lastError||"" };
+    lastError:_sd.lastError||"", lastReason:_sd.lastReason||"",
+    lastResult:_sd.lastResult||"", verifiedAt:_sd.verifiedAt||"" };
 }catch(e){}
 function syncDiagSave(){ try{ localStorage.setItem(SYNC_DIAG_KEY, JSON.stringify(syncDiag)); }catch(e){}
   if(typeof renderVidSyncLine === "function") renderVidSyncLine(); }
@@ -13360,6 +13366,11 @@ function syncSnapshotHash(){
      made every board click look like a content change and triggered
      a full cloud merge+push seconds after each click */
   snap.board = ""; snap.sel = {};
+  /* timer seconds move every second while practicing: hashing them
+     made every push see the hash move and schedule the next push
+     forever (待同步→同步中 loop). Durations still ride every push
+     and merge by max; they just do not trigger sync by themselves. */
+  snap.minutes = {}; snap.studySessions = []; snap.tlSince = "";
   var s = JSON.stringify(snap);
   var h1 = 5381, h2 = 0;
   for(var i=0;i<s.length;i++){ var c = s.charCodeAt(i); h1 = ((h1<<5)+h1+c)|0; h2 = (h2*31+c)|0; }
@@ -13383,6 +13394,8 @@ function syncNoteLocalChange(){
     if(h === syncLastHash){
       if(syncLSGet(SYNC_DIRTY_KEY) === "1") syncLSSet(SYNC_DIRTY_KEY, "0");
       if(syncStatusKind === "pending") syncSetStatus("synced");
+    } else {
+      scheduleSyncPush();
     }
     /* a real change must NOT update syncLastHash here: that hash is
        "content as of last landed sync", and scheduleSyncPush compares
@@ -13390,20 +13403,23 @@ function syncNoteLocalChange(){
        made the 3s push see hash===lastHash, clear dirty and skip the
        upload entirely — edits (incl. added videos) then never left
        the device while status said 已同步, so counts diverged. */
-  }, 1200);
+  }, 400);
 }
 function syncNotePhotoChange(){
   if(!syncBooted || syncApplying) return;
   syncPhotoVer++;
   syncMarkDirty();
+  scheduleSyncPush();
 }
 function syncMarkDirty(){
   syncLSSet(SYNC_MOD_KEY, new Date().toISOString());
   syncLSSet(SYNC_DIRTY_KEY, "1");
-  if(syncEnabled()){
-    if(!syncBusy) syncSetStatus("pending");
-    scheduleSyncPush();
-  }
+  /* do NOT schedule here: saveProgress marks dirty on EVERY save
+     (renders, board clicks, merge repaints), and scheduling from
+     here made sync trigger itself forever. syncNoteLocalChange
+     hashes and schedules only on a real content change; explicit
+     kicks/manual/boot call syncRequest directly. */
+  if(syncEnabled() && !syncBusy) syncSetStatus("pending");
 }
 function scheduleSyncPush(){
   if(!syncEnabled()) return;
@@ -13417,8 +13433,8 @@ function scheduleSyncPush(){
       if(syncStatusKind === "pending") syncSetStatus("synced");
       return;
     }
-    syncNow();
-  }, 3000);
+    syncRequest(false, "edit");
+  }, 800);
 }
 
 /* ---- word photos as base64 (shared by backup export/import and sync) ---- */
@@ -13719,6 +13735,7 @@ function syncPush(pwd, expectedUpdatedAt){
     var pushedVideoIds = {};
     ((payload.snapshot && payload.snapshot.myVideos) || []).forEach(function(v){ if(v && v.id) pushedVideoIds[v.id] = 1; });
     var pushedSnapshotAt = Date.now();
+    try{ syncLastPushedFp = mergeFingerprint(mergePartsOf(payload.snapshot)); }catch(e){}
     var photoCount = Object.keys(payload.photos || {}).length;
     return syncPushPayload(pwd, payload, pushedAt, expectedUpdatedAt).then(function(){
       return { photosDropped: false };
@@ -13759,7 +13776,7 @@ function syncPush(pwd, expectedUpdatedAt){
         syncSetStatus("pending");
         scheduleSyncPush();
       }
-      return true;
+      return { pushedAt: pushedAt, cloudVideos: syncDiag.cloudVideos };
     });
   });
 }
@@ -13830,6 +13847,7 @@ function syncApplyRow(row, pwd){
       }).catch(function(){ return false; });
     }
     return photoStep.then(function(extraPhotos){
+      syncApplying = true; /* repaint saves must not re-dirty */
       var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName||"");
       var playing = (typeof DL!=="undefined" && DL.open) || (typeof VP!=="undefined" && VP.open);
       if(!playing){
@@ -13862,103 +13880,183 @@ function syncApplyRow(row, pwd){
           updateVidTab();
         }
       }
+      syncApplying = false;
       if(mergeRes.changed) toast("已把云端和本机数据逐项合并，时长和进度都保留了");
       return { mergeRes: mergeRes, extraPhotos: extraPhotos, seededRescue: seededRescue };
     });
   }, function(){ throw new Error("decrypt"); });
 }
-function syncNow(attempt, force){
-  /* force=true (manual 立即同步 / sync kicks): always fetch+merge,
-     never the unchanged shortcut — if dirty was ever cleared without
-     an upload, local extras still merge and push back, so the two
-     devices converge instead of both claiming 已同步 at 133 vs 137 */
+/* ===== single sync engine (2026-12-29i) =====
+   Every trigger (boot / focus / online / manual / word-video kick /
+   edit debounce / poll / hide-flush) goes through syncRequest.
+   One run at a time; requests during a run coalesce into ONE queued
+   follow-up (force is OR-ed, never dropped — the old code dropped
+   force when busy and the follow-up could take the unchanged
+   shortcut, so devices stayed diverged while claiming 已同步).
+   A run = fetch cloud row -> per-item merge -> CAS push if merged
+   differs or local dirty -> READ BACK the row and verify
+   updated_at + decrypted video count before reporting synced.
+   Non-force runs (poll/edit) may probe updated_at only, and only
+   skip when that stamp equals the last READ-BACK-VERIFIED stamp
+   and nothing is dirty. */
+var syncEngine = { running:false, queued:null, retryTimer:null, failStreak:0 };
+var syncLastPushedFp = "";
+var SYNC_VERIFIED_KEY = "baby-english-sync-verified";
+function syncRequest(force, reason){
   if(!syncEnabled()) return Promise.resolve(false);
-  if(syncBusy){
-    /* a sync is still running (photos make it slow): retry shortly
-       instead of dropping this one */
-    scheduleSyncPush();
-    return Promise.resolve(false);
-  }
-  var pwd = syncGetPwd();
+  return new Promise(function(resolve){
+    if(syncEngine.running){
+      if(!syncEngine.queued) syncEngine.queued = { force:false, reasons:[], resolvers:[] };
+      syncEngine.queued.force = syncEngine.queued.force || !!force;
+      syncEngine.queued.reasons.push(reason || "");
+      syncEngine.queued.resolvers.push(resolve);
+      return;
+    }
+    syncEngineRun(!!force, reason || "").then(resolve, function(){ resolve(false); });
+  });
+}
+function syncEngineRun(force, reason){
+  syncEngine.running = true;
   syncBusy = true;
   syncLastRunAt = Date.now();
   syncSetStatus("syncing");
-  /* fold in any words the plugin left in the same-machine channel
-     before reading the dirty flag / fetching, so they are part of
-     this sync instead of waiting for a later one (or being pushed
-     over). sync:false — this syncNow is the one that carries them. */
+  syncDiag.lastReason = reason; syncDiagSave();
   if(typeof pluginIngestVocab === "function"){
     try{ pluginIngestVocab({ sync:false, quiet:true }); }catch(e){}
   }
-  return syncDerive(pwd).then(function(d){
-    return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
-      if(r.status<200 || r.status>=300){ var e = new Error("http"); e.httpStatus = r.status; e.reason = syncHttpReason(r.status, r.data); throw e; }
-      var rows = Array.isArray(r.data)? r.data : [];
-      var row = rows.length? rows[0] : null;
-      var last = syncLSGet(SYNC_LAST_KEY);
-      var dirty = syncLSGet(SYNC_DIRTY_KEY)==="1";
-      if(!row){
-        return syncPush(pwd, null).then(function(){ syncBusy = false; return true; });
+  var pwd = syncGetPwd();
+  function attempt(n){
+    return syncDerive(pwd).then(function(d){
+      if(!force && syncLSGet(SYNC_DIRTY_KEY) !== "1"){
+        /* lightweight probe for poll/edit runs only */
+        return syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(pr){
+          if(pr.status<200 || pr.status>=300){ var e=new Error("http"); e.httpStatus=pr.status; e.reason=syncHttpReason(pr.status, pr.data); throw e; }
+          var prows = Array.isArray(pr.data)? pr.data : [];
+          var pstamp = prows.length? prows[0].updated_at : null;
+          if(pstamp && pstamp === syncLSGet(SYNC_VERIFIED_KEY)){
+            return { skipped:true };
+          }
+          return syncEngineFull(pwd, d);
+        });
       }
-      if(!force && last && row.updated_at===last && !dirty){
-        /* cloud copy is exactly the one last synced here and nothing
-           local is waiting: nothing to merge, nothing to push */
-        syncBusy = false;
-        syncLastOkAt = Date.now();
+      return syncEngineFull(pwd, d);
+    }).then(function(res){
+      syncEngine.failStreak = 0;
+      syncDiag.lastResult = (res && res.skipped? "已确认无变化 " : "已合并验证 ")
+        + syncFmtTime(new Date().toISOString());
+      syncDiag.lastError = ""; syncDiagSave();
+      if(syncLSGet(SYNC_DIRTY_KEY) === "1" && !(res && res.skipped)){
+        /* edits landed during the run: status stays pending, the
+           queued follow-up / debounce carries them */
+        syncSetStatus("pending");
+      } else if(syncStatusKind === "syncing"){
         syncSetStatus("synced");
-        return true;
       }
-      /* dirty (or the cloud row moved): MERGE the cloud copy first,
-         then push — never push the local snapshot straight over the
-         row. The old dirty short-circuit trusted row.updated_at ===
-         last-synced to mean "cloud unchanged", but the plugin writes
-         this same row from outside the page; any stamp that failed
-         to reflect its write (cached GET, same-millisecond stamp)
-         turned the direct push into an overwrite that erased the
-         plugin's words. Merging first makes the push a union either
-         way, and the CAS in syncPush still guards the write itself. */
-      /* the cloud copy is not the one last synced here — newer, older
-         (a stale tab pushed last), or first sync on this device.
-         MERGE it into local data item by item, then push the merged
-         result back if it holds anything the cloud copy lacked, so
-         both devices converge on the union and no duration, count,
-         word or tick is ever rolled back by either side. */
-      return syncApplyRow(row, pwd).then(function(res){
-        /* re-read the dirty flag: an edit saved while the cloud copy
-           was being applied marked itself dirty after `dirty` was
-           read above — clearing the flag here would strand that edit
-           locally until some later change happened to re-mark it */
-        if(res.mergeRes.differsFromSrc || res.extraPhotos || res.seededRescue || dirty
-           || syncLSGet(SYNC_DIRTY_KEY) === "1"){
-          return syncPush(pwd, row.updated_at).then(function(){ syncBusy = false; return true; });
-        }
+      return true;
+    }, function(e){
+      if(e && e.cloudChanged && n < 6){
+        return new Promise(function(r){ setTimeout(r, 500*(n+1)); }).then(function(){ return attempt(n+1); });
+      }
+      throw e;
+    });
+  }
+  return attempt(0).then(function(ok){ return syncEngineFinish(ok); }, function(e){
+    syncLSSet(SYNC_DIRTY_KEY, "1");
+    syncDiag.lastError = syncFailReason(e);
+    syncDiag.lastResult = "失败 " + syncFmtTime(new Date().toISOString());
+    syncDiagSave();
+    syncSetStatus("failed", syncFailReason(e));
+    /* automatic retry with backoff — user never has to tap */
+    syncEngine.failStreak++;
+    var wait = Math.min(120000, 5000 * Math.pow(2, Math.min(5, syncEngine.failStreak-1)));
+    if(syncEngine.retryTimer) clearTimeout(syncEngine.retryTimer);
+    syncEngine.retryTimer = setTimeout(function(){
+      syncEngine.retryTimer = null;
+      if(syncEnabled() && document.visibilityState === "visible") syncRequest(true, "retry");
+    }, wait);
+    return syncEngineFinish(false);
+  });
+}
+function syncEngineFinish(ok){
+  syncEngine.running = false;
+  syncBusy = false;
+  var q = syncEngine.queued;
+  syncEngine.queued = null;
+  if(q){
+    /* queued follow-up always runs (force preserved); its result
+       resolves everyone who asked during the previous run */
+    var p = syncRequest(q.force, q.reasons.join("+") || "queued");
+    q.resolvers.forEach(function(r){ p.then(r); });
+  }
+  return ok;
+}
+function syncEngineFull(pwd, d){
+  return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
+    if(r.status<200 || r.status>=300){ var e=new Error("http"); e.httpStatus=r.status; e.reason=syncHttpReason(r.status, r.data); throw e; }
+    var rows = Array.isArray(r.data)? r.data : [];
+    var row = rows.length? rows[0] : null;
+    var dirty = syncLSGet(SYNC_DIRTY_KEY) === "1";
+    if(!row){
+      return syncPush(pwd, null).then(function(pr){ return syncVerifyReadback(pwd, d, pr); });
+    }
+    return syncApplyRow(row, pwd).then(function(res){
+      var dirtyReal = syncSnapshotHash() !== syncLastHash;
+      var curFp = "";
+      try{ curFp = mergeFingerprint(mergePartsOf(state)); }catch(e){}
+      var needPush = res.extraPhotos || res.seededRescue || dirtyReal
+        || (res.mergeRes.differsFromSrc && curFp !== syncLastPushedFp);
+      /* differsFromSrc alone is not proof: merging fills defaults the
+         cloud copy lacked, so it can differ every round while holding
+         nothing new — pushing then re-merging looped 待同步→同步中.
+         If this exact merged content was already pushed+verified,
+         settle instead. */
+      if(!needPush){
+        /* merged == cloud: this row is verified as-is */
         syncLSSet(SYNC_DIRTY_KEY, "0");
         syncLastHash = syncSnapshotHash();
         syncLastOkAt = Date.now();
-        syncBusy = false;
+        syncLSSet(SYNC_VERIFIED_KEY, row.updated_at);
+        syncDiag.verifiedAt = new Date().toISOString(); syncDiagSave();
         syncSetStatus("synced");
-        return true;
+        return { verified:true };
+      }
+      return syncPush(pwd, row.updated_at).then(function(pr){
+        return syncVerifyReadback(pwd, d, pr);
       });
     });
-  }).catch(function(e){
-    syncBusy = false;
-    syncLSSet(SYNC_DIRTY_KEY, "1"); /* retry the merge/push next time */
-    if(e && e.cloudChanged){
-      /* the cloud row changed while our push was being built (the
-         plugin saved a word, or another device synced): the CAS
-         refused the write, nothing was overwritten — re-fetch,
-         merge and retry, a few times with backoff; after that the
-         dirty flag + debounced push keep trying on their own */
-      syncSetStatus("pending");
-      var n = (attempt || 0) + 1;
-      if(n <= 6) setTimeout(function(){ syncNow(n, force); }, 600 * n);
-      else scheduleSyncPush();
-      return false;
-    }
-    syncDiag.lastError = syncFailReason(e); syncDiagSave();
-    syncSetStatus("failed", syncFailReason(e));
-    return false;
   });
+}
+/* read the row back after a push: stamp must be ours and the
+   decrypted snapshot must hold at least our unique videos.
+   Anything else = another writer landed; caller re-merges. */
+function syncVerifyReadback(pwd, d, pr){
+  var pushedAt = pr && pr.pushedAt;
+  return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
+    if(r.status<200 || r.status>=300){ var e=new Error("http"); e.httpStatus=r.status; e.reason=syncHttpReason(r.status, r.data); throw e; }
+    var rows = Array.isArray(r.data)? r.data : [];
+    if(!rows.length || (pushedAt && rows[0].updated_at !== pushedAt)){
+      var ce = new Error("cloud-changed"); ce.cloudChanged = true; throw ce;
+    }
+    var payload = rows[0].data;
+    if(typeof payload === "string"){ try{ payload = JSON.parse(payload); }catch(e){ payload = null; } }
+    if(!payload || payload.enc !== 1) throw new Error("decrypt");
+    return syncDecrypt(pwd, payload).then(function(text){
+      var obj = null; try{ obj = JSON.parse(text); }catch(e){}
+      if(!obj || !obj.snapshot) throw new Error("decrypt");
+      var cloudN = syncUniqueVideoCount(obj.snapshot.myVideos);
+      var localN = syncUniqueVideoCount(state.myVideos);
+      syncDiag.cloudVideos = cloudN;
+      if(cloudN < localN){
+        var ce2 = new Error("cloud-changed"); ce2.cloudChanged = true; throw ce2;
+      }
+      syncLSSet(SYNC_VERIFIED_KEY, rows[0].updated_at);
+      syncDiag.verifiedAt = new Date().toISOString(); syncDiagSave();
+      return { verified:true, cloudVideos: cloudN };
+    }, function(){ throw new Error("decrypt"); });
+  });
+}
+function syncNow(attempt, force){
+  return syncRequest(!!force, force? "manual/kick" : "auto");
 }
 
 /* ---- sync card buttons ---- */
@@ -13976,14 +14074,14 @@ $("syncToggleBtn").addEventListener("click", function(){
   syncLSSet(SYNC_ON_KEY, "1");
   syncSetStatus("pending");
   toast("云同步已开启，正在第一次同步…");
-  syncNow();
+  syncRequest(true, "enable");
 });
 $("syncNowBtn").addEventListener("click", function(){
   if(!syncEnabled()){ toast("先输入同步密码，点「开启同步」"); return; }
-  syncNow(0, true);
+  syncRequest(true, "manual");
 });
 window.addEventListener("online", function(){
-  if(syncEnabled()) syncNow(0, true);
+  if(syncEnabled()) syncRequest(true, "online");
 });
 var syncLastFocusPull = 0;
 function syncPullOnReturn(){
@@ -13996,7 +14094,7 @@ function syncPullOnReturn(){
      stamped by pushes/pulls that may not reflect the other device's
      extras (133 vs 137 both claiming 已同步). Fetching the row happens
      either way; merging it is the only proof of convergence. */
-  syncNow(0, true);
+  syncRequest(true, "return");
 }
 window.addEventListener("focus", syncPullOnReturn);
 document.addEventListener("visibilitychange", function(){
@@ -14011,10 +14109,10 @@ document.addEventListener("visibilitychange", function(){
    upload still does not land, the dirty flag makes the next open
    sync first thing. */
 function syncFlushOnHide(){
-  if(!syncEnabled() || syncBusy) return;
+  if(!syncEnabled()) return;
   if(syncLSGet(SYNC_DIRTY_KEY) !== "1") return;
   if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer = null; }
-  syncNow();
+  syncRequest(true, "hide"); /* queued behind a running sync, never dropped */
 }
 window.addEventListener("pagehide", syncFlushOnHide);
 document.addEventListener("visibilitychange", function(){
@@ -14044,7 +14142,7 @@ function syncInit(){
   }, 3000);
   if(syncEnabled()){
     syncSetStatus(syncLSGet(SYNC_DIRTY_KEY)==="1"? "pending" : "synced");
-    syncNow(0, true); /* boot always full-merges, never the shortcut */
+    syncRequest(true, "boot"); /* boot always full merge + read-back */
   } else {
     syncSetStatus("off");
   }
@@ -14061,7 +14159,7 @@ function syncInit(){
     if(!syncEnabled() || syncBusy) return;
     if(document.visibilityState !== "visible") return;
     if(Date.now() - syncLastRunAt < 40000) return;
-    syncNow();
+    syncRequest(false, "poll");
   }, 15000);
 }
 
