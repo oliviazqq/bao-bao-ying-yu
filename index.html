@@ -4574,12 +4574,17 @@ function renderVidSyncLine(){
   var last = "";
   try{ last = localStorage.getItem("baby-english-sync-last") || ""; }catch(e){}
   var when = last && typeof syncFmtTime === "function" ? syncFmtTime(last) : "";
+  var cloudN = (typeof syncCloudVideoCount !== "undefined") ? syncCloudVideoCount : null;
+  var tag = (typeof syncRowTag !== "undefined" && syncRowTag) ? " · 同步标识 " + syncRowTag : "";
+  var ver = (typeof SYNC_UI_VER !== "undefined") ? " · 版本 " + SYNC_UI_VER : "";
+  var counts = "本机共 <b>" + n + " 个</b>视频" + (cloudN === null ? "" : " · 云端共 <b>" + cloudN + " 个</b>");
   var txt;
-  if(!on) txt = "本机共 <b>" + n + " 个</b>视频 · 云同步未开启，这台设备新增的视频另一台看不到——去总看板开启同步，两台输同一个密码";
-  else if(kind === "syncing") txt = "本机共 <b>" + n + " 个</b>视频 · 正在同步…";
-  else if(kind === "pending") txt = "本机共 <b>" + n + " 个</b>视频 · 有改动待同步…";
-  else if(kind === "failed") txt = "本机共 <b>" + n + " 个</b>视频 · 同步失败" + (typeof syncStatusDetail !== "undefined" && syncStatusDetail ? "：" + esc(syncStatusDetail) : "") + "，点「立即同步」重试";
-  else txt = "本机共 <b>" + n + " 个</b>视频 · 已同步" + (when ? " · " + when : "") + "（另一台也显示已同步时，两边数量应一致）";
+  if(!on) txt = counts + " · 云同步未开启，这台设备新增的视频另一台看不到——去总看板开启同步，两台输同一个密码" + ver;
+  else if(kind === "syncing") txt = counts + " · 正在同步…" + tag + ver;
+  else if(kind === "pending") txt = counts + " · 有改动待同步…" + tag + ver;
+  else if(kind === "failed") txt = counts + " · 同步失败" + (typeof syncStatusDetail !== "undefined" && syncStatusDetail ? "：" + esc(syncStatusDetail) : "") + "，点「立即同步」重试" + tag + ver;
+  else if(cloudN !== null && cloudN !== n) txt = counts + " · <b>本机与云端数量不一致</b>，点「立即同步」拉取合并" + tag + ver;
+  else txt = counts + " · 已同步" + (when ? " · " + when : "") + "（两台同步标识相同、数量相同才算一致）" + tag + ver;
   el.innerHTML = "<span>" + txt + "</span>"
     + '<button class="mini-btn" id="vidSyncNowBtn" style="min-height:36px;padding:6px 16px">立即同步</button>';
   var btn = $("vidSyncNowBtn");
@@ -4588,7 +4593,7 @@ function renderVidSyncLine(){
       toast("云同步未开启——去总看板输入同步密码开启，两台输同一个");
       return;
     }
-    if(typeof syncNow === "function") syncNow();
+    if(typeof syncNow === "function") syncNow(0, true);
   });
 }
 /* Leaving the board destroys the episode players, so a video never keeps
@@ -13006,6 +13011,10 @@ var syncLastRunAt = 0;         /* when syncNow last started (periodic pull throt
 var syncLastPushOkAt = 0;      /* when a push last landed in the cloud */
 var syncLastPushedVocab = { at:0, keys:{} }; /* vocab keys in the last landed push + when its snapshot was taken (vocabSyncKick confirmation: a push that started before the word existed must not confirm it) */
 var syncLastPushedVideos = { at:0, ids:{} }; /* same, for myVideos ids (vidSyncKick confirmation) */
+var syncCloudVideoCount = null; /* myVideos count read back from the cloud row after a forced sync; null = not read yet */
+var syncRowTag = "";            /* last 4 chars of the cloud row id: same on both devices = same sync password/row */
+var syncForceQueued = false;    /* a manual 立即同步 arrived while a sync was running: run it right after */
+var SYNC_UI_VER = "2026-12-29d"; /* shown on the video board so both devices can confirm they run the same build */
 
 function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
@@ -13152,9 +13161,27 @@ function syncFetch(path, opts){
   var headers = { "apikey": SYNC_KEY, "Authorization": "Bearer "+SYNC_KEY };
   if(opts.body!==undefined) headers["Content-Type"] = "application/json";
   if(opts.prefer) headers["Prefer"] = opts.prefer;
-  var ctrl = ("AbortController" in window)? new AbortController() : null;
-  var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, 15000) : null;
   var method = opts.method || "GET";
+  /* the cloud row carries every uploaded photo as base64 inside one
+     encrypted payload, so a whole-row GET/PATCH on a slow link
+     legitimately takes >15s: the old 15s abort turned that into
+     连接云端超时 on the computer while the plugin (30s + retries)
+     succeeded. 30s, and retry transient failures (5xx / timeout /
+     network) 3 times with backoff like the plugin. Retrying a CAS
+     PATCH is safe: if the first attempt actually landed, the retry
+     matches zero rows and syncNow re-merges instead of overwriting. */
+  var attemptNo = opts._attempt || 0;
+  function retryOrThrow(err){
+    if(attemptNo >= 3) throw err;
+    var wait = [600, 1800, 4500][attemptNo];
+    return new Promise(function(res){ setTimeout(res, wait); }).then(function(){
+      var next = {}; for(var k in opts) next[k] = opts[k];
+      next._attempt = attemptNo + 1;
+      return syncFetch(path, next);
+    });
+  }
+  var ctrl = ("AbortController" in window)? new AbortController() : null;
+  var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, opts.timeoutMs || 30000) : null;
   return window.fetch(SYNC_URL+path, {
     method: method, headers: headers,
     /* a cached GET here is a stale cloud row: syncNow compared it
@@ -13169,11 +13196,16 @@ function syncFetch(path, opts){
       if(timer) clearTimeout(timer);
       var data = null; try{ data = t? JSON.parse(t) : null; }catch(e){}
       if(res.status>=400){ try{ console.warn("[sync] cloud HTTP "+res.status+": "+String(t).slice(0,500)); }catch(e2){} }
+      if(res.status>=500 && attemptNo < 3){
+        return retryOrThrow(new Error("http5xx")).then(function(r2){ return r2; }, function(){
+          return { status: res.status, data: data };
+        });
+      }
       return { status: res.status, data: data };
     });
   }, function(e){
     if(timer) clearTimeout(timer);
-    throw new Error(e && e.name==="AbortError"? "timeout" : "network");
+    return retryOrThrow(new Error(e && e.name==="AbortError"? "timeout" : "network"));
   });
 }
 /* failure text always carries the server's own error body (PostgREST
@@ -13345,7 +13377,8 @@ function syncPush(pwd, expectedUpdatedAt){
          base64 data URL, then the whole payload is base64'd again
          by encryption). Retry once without photos so the progress
          itself still syncs, and report the omission honestly. */
-      if(photoCount>0 && err && err.httpStatus>=400 && err.httpStatus<500){
+      if(photoCount>0 && err && !err.cloudChanged &&
+         ((err.httpStatus>=400 && err.httpStatus<600) || err.message==="timeout" || err.message==="network")){
         var slim = { v:1, snapshot: payload.snapshot, photos: {}, photosOmitted: photoCount, exportedAt: pushedAt };
         return syncPushPayload(pwd, slim, pushedAt, expectedUpdatedAt).then(function(){ return { photosDropped: true }; });
       }
@@ -13473,15 +13506,83 @@ function syncApplyRow(row, pwd){
     });
   }, function(){ throw new Error("decrypt"); });
 }
-function syncNow(attempt){
+/* read the cloud row back and count its videos: the only honest
+   proof a sync converged. A push that landed but was then overwritten
+   (old tab, plugin, other device) or a pull that never happened both
+   show up here as cloud count != local count instead of 已同步. */
+function syncReadCloudCount(pwd){
+  return syncDerive(pwd).then(function(d){
+    syncRowTag = d.id.slice(-4).toUpperCase();
+    /* probe first: if the row still carries the stamp this sync just
+       pushed/merged and nothing local is dirty, the cloud copy IS
+       the local snapshot (CAS write), so its count is the local
+       count — no second whole-row download (photos included) that
+       can itself time out. Only a moved row needs the full read. */
+    return syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(pr){
+      if(pr.status>=200 && pr.status<300 && Array.isArray(pr.data) && pr.data.length
+         && pr.data[0].updated_at === syncLSGet(SYNC_LAST_KEY)
+         && syncLSGet(SYNC_DIRTY_KEY) !== "1"){
+        return (state.myVideos || []).length;
+      }
+      return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
+      if(r.status<200 || r.status>=300){ var e = new Error("http"); e.httpStatus = r.status; e.reason = syncHttpReason(r.status, r.data); throw e; }
+      var rows = Array.isArray(r.data)? r.data : [];
+      if(!rows.length) return null;
+      var payload = rows[0].data;
+      if(typeof payload==="string"){ try{ payload = JSON.parse(payload); }catch(e2){ payload = null; } }
+      if(!payload || payload.enc!==1) throw new Error("decrypt");
+      return syncDecrypt(pwd, payload).then(function(text){
+        var obj = null; try{ obj = JSON.parse(text); }catch(e3){}
+        if(!obj || !obj.snapshot) throw new Error("decrypt");
+        return Array.isArray(obj.snapshot.myVideos) ? obj.snapshot.myVideos.length : 0;
+      }, function(){ throw new Error("decrypt"); });
+      });
+    });
+  });
+}
+function syncNow(attempt, force){
   if(!syncEnabled()) return Promise.resolve(false);
   if(syncBusy){
     /* a sync is still running (photos make it slow): retry shortly
-       instead of dropping this one */
-    scheduleSyncPush();
+       instead of dropping this one; a manual force must not be
+       downgraded to the auto shortcut path */
+    if(force && !syncForceQueued){
+      syncForceQueued = true;
+      setTimeout(function(){ syncForceQueued = false; syncNow(0, true); }, 900);
+    } else scheduleSyncPush();
     return Promise.resolve(false);
   }
   var pwd = syncGetPwd();
+  /* forced (manual 立即同步) finish: read the cloud row back and
+     compare video counts before anyone may say 已同步. A mismatch
+     means another writer landed in between (or this device never
+     really pulled): re-run the whole pull-merge-push, a few times,
+     then report the two counts honestly instead of false success.
+     2026-12-29: phone showed 133 已同步 while computer showed 137 —
+     the timestamp shortcut below declared success without pulling,
+     merging or reading back, so divergence was invisible. */
+  function finishVerified(){
+    if(!force){ syncBusy = false; return true; }
+    return syncReadCloudCount(pwd).then(function(cloudN){
+      syncCloudVideoCount = cloudN;
+      var localN = (state.myVideos || []).length;
+      syncBusy = false;
+      if(cloudN !== null && cloudN !== localN){
+        var n = (attempt || 0) + 1;
+        if(n <= 3){
+          syncSetStatus("pending");
+          setTimeout(function(){ syncNow(n, true); }, 600 * n);
+        } else {
+          syncLSSet(SYNC_DIRTY_KEY, "1");
+          syncSetStatus("failed", "本机 " + localN + " 个、云端 " + cloudN + " 个仍不一致——确认两台同步标识相同、都关旧标签页刷新到同一版本后再点立即同步");
+        }
+        return false;
+      }
+      if(syncStatusKind !== "partial") syncSetStatus("synced");
+      else renderSyncUI();
+      return true;
+    });
+  }
   syncBusy = true;
   syncLastRunAt = Date.now();
   syncSetStatus("syncing");
@@ -13493,6 +13594,27 @@ function syncNow(attempt){
     try{ pluginIngestVocab({ sync:false, quiet:true }); }catch(e){}
   }
   return syncDerive(pwd).then(function(d){
+    syncRowTag = d.id.slice(-4).toUpperCase();
+    /* auto sync with nothing local waiting: probe updated_at only.
+       The whole row (photos as base64) is megabytes; downloading and
+       decrypting it on every poll is what timed out on the computer.
+       Manual 立即同步 (force) and dirty pushes still pull the whole
+       row and merge, never the probe shortcut. */
+    var probeLast = syncLSGet(SYNC_LAST_KEY);
+    var probeDirty = syncLSGet(SYNC_DIRTY_KEY)==="1";
+    var probeStep = (!force && !probeDirty && probeLast)
+      ? syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(pr){
+          if(pr.status>=200 && pr.status<300 && Array.isArray(pr.data) && pr.data.length
+             && pr.data[0].updated_at === probeLast) return "unchanged";
+          return "changed";
+        })
+      : Promise.resolve("changed");
+    return probeStep.then(function(probe){
+      if(probe === "unchanged"){
+        syncBusy = false;
+        syncSetStatus("synced");
+        return true;
+      }
     return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
       if(r.status<200 || r.status>=300){ var e = new Error("http"); e.httpStatus = r.status; e.reason = syncHttpReason(r.status, r.data); throw e; }
       var rows = Array.isArray(r.data)? r.data : [];
@@ -13500,9 +13622,10 @@ function syncNow(attempt){
       var last = syncLSGet(SYNC_LAST_KEY);
       var dirty = syncLSGet(SYNC_DIRTY_KEY)==="1";
       if(!row){
-        return syncPush(pwd, null).then(function(){ syncBusy = false; return true; });
+        if(force && typeof mgDedupeMyVideos === "function" && mgDedupeMyVideos()) saveProgress();
+        return syncPush(pwd, null).then(finishVerified);
       }
-      if(last && row.updated_at===last && !dirty){
+      if(!force && last && row.updated_at===last && !dirty){
         /* cloud copy is exactly the one last synced here and nothing
            local is waiting: nothing to merge, nothing to push */
         syncBusy = false;
@@ -13531,13 +13654,15 @@ function syncNow(attempt){
            locally until some later change happened to re-mark it */
         if(res.mergeRes.differsFromSrc || res.extraPhotos || res.seededRescue || dirty
            || syncLSGet(SYNC_DIRTY_KEY) === "1"){
-          return syncPush(pwd, row.updated_at).then(function(){ syncBusy = false; return true; });
+          return syncPush(pwd, row.updated_at).then(finishVerified);
         }
         syncLSSet(SYNC_DIRTY_KEY, "0");
+        if(force) return finishVerified();
         syncBusy = false;
         syncSetStatus("synced");
         return true;
       });
+    });
     });
   }).catch(function(e){
     syncBusy = false;
@@ -13550,7 +13675,7 @@ function syncNow(attempt){
          dirty flag + debounced push keep trying on their own */
       syncSetStatus("pending");
       var n = (attempt || 0) + 1;
-      if(n <= 6) setTimeout(function(){ syncNow(n); }, 600 * n);
+      if(n <= 6) setTimeout(function(){ syncNow(n, force); }, 600 * n);
       else scheduleSyncPush();
       return false;
     }
@@ -13578,7 +13703,7 @@ $("syncToggleBtn").addEventListener("click", function(){
 });
 $("syncNowBtn").addEventListener("click", function(){
   if(!syncEnabled()){ toast("先输入同步密码，点「开启同步」"); return; }
-  syncNow();
+  syncNow(0, true);
 });
 window.addEventListener("online", function(){
   if(syncEnabled()) syncNow();
@@ -13635,6 +13760,11 @@ function syncInit(){
     if(document.visibilityState !== "visible") return;
     pluginIngestVocab();
   }, 3000);
+  /* duplicate copies of one YouTube video (added on both devices)
+     inflate this device's count until a merge happens to run; fold
+     them at boot so the count itself converges, tombstones push
+     with the boot sync below */
+  if(typeof mgDedupeMyVideos === "function" && mgDedupeMyVideos()) saveProgress();
   if(syncEnabled()){
     syncSetStatus(syncLSGet(SYNC_DIRTY_KEY)==="1"? "pending" : "synced");
     syncNow();
