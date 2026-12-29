@@ -7,6 +7,28 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
+<script>window.BABY_APP_VERSION="2026-12-29h";
+/* GitHub Pages + phone browsers cache index.html hard: a phone can keep
+   running last week's page (old sync logic) while the computer is new,
+   and the two then never converge. On the live site only, peek at the
+   first bytes of the deployed file (Range request, no-store); if the
+   deployed version differs, reload once with a cache-busting query.
+   sessionStorage guard makes a loop impossible. */
+(function(){try{
+  if(location.protocol!=="https:"||location.hostname!=="oliviazqq.github.io")return;
+  if(sessionStorage.getItem("baby-ver-check")==="1")return;
+  sessionStorage.setItem("baby-ver-check","1");
+  fetch(location.pathname,{cache:"no-store",headers:{"Range":"bytes=0-3000"}})
+    .then(function(r){return r.text();})
+    .then(function(t){
+      var m=t.match(/BABY_APP_VERSION="([^"]+)"/);
+      if(m&&m[1]&&m[1]!==window.BABY_APP_VERSION){
+        var u=new URL(location.href);u.searchParams.set("v",m[1]);
+        location.replace(u.toString());
+      }
+    }).catch(function(){});
+}catch(e){}})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700;900&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
@@ -4707,7 +4729,18 @@ function renderVidSyncLine(){
   else if(kind === "syncing") txt = "本机共 <b>" + n + " 个</b>视频 · 正在同步…";
   else if(kind === "pending") txt = "本机共 <b>" + n + " 个</b>视频 · 有改动待同步…";
   else if(kind === "failed") txt = "本机共 <b>" + n + " 个</b>视频 · 同步失败" + (typeof syncStatusDetail !== "undefined" && syncStatusDetail ? "：" + esc(syncStatusDetail) : "") + "，点「立即同步」重试";
-  else txt = "本机共 <b>" + n + " 个</b>视频 · 已同步" + (when ? " · " + when : "") + "（另一台也显示已同步时，两边数量应一致）";
+  else txt = "本机共 <b>" + n + " 个</b>视频 · 已同步" + (when ? " · " + when : "");
+  /* diagnostics: version + sync-row suffix + last cloud count seen.
+     Two devices converge only if 版本 same, 同步标识 same (same
+     password = same cloud row) and 云端数量 equals 本机数量. A
+     screenshot of this line now pinpoints which of the three broke
+     (cached old page / different password row / push never landed)
+     instead of guessing. */
+  var diag = (typeof syncDiag !== "undefined" && syncDiag) ? syncDiag : {};
+  txt += "<br>诊断：版本 " + (window.BABY_APP_VERSION || "?")
+    + " · 同步标识 " + (diag.rowSuffix || "未连接")
+    + " · 云端数量 " + (diag.cloudVideos == null ? "未知" : diag.cloudVideos + " 个")
+    + (diag.lastError ? " · 上次错误：" + esc(diag.lastError) : "");
   el.innerHTML = "<span>" + txt + "</span>"
     + '<button class="mini-btn" id="vidSyncNowBtn" style="min-height:36px;padding:6px 16px">立即同步</button>';
   var btn = $("vidSyncNowBtn");
@@ -13294,6 +13327,20 @@ var syncLastPushOkAt = 0;      /* when a push last landed in the cloud */
 var syncLastPushedVocab = { at:0, keys:{} }; /* vocab keys in the last landed push + when its snapshot was taken (vocabSyncKick confirmation: a push that started before the word existed must not confirm it) */
 var syncLastPushedVideos = { at:0, ids:{} }; /* same, for myVideos ids (vidSyncKick confirmation) */
 var syncLastOkAt = 0;         /* when a sync last completed (push or verified pull) */
+var SYNC_DIAG_KEY = "baby-english-sync-diag";
+var syncDiag = { rowSuffix:"", cloudVideos:null, lastError:"" };
+try{ var _sd = JSON.parse(localStorage.getItem(SYNC_DIAG_KEY) || "null");
+  if(_sd && typeof _sd === "object") syncDiag = { rowSuffix:_sd.rowSuffix||"",
+    cloudVideos:(typeof _sd.cloudVideos==="number"? _sd.cloudVideos : null),
+    lastError:_sd.lastError||"" };
+}catch(e){}
+function syncDiagSave(){ try{ localStorage.setItem(SYNC_DIAG_KEY, JSON.stringify(syncDiag)); }catch(e){}
+  if(typeof renderVidSyncLine === "function") renderVidSyncLine(); }
+function syncUniqueVideoCount(list){
+  var seen = {}, n = 0;
+  (list || []).forEach(function(v){ if(v && v.vid && !seen[v.vid]){ seen[v.vid] = 1; n++; } });
+  return n;
+}
 
 function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
@@ -13444,6 +13491,7 @@ function syncDerive(pwd){
       return crypto.subtle.importKey("raw", enc.encode(pwd), "PBKDF2", false, ["deriveKey"]).then(function(base){
         return crypto.subtle.deriveKey({ name:"PBKDF2", salt:salt, iterations:120000, hash:"SHA-256" }, base, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]).then(function(key){
           syncKeyCache = { pwd:pwd, id:id, key:key };
+          syncDiag.rowSuffix = id.slice(-4); syncDiagSave();
           return syncKeyCache;
         });
       });
@@ -13627,6 +13675,9 @@ function syncPushPayload(pwd, payloadObj, pushedAt, expectedUpdatedAt){
         }
         if(expectedUpdatedAt !== undefined){
           var rows = Array.isArray(r.data)? r.data : [];
+          if(rows.length && rows[0].updated_at && rows[0].updated_at !== pushedAt){
+            var ce3 = new Error("cloud-changed"); ce3.cloudChanged = true; throw ce3;
+          }
           if(!rows.length){
             var ce2 = new Error("cloud-changed");
             ce2.cloudChanged = true;
@@ -13685,6 +13736,8 @@ function syncPush(pwd, expectedUpdatedAt){
       }
       throw err;
     }).then(function(res){
+      syncDiag.cloudVideos = syncUniqueVideoCount(payload.snapshot.myVideos);
+      syncDiag.lastError = ""; syncDiagSave();
       syncLastPushOkAt = Date.now();
       syncLastOkAt = Date.now();
       syncLastPushedVocab = { at: pushedSnapshotAt, keys: pushedVocabKeys };
@@ -13722,6 +13775,8 @@ function syncApplyRow(row, pwd){
     var obj = null;
     try{ obj = JSON.parse(text); }catch(e){}
     if(!obj || !obj.snapshot) throw new Error("decrypt");
+    syncDiag.cloudVideos = syncUniqueVideoCount(obj.snapshot.myVideos);
+    syncDiag.lastError = ""; syncDiagSave();
     syncApplying = true;
     var mergeRes, seededRescue = false;
     try{
@@ -13900,6 +13955,7 @@ function syncNow(attempt, force){
       else scheduleSyncPush();
       return false;
     }
+    syncDiag.lastError = syncFailReason(e); syncDiagSave();
     syncSetStatus("failed", syncFailReason(e));
     return false;
   });
@@ -13927,7 +13983,7 @@ $("syncNowBtn").addEventListener("click", function(){
   syncNow(0, true);
 });
 window.addEventListener("online", function(){
-  if(syncEnabled()) syncNow();
+  if(syncEnabled()) syncNow(0, true);
 });
 var syncLastFocusPull = 0;
 function syncPullOnReturn(){
@@ -13935,7 +13991,12 @@ function syncPullOnReturn(){
   var now = Date.now();
   if(now - syncLastFocusPull < 15000) return;
   syncLastFocusPull = now;
-  syncNow();
+  /* force: returning to the app must really pull+merge. The unchanged
+     shortcut trusted updated_at===last-synced, but last-synced is also
+     stamped by pushes/pulls that may not reflect the other device's
+     extras (133 vs 137 both claiming 已同步). Fetching the row happens
+     either way; merging it is the only proof of convergence. */
+  syncNow(0, true);
 }
 window.addEventListener("focus", syncPullOnReturn);
 document.addEventListener("visibilitychange", function(){
@@ -13983,7 +14044,7 @@ function syncInit(){
   }, 3000);
   if(syncEnabled()){
     syncSetStatus(syncLSGet(SYNC_DIRTY_KEY)==="1"? "pending" : "synced");
-    syncNow();
+    syncNow(0, true); /* boot always full-merges, never the shortcut */
   } else {
     syncSetStatus("off");
   }
