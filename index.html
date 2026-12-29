@@ -2264,6 +2264,28 @@ function dlCueEstDur(t){ return Math.min(30, Math.max(1, dlCueWordCount(t) * 0.4
    index (or -1 when its text was empty / only a timestamp), which is
    how hand-set 断句 marks survive the cleaning. */
 function dlCleanCuesInfo(cues){
+  /* fast path: cues already in clean {s,e,t} shape (the common case on
+     every merge / boot / render) skip the per-cue regex stripping —
+     re-cleaning tens of thousands of stored cues on each sync cycle
+     was a main-thread freeze (2026-12-29 page unresponsive) */
+  if(Array.isArray(cues) && cues.length){
+    var clean = true, prevS = -Infinity, sameStart = cues.length > 1;
+    for(var ci = 0; ci < cues.length; ci++){
+      var cc = cues[ci];
+      if(!cc || typeof cc !== "object" || typeof cc.s !== "number" || typeof cc.e !== "number"
+         || typeof cc.t !== "string" || !cc.t || cc.e <= cc.s || cc.s < prevS
+         || cc.t !== cc.t.trim() || /[<]|\d:\d|\s\s|\s[.!?,;:]/.test(cc.t)
+         || /^[\s\-\u2013\u2014|:]+/.test(cc.t) || /[\s\-\u2013\u2014|]+$/.test(cc.t)){
+        clean = false; break;
+      }
+      if(cc.s !== cues[0].s) sameStart = false;
+      prevS = cc.s;
+    }
+    if(clean && !sameStart){
+      return { cues:cues.map(function(c){ return { s:c.s, e:c.e, t:c.t }; }),
+               estimated:false, map:cues.map(function(_, i){ return i; }) };
+    }
+  }
   var items = [], map = [];
   (Array.isArray(cues) ? cues : []).forEach(function(c, oldIdx){
     map[oldIdx] = -1;
@@ -2370,7 +2392,13 @@ function pluginCleanSegments(segs){
 function pluginCleanEntry(ytId, entry){
   if(!ytId || typeof ytId !== "string" || !entry || typeof entry !== "object") return null;
   var info = dlCleanCuesInfo(entry.segments);
-  var segs = pluginCleanSegments(entry.segments);
+  var segs = [], seenSeg = {};
+  info.cues.forEach(function(c){
+    var key = c.s + "|" + c.e + "|" + c.t;
+    if(seenSeg[key]) return;
+    seenSeg[key] = 1;
+    segs.push(c);
+  });
   if(!segs.length) return null;
   return { ytId:ytId, segments:segs,
     updatedAt:(entry.updatedAt != null && pluginCapTime(entry.updatedAt)) ? entry.updatedAt : 0,
@@ -2412,11 +2440,17 @@ function pluginMergeCaptions(map){
   });
   return changed;
 }
+var pluginLocalCapsCache = { raw:null, map:{} };
 function pluginLocalCaptions(){
   try{
     var raw = localStorage.getItem(PLUGIN_CAP_KEY);
-    if(!raw) return {};
-    return pluginCleanMap(JSON.parse(raw));
+    if(!raw){ pluginLocalCapsCache = { raw:null, map:{} }; return {}; }
+    /* renderVidFilters + renderVidList each called this, re-parsing and
+       re-cleaning megabytes of captions twice per render */
+    if(raw === pluginLocalCapsCache.raw) return pluginLocalCapsCache.map;
+    var map = pluginCleanMap(JSON.parse(raw));
+    pluginLocalCapsCache = { raw:raw, map:map };
+    return map;
   }catch(e){ return {}; }
 }
 /* the plugin captions for one YouTube id: state.pluginCaptions first
@@ -2747,9 +2781,15 @@ function updateSaveStatus(){
   var d=new Date();
   el.textContent = "进度会自动保存在这台电脑的浏览器里，关掉页面再打开会接着上次继续 · 刚刚已保存 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0");
 }
+var lastSaveCmp = null, lastNotedCmp = null;
 function saveProgress(localOnly){
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(stateSnapshot())); }
-  catch(e){ storageOK=false; }
+  var str = JSON.stringify(stateSnapshot());
+  var cmp = str.replace(/"savedAt":"[^"]*"/, '"savedAt":""');
+  if(cmp !== lastSaveCmp){
+    lastSaveCmp = cmp;
+    try{ localStorage.setItem(STORAGE_KEY, str); }
+    catch(e){ storageOK=false; lastSaveCmp = null; }
+  }
   updateSaveStatus();
   /* cloud sync hook (defined near the end of this script): notices real
      content changes and schedules a debounced upload; a no-op until the
@@ -2761,7 +2801,10 @@ function saveProgress(localOnly){
      that ends the stretch is a normal save and uploads everything;
      the periodic cloud pull also merges and pushes back any
      difference, so nothing waits on the ticker to sync. */
-  if(!localOnly && typeof syncNoteLocalChange==="function") syncNoteLocalChange();
+  if(!localOnly && cmp !== lastNotedCmp && typeof syncNoteLocalChange==="function"){
+    if(typeof syncBooted!=="undefined" && syncBooted && !(typeof syncApplying!=="undefined" && syncApplying)) lastNotedCmp = cmp;
+    syncNoteLocalChange(cmp);
+  }
 }
 /* ---- merge tombstones (see state.deleted / state.revived) ---- */
 function markDeleted(key){
@@ -2809,6 +2852,7 @@ window.addEventListener("storage", function(ev){
     return;
   }
   if(ev.key !== STORAGE_KEY || !ev.newValue) return;
+  lastSaveCmp = null; lastNotedCmp = null; /* another tab overwrote localStorage: our next save must really write */
   var d = null;
   try{ d = JSON.parse(ev.newValue); }catch(e){ return; }
   if(!d || typeof d !== "object") return;
@@ -8279,15 +8323,67 @@ function canonJSON(v){
    union merges legitimately reorder lists, and that alone must not
    count as "changed" or two devices would push at each other forever */
 function canonMerge(v){
-  if(v === null || typeof v !== "object") return JSON.stringify(v);
-  if(Array.isArray(v)){
-    var items = v.map(canonMerge);
-    if(v.length && v.every(function(x){ return x && typeof x === "object"; })) items.sort();
-    return "[" + items.join(",") + "]";
+  /* fingerprint, not a canonical string: building/sorting megabyte
+     canon strings of every caption cue, three times per merge, froze
+     the page (2026-12-29 unresponsive). Two independent rolling
+     hashes + node/string counts; equality is all callers need.
+     Arrays of objects compare order-insensitively up to 200 items
+     (union merges reorder lists); longer arrays (caption cues) keep
+     order, which is semantic there anyway. */
+  var h1 = 5381, h2 = 0, nodes = 0, chars = 0;
+  function mix(str){
+    chars += str.length;
+    for(var i = 0; i < str.length; i++){
+      var c = str.charCodeAt(i);
+      h1 = ((h1 << 5) + h1 + c) | 0;
+      h2 = (h2 * 31 + c) | 0;
+    }
   }
-  return "{" + Object.keys(v).sort().filter(function(k){ return v[k] !== undefined; }).map(function(k){
-    return JSON.stringify(k) + ":" + canonMerge(v[k]);
-  }).join(",") + "}";
+  function walk(x){
+    nodes++;
+    if(x === null || typeof x !== "object"){ mix(JSON.stringify(x) + ";"); return; }
+    if(Array.isArray(x) && x.length > 200){
+      /* native stringify beats per-node walking by ~10x at cue scale;
+         order is semantic in these arrays anyway */
+      nodes += x.length;
+      mix(JSON.stringify(x));
+      return;
+    }
+    if(Array.isArray(x)){
+      mix("[");
+      if(x.length && x.length <= 200 && x.every(function(y){ return y && typeof y === "object"; })){
+        var fps = x.map(function(y){
+          var s1 = h1, s2 = h2, sn = nodes, sc = chars;
+          h1 = 5381; h2 = 0; nodes = 0; chars = 0;
+          walk(y);
+          var fp = h1 + ":" + h2 + ":" + nodes + ":" + chars;
+          h1 = s1; h2 = s2; nodes = sn; chars = sc;
+          return fp;
+        }).sort();
+        fps.forEach(function(fp){ mix(fp + ","); });
+        nodes += x.length;
+      } else {
+        x.forEach(walk);
+      }
+      mix("]");
+      return;
+    }
+    var xkeys = Object.keys(x);
+    if(xkeys.length > 200){
+      nodes += xkeys.length;
+      mix(JSON.stringify(x));
+      return;
+    }
+    mix("{");
+    xkeys.sort().forEach(function(k){
+      if(x[k] === undefined) return;
+      mix(JSON.stringify(k) + ":");
+      walk(x[k]);
+    });
+    mix("}");
+  }
+  walk(v);
+  return h1 + ":" + h2 + ":" + nodes + ":" + chars;
 }
 function mgClone(v){ try{ return JSON.parse(JSON.stringify(v)); }catch(e){ return v; } }
 function mgObj(v){ return (v && typeof v === "object" && !Array.isArray(v)) ? v : {}; }
@@ -13014,12 +13110,20 @@ var syncLastPushedVideos = { at:0, ids:{} }; /* same, for myVideos ids (vidSyncK
 var syncCloudVideoCount = null; /* myVideos count read back from the cloud row after a forced sync; null = not read yet */
 var syncRowTag = "";            /* last 4 chars of the cloud row id: same on both devices = same sync password/row */
 var syncForceQueued = false;    /* a manual 立即同步 arrived while a sync was running: run it right after */
-var SYNC_UI_VER = "2026-12-29d"; /* shown on the video board so both devices can confirm they run the same build */
+var SYNC_UI_VER = "2026-12-29e";
+var syncRetryAfter = 0, syncFailStreak = 0, syncRetryTimer = null;
+function syncYield(){ return new Promise(function(res){ setTimeout(res, 0); }); }
+function syncNoteSuccess(){ syncFailStreak = 0; syncRetryAfter = 0; } /* shown on the video board so both devices can confirm they run the same build */
 
 function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
 function syncGetPwd(){ return syncLSGet(SYNC_PWD_KEY) || ""; }
 function syncEnabled(){ return syncLSGet(SYNC_ON_KEY)==="1" && !!syncGetPwd(); }
+function syncHashOfString(s){
+  var h1 = 5381, h2 = 0;
+  for(var i=0;i<s.length;i++){ var c = s.charCodeAt(i); h1 = ((h1<<5)+h1+c)|0; h2 = (h2*31+c)|0; }
+  return s.length+":"+h1+":"+h2;
+}
 function syncSnapshotHash(){
   /* savedAt is a fresh timestamp on EVERY stateSnapshot() call, so it
      must not feed the content hash: with it included, two hashes of
@@ -13030,16 +13134,14 @@ function syncSnapshotHash(){
      有改动待同步…). Blank it out before stringifying. */
   var snap = stateSnapshot();
   snap.savedAt = "";
-  var s = JSON.stringify(snap);
-  var h1 = 5381, h2 = 0;
-  for(var i=0;i<s.length;i++){ var c = s.charCodeAt(i); h1 = ((h1<<5)+h1+c)|0; h2 = (h2*31+c)|0; }
-  return s.length+":"+h1+":"+h2;
+  return syncHashOfString(JSON.stringify(snap));
 }
 /* called from saveProgress on every save: only a real content change
    (hash differs) counts as a local modification */
-function syncNoteLocalChange(){
+function syncNoteLocalChange(preStr){
   if(!syncBooted || syncApplying) return;
-  var h = syncSnapshotHash();
+  if(!syncEnabled()){ syncMarkDirty(); return; } /* no whole-snapshot hash while sync is off; dirty flag carries it to first sync */
+  var h = (typeof preStr === "string") ? syncHashOfString(preStr) : syncSnapshotHash();
   if(h===syncLastHash) return;
   syncLastHash = h;
   syncMarkDirty();
@@ -13292,7 +13394,7 @@ function renderSyncUI(){
    the timing, is what makes the two writers safe. No row yet:
    insert-only POST; a 409 means someone created it first. */
 function syncPushPayload(pwd, payloadObj, pushedAt, expectedUpdatedAt){
-  return syncEncrypt(pwd, JSON.stringify(payloadObj)).then(function(enc){
+  return syncYield().then(function(){ return syncEncrypt(pwd, JSON.stringify(payloadObj)); }).then(function(enc){
     return syncDerive(pwd).then(function(d){
       var req;
       if(expectedUpdatedAt === undefined){
@@ -13350,7 +13452,7 @@ function syncPush(pwd, expectedUpdatedAt){
   }
   var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer;
   var photosUnreadable = false;
-  return collectWordPhotos().then(function(photos){
+  return syncYield().then(function(){ return collectWordPhotos(); }).then(function(photos){
     Object.keys(photos).forEach(function(k){ if(isDeletedKey("photo:"+k)) delete photos[k]; });
     var payload = { v:1, snapshot: stateSnapshot(), photos: photos, exportedAt: pushedAt };
     return payload;
@@ -13468,7 +13570,9 @@ function syncApplyRow(row, pwd){
         });
       }).catch(function(){ return false; });
     }
-    return photoStep.then(function(extraPhotos){
+    return photoStep.then(function(x){
+      return syncYield().then(function(){ return x; });
+    }).then(function(extraPhotos){
       var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName||"");
       var playing = (typeof DL!=="undefined" && DL.open) || (typeof VP!=="undefined" && VP.open);
       if(!playing){
@@ -13542,6 +13646,15 @@ function syncReadCloudCount(pwd){
 }
 function syncNow(attempt, force){
   if(!syncEnabled()) return Promise.resolve(false);
+  /* after a timeout/5xx failure each fetch already retried 4x30s;
+     auto cycles (poll/focus/debounce) must back off instead of
+     saturating the main thread back-to-back. Manual 立即同步 bypasses. */
+  if(!force && Date.now() < syncRetryAfter){
+    if(!syncRetryTimer) syncRetryTimer = setTimeout(function(){
+      syncRetryTimer = null; syncNow();
+    }, syncRetryAfter - Date.now() + 50);
+    return Promise.resolve(false);
+  }
   if(syncBusy){
     /* a sync is still running (photos make it slow): retry shortly
        instead of dropping this one; a manual force must not be
@@ -13562,7 +13675,7 @@ function syncNow(attempt, force){
      the timestamp shortcut below declared success without pulling,
      merging or reading back, so divergence was invisible. */
   function finishVerified(){
-    if(!force){ syncBusy = false; return true; }
+    if(!force){ syncBusy = false; syncNoteSuccess(); return true; }
     return syncReadCloudCount(pwd).then(function(cloudN){
       syncCloudVideoCount = cloudN;
       var localN = (state.myVideos || []).length;
@@ -13571,13 +13684,14 @@ function syncNow(attempt, force){
         var n = (attempt || 0) + 1;
         if(n <= 3){
           syncSetStatus("pending");
-          setTimeout(function(){ syncNow(n, true); }, 600 * n);
+          setTimeout(function(){ syncNow(n, true); }, 2000 * n);
         } else {
           syncLSSet(SYNC_DIRTY_KEY, "1");
           syncSetStatus("failed", "本机 " + localN + " 个、云端 " + cloudN + " 个仍不一致——确认两台同步标识相同、都关旧标签页刷新到同一版本后再点立即同步");
         }
         return false;
       }
+      syncNoteSuccess();
       if(syncStatusKind !== "partial") syncSetStatus("synced");
       else renderSyncUI();
       return true;
@@ -13612,6 +13726,7 @@ function syncNow(attempt, force){
     return probeStep.then(function(probe){
       if(probe === "unchanged"){
         syncBusy = false;
+        syncNoteSuccess();
         syncSetStatus("synced");
         return true;
       }
@@ -13629,6 +13744,7 @@ function syncNow(attempt, force){
         /* cloud copy is exactly the one last synced here and nothing
            local is waiting: nothing to merge, nothing to push */
         syncBusy = false;
+        syncNoteSuccess();
         syncSetStatus("synced");
         return true;
       }
@@ -13659,6 +13775,7 @@ function syncNow(attempt, force){
         syncLSSet(SYNC_DIRTY_KEY, "0");
         if(force) return finishVerified();
         syncBusy = false;
+        syncNoteSuccess();
         syncSetStatus("synced");
         return true;
       });
@@ -13676,9 +13793,11 @@ function syncNow(attempt, force){
       syncSetStatus("pending");
       var n = (attempt || 0) + 1;
       if(n <= 6) setTimeout(function(){ syncNow(n, force); }, 600 * n);
-      else scheduleSyncPush();
+      else { syncRetryAfter = Date.now() + 60000; scheduleSyncPush(); }
       return false;
     }
+    syncFailStreak++;
+    syncRetryAfter = Date.now() + Math.min(300000, 30000 * Math.pow(2, syncFailStreak - 1));
     syncSetStatus("failed", syncFailReason(e));
     return false;
   });
@@ -13743,7 +13862,7 @@ document.addEventListener("visibilitychange", function(){
    merge with the cloud copy before anything is uploaded. Runs after
    the initial render; never blocks local use. */
 function syncInit(){
-  syncLastHash = syncSnapshotHash();
+  syncLastHash = syncEnabled() ? syncSnapshotHash() : "";
   syncBooted = true;
   /* captions the plugin left in baby-plugin-captions-v1 while the
      page was closed: fold them into state now, so this boot's sync
@@ -13767,7 +13886,8 @@ function syncInit(){
   if(typeof mgDedupeMyVideos === "function" && mgDedupeMyVideos()) saveProgress();
   if(syncEnabled()){
     syncSetStatus(syncLSGet(SYNC_DIRTY_KEY)==="1"? "pending" : "synced");
-    syncNow();
+    /* let the page paint and answer taps first; boot sync is heavy */
+    setTimeout(function(){ syncNow(); }, 1200);
   } else {
     syncSetStatus("off");
   }
