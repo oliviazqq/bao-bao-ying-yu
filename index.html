@@ -2561,6 +2561,15 @@ function ensureReadDefaults(){
     if(!v.deepMarkAt) delete v.deepMarkAt;
     v.updatedAt = Math.max(0, +v.updatedAt || 0);
     if(!v.updatedAt) delete v.updatedAt;
+    /* direct-play resume point (seconds) + when it was saved: the
+       newer resumeAt wins on merge, so re-entering a video on either
+       device continues where she left off instead of restarting */
+    v.resumeSec = Math.max(0, +v.resumeSec || 0);
+    v.resumeAt = Math.max(0, +v.resumeAt || 0);
+    v.durSec = Math.max(0, +v.durSec || 0);
+    if(!v.resumeSec) delete v.resumeSec;
+    if(!v.resumeAt) delete v.resumeAt;
+    if(!v.durSec) delete v.durSec;
   });
   /* same YouTube video added on both devices = two local ids: fold
      to one record here too, so the count on this device is already
@@ -4707,7 +4716,7 @@ function renderVidSyncLine(){
       toast("云同步未开启——去总看板输入同步密码开启，两台输同一个");
       return;
     }
-    if(typeof syncNow === "function") syncNow();
+    if(typeof syncNow === "function") syncNow(0, true);
   });
 }
 /* Leaving the board destroys the episode players, so a video never keeps
@@ -5561,6 +5570,9 @@ function vidCardHTML(v, localCaps){
     + '<div data-vidlearnrow="'+v.id+'">'+vidLearnRowInner(v)+'</div>';
   if(vidWatchTotal(v) > 0){
     html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">这个视频今日学习 '+fmtDlTotal(vidWatchToday(v))+' · 累计学习 '+fmtDlTotal(vidWatchTotal(v))+'</div>';
+  }
+  if((+v.resumeSec || 0) > 5){
+    html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">上次看到 '+fmtClock(v.resumeSec)+'，点播放从这里接着看</div>';
   }
   var dst = (state.vidStudy||{})[v.id];
   if(dst && (dst.doneCount>0 || dst.pos>0 || dst.passes>0 || (dst.totalSec||0)>0)){
@@ -7177,6 +7189,8 @@ function dlPlaySentence(isLoop){
   }
   DL.pendingPlay = false;
   dlSeekSentenceStart();
+  var rv = vidById(DL.vidId);
+  if(rv){ rv.resumeSec = Math.max(0, cur.s || 0); rv.resumeAt = Date.now(); if(!rv.resumeSec) delete rv.resumeSec; }
   dlBumpPlayCount();
 }
 /* the player reports PLAYING: re-arm the sentence watcher no matter
@@ -7572,7 +7586,42 @@ $("dlSegPunct").addEventListener("click", dlSegByPunct);
      preference as 精听）: picture subtitles covered, the readable
      current sentence below. */
 var VP = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
-  sentences:null, idx:-1, capState:"loading", capNote:"", syncTick:null, statsKey:"" };
+  sentences:null, idx:-1, capState:"loading", capNote:"", syncTick:null, statsKey:"",
+  resumeSec:0, lastResumeSave:0 };
+/* resume point: saved on the video item itself (resumeSec/resumeAt,
+   merged newer-wins) every few seconds while playing, on pause and
+   on leaving the panel — re-entering used to always restart at 0
+   because nothing ever stored the playhead. Periodic saves are
+   localOnly (no sync churn mid-playback); pause/leave saves are
+   normal saves so the other device resumes at the same place. */
+function vpSaveResume(ended){
+  if(!VP.vidId) return;
+  var v = vidById(VP.vidId);
+  if(!v) return;
+  var t = 0, dur = 0;
+  if(VP.player && VP.playerReady){
+    try{ t = +VP.player.getCurrentTime() || 0; }catch(e){}
+    try{ dur = +VP.player.getDuration() || 0; }catch(e){}
+  }
+  if(dur > 0) v.durSec = Math.round(dur);
+  if(ended || (dur > 0 && t >= dur - 2)) t = 0;
+  if(t > 0 || ended){
+    if(t > 0) v.resumeSec = Math.round(t * 10) / 10; else delete v.resumeSec;
+    v.resumeAt = Date.now();
+    VP.resumeSec = t;
+  }
+}
+function vpResumeTarget(){
+  var v = vidById(VP.vidId) || VP.video;
+  var t = Math.max(0, +(v && v.resumeSec) || 0);
+  var dur = Math.max(0, +(v && v.durSec) || 0);
+  if(VP.player && VP.playerReady){
+    try{ dur = Math.max(dur, +VP.player.getDuration() || 0); }catch(e){}
+  }
+  if(t <= 5) return 0;
+  if(dur > 0 && t >= dur - 10) return 0;
+  return t;
+}
 function vpSetStatus(html){ var el = $("vpStatus"); if(el) el.innerHTML = html; }
 function vpRenderStats(){
   var el = $("vpStats");
@@ -7741,12 +7790,13 @@ function openVidPlay(id){
   timerAutoStart("video", "直接播放《"+v.title+"》"); /* she tapped play to study this video; pausing to read the sentence / tap words still counts */
   VP.player = null; VP.playerReady = false; VP.mountTries = 0;
   VP.sentences = null; VP.idx = -1; VP.capState = "loading"; VP.capNote = ""; VP.statsKey = "";
+  VP.resumeSec = Math.max(0, +v.resumeSec || 0); VP.lastResumeSave = 0;
   vocabResetDlLookup();
   dlVocab.surface = "watch";
   ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
   $("vpView").style.display = "";
   $("vpTitle").textContent = v.title;
-  vpSetStatus("正在准备播放器…");
+  vpSetStatus(VP.resumeSec > 5 ? "正在准备播放器，上次看到 " + fmtClock(VP.resumeSec) + "，会从那里接着播…" : "正在准备播放器…");
   $("vpWrap").innerHTML = '<div class="dlslot" id="vpYtSlot" data-video-id="' + v.vid + '"></div><div class="dlmask" id="vpMask" aria-hidden="true"></div>';
   dlApplyMask();
   vpRenderStats();
@@ -7756,6 +7806,11 @@ function openVidPlay(id){
     if(!VP.open){ clearInterval(VP.syncTick); VP.syncTick = null; return; }
     vpSyncSub(false);
     vpRenderStats();
+    if(VP.playerReady && vidPlaying[VP.vidId] && Date.now() - VP.lastResumeSave >= 5000){
+      VP.lastResumeSave = Date.now();
+      vpSaveResume(false);
+      saveProgress(true); /* local only: no sync upload every 5s */
+    }
   }, 250);
   if(ytApiState === "failed") ytApiState = "idle";
   ensureYTApi(); vpMountPlayer();
@@ -7787,6 +7842,12 @@ function vpMountPlayer(){
           return;
         }
         VP.player = ev.target; VP.playerReady = true;
+        /* continue where she left off, not from 0 */
+        var resumeAt = vpResumeTarget();
+        if(resumeAt > 0){
+          try{ ev.target.seekTo(resumeAt, true); }catch(e){}
+          vpSetStatus("已从上次看到的 " + fmtClock(resumeAt) + " 接着播。想从头看，拖进度条回开头就行。");
+        }
         /* the panel only opens because she tapped play: start right away */
         try{ ev.target.playVideo(); }catch(e){}
         vpSyncSub(true);
@@ -7798,7 +7859,9 @@ function vpMountPlayer(){
         if(!window.YT || !VP.open || VP.vidId !== mountVidId) return;
         if(ev.data === YT.PlayerState.PLAYING){ vidPlaying[VP.vidId] = true; }
         else { delete vidPlaying[VP.vidId]; }
+        if(ev.data === YT.PlayerState.PAUSED){ vpSaveResume(false); saveProgress(); }
         if(ev.data === YT.PlayerState.ENDED){
+          vpSaveResume(true); saveProgress();
           bumpVid(VP.vidId, 1);
           var v = vidById(VP.vidId);
           toast("《" + (v ? v.title : "视频") + "》看完啦，已自动记 1 遍（共 " + (v ? v.plays : 0) + " 遍）");
@@ -7828,6 +7891,7 @@ function vpTeardown(){
     if(pv) pv.style.display = "none";
     return;
   }
+  vpSaveResume(false); /* capture the playhead before the player dies */
   VP.open = false;
   timerAutoStop("video"); /* settle the direct-play stretch on the way out */
   clearInterval(VP.syncTick); VP.syncTick = null;
@@ -8242,7 +8306,7 @@ function syncKickNow(isPushed, onDone){
   (function tryOnce(){
     waitIdle(function(){
       attempt++;
-      syncNow().then(function(){
+      syncNow(0, true).then(function(){
         /* syncNow may have handed off to a scheduled retry (cloud
            changed under it): wait for that to settle before judging */
         waitIdle(function(){
@@ -8250,7 +8314,8 @@ function syncKickNow(isPushed, onDone){
           try{ pushed = !!(isPushed && isPushed(startedAt)); }catch(e){}
           var clean = false;
           try{ clean = localStorage.getItem("baby-english-sync-dirty") !== "1"; }catch(e){}
-          if(pushed || clean){ finish(true, "synced"); return; }
+          var okAfter = (typeof syncLastOkAt !== "undefined" && syncLastOkAt >= startedAt - 1000);
+          if(pushed || (clean && okAfter)){ finish(true, "synced"); return; }
           if(attempt < 6 && Date.now() - startedAt < 120000){ setTimeout(tryOnce, 1200); return; }
           finish(false, "failed");
         });
@@ -8826,6 +8891,13 @@ function mgDedupeMyVideos(){
         else delete keep.deepMark;
         keep.deepMarkAt = mgNum(v.deepMarkAt);
       }
+      if(mgNum(v.resumeAt) > mgNum(keep.resumeAt)){
+        keep.resumeSec = mgNum(v.resumeSec);
+        keep.resumeAt = mgNum(v.resumeAt);
+        if(!keep.resumeSec) delete keep.resumeSec;
+      }
+      keep.durSec = Math.max(mgNum(keep.durSec), mgNum(v.durSec)) || keep.durSec;
+      if(!keep.durSec) delete keep.durSec;
       /* 精听 progress / captions keyed by the dropped id move over;
          when both sides have some, keep the further-along record */
       if(state.vidStudy && state.vidStudy[v.id]){
@@ -9028,6 +9100,13 @@ function progressMergeFrom(srcSnap){
       else delete cur.deepMark;
       cur.deepMarkAt = mgNum(v.deepMarkAt);
     }
+    if(mgNum(v.resumeAt) > mgNum(cur.resumeAt)){
+      cur.resumeSec = mgNum(v.resumeSec);
+      cur.resumeAt = mgNum(v.resumeAt);
+      if(!cur.resumeSec) delete cur.resumeSec;
+    }
+    cur.durSec = Math.max(mgNum(cur.durSec), mgNum(v.durSec)) || cur.durSec;
+    if(!cur.durSec) delete cur.durSec;
   });
 
   /* vocabulary + 精听： the merges that already existed */
@@ -13214,6 +13293,7 @@ var syncLastRunAt = 0;         /* when syncNow last started (periodic pull throt
 var syncLastPushOkAt = 0;      /* when a push last landed in the cloud */
 var syncLastPushedVocab = { at:0, keys:{} }; /* vocab keys in the last landed push + when its snapshot was taken (vocabSyncKick confirmation: a push that started before the word existed must not confirm it) */
 var syncLastPushedVideos = { at:0, ids:{} }; /* same, for myVideos ids (vidSyncKick confirmation) */
+var syncLastOkAt = 0;         /* when a sync last completed (push or verified pull) */
 
 function syncLSGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function syncLSSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
@@ -13256,9 +13336,13 @@ function syncNoteLocalChange(){
     if(h === syncLastHash){
       if(syncLSGet(SYNC_DIRTY_KEY) === "1") syncLSSet(SYNC_DIRTY_KEY, "0");
       if(syncStatusKind === "pending") syncSetStatus("synced");
-    } else {
-      syncLastHash = h;
     }
+    /* a real change must NOT update syncLastHash here: that hash is
+       "content as of last landed sync", and scheduleSyncPush compares
+       against it to decide whether to upload. Updating it on change
+       made the 3s push see hash===lastHash, clear dirty and skip the
+       upload entirely — edits (incl. added videos) then never left
+       the device while status said 已同步, so counts diverged. */
   }, 1200);
 }
 function syncNotePhotoChange(){
@@ -13388,9 +13472,10 @@ function syncFetch(path, opts){
   var headers = { "apikey": SYNC_KEY, "Authorization": "Bearer "+SYNC_KEY };
   if(opts.body!==undefined) headers["Content-Type"] = "application/json";
   if(opts.prefer) headers["Prefer"] = opts.prefer;
-  var ctrl = ("AbortController" in window)? new AbortController() : null;
-  var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, 15000) : null;
   var method = opts.method || "GET";
+  var attemptN = opts._attempt || 0;
+  var ctrl = ("AbortController" in window)? new AbortController() : null;
+  var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, 20000) : null;
   return window.fetch(SYNC_URL+path, {
     method: method, headers: headers,
     /* a cached GET here is a stale cloud row: syncNow compared it
@@ -13405,10 +13490,22 @@ function syncFetch(path, opts){
       if(timer) clearTimeout(timer);
       var data = null; try{ data = t? JSON.parse(t) : null; }catch(e){}
       if(res.status>=400){ try{ console.warn("[sync] cloud HTTP "+res.status+": "+String(t).slice(0,500)); }catch(e2){} }
+      /* transient cloud 5xx (the plugin saw 500s on whole-row pulls):
+         retry with backoff; CAS writes are safe to retry — if the
+         first write actually landed, the retry matches zero rows and
+         syncNow re-merges instead of overwriting */
+      if(res.status >= 500 && attemptN < 2){
+        return new Promise(function(res2){ setTimeout(res2, 700 * (attemptN + 1)); })
+          .then(function(){ opts._attempt = attemptN + 1; return syncFetch(path, opts); });
+      }
       return { status: res.status, data: data };
     });
   }, function(e){
     if(timer) clearTimeout(timer);
+    if(attemptN < 2){
+      return new Promise(function(res2){ setTimeout(res2, 700 * (attemptN + 1)); })
+        .then(function(){ opts._attempt = attemptN + 1; return syncFetch(path, opts); });
+    }
     throw new Error(e && e.name==="AbortError"? "timeout" : "network");
   });
 }
@@ -13581,13 +13678,15 @@ function syncPush(pwd, expectedUpdatedAt){
          base64 data URL, then the whole payload is base64'd again
          by encryption). Retry once without photos so the progress
          itself still syncs, and report the omission honestly. */
-      if(photoCount>0 && err && err.httpStatus>=400 && err.httpStatus<500){
+      if(photoCount>0 && err && !err.cloudChanged &&
+         (err.httpStatus>=400 || err.message==="timeout" || err.message==="network")){
         var slim = { v:1, snapshot: payload.snapshot, photos: {}, photosOmitted: photoCount, exportedAt: pushedAt };
         return syncPushPayload(pwd, slim, pushedAt, expectedUpdatedAt).then(function(){ return { photosDropped: true }; });
       }
       throw err;
     }).then(function(res){
       syncLastPushOkAt = Date.now();
+      syncLastOkAt = Date.now();
       syncLastPushedVocab = { at: pushedSnapshotAt, keys: pushedVocabKeys };
       syncLastPushedVideos = { at: pushedSnapshotAt, ids: pushedVideoIds };
       syncLSSet(SYNC_LAST_KEY, pushedAt);
@@ -13639,7 +13738,10 @@ function syncApplyRow(row, pwd){
       if(seedVocabRescueV2().length) seededRescue = true;
       review.forDate = "";
       saveProgress();
-      syncLastHash = syncSnapshotHash();
+      /* syncLastHash is set by the caller only when no push-back is
+         needed (or by syncPush when the push lands): claiming it
+         here let a failed push-back look synced and the merged
+         extras never reached the cloud */
     } finally {
       /* a throw here used to leave syncApplying stuck true, after
          which no local change ever marked itself dirty again and
@@ -13710,7 +13812,11 @@ function syncApplyRow(row, pwd){
     });
   }, function(){ throw new Error("decrypt"); });
 }
-function syncNow(attempt){
+function syncNow(attempt, force){
+  /* force=true (manual 立即同步 / sync kicks): always fetch+merge,
+     never the unchanged shortcut — if dirty was ever cleared without
+     an upload, local extras still merge and push back, so the two
+     devices converge instead of both claiming 已同步 at 133 vs 137 */
   if(!syncEnabled()) return Promise.resolve(false);
   if(syncBusy){
     /* a sync is still running (photos make it slow): retry shortly
@@ -13739,10 +13845,11 @@ function syncNow(attempt){
       if(!row){
         return syncPush(pwd, null).then(function(){ syncBusy = false; return true; });
       }
-      if(last && row.updated_at===last && !dirty){
+      if(!force && last && row.updated_at===last && !dirty){
         /* cloud copy is exactly the one last synced here and nothing
            local is waiting: nothing to merge, nothing to push */
         syncBusy = false;
+        syncLastOkAt = Date.now();
         syncSetStatus("synced");
         return true;
       }
@@ -13771,6 +13878,8 @@ function syncNow(attempt){
           return syncPush(pwd, row.updated_at).then(function(){ syncBusy = false; return true; });
         }
         syncLSSet(SYNC_DIRTY_KEY, "0");
+        syncLastHash = syncSnapshotHash();
+        syncLastOkAt = Date.now();
         syncBusy = false;
         syncSetStatus("synced");
         return true;
@@ -13787,7 +13896,7 @@ function syncNow(attempt){
          dirty flag + debounced push keep trying on their own */
       syncSetStatus("pending");
       var n = (attempt || 0) + 1;
-      if(n <= 6) setTimeout(function(){ syncNow(n); }, 600 * n);
+      if(n <= 6) setTimeout(function(){ syncNow(n, force); }, 600 * n);
       else scheduleSyncPush();
       return false;
     }
@@ -13815,7 +13924,7 @@ $("syncToggleBtn").addEventListener("click", function(){
 });
 $("syncNowBtn").addEventListener("click", function(){
   if(!syncEnabled()){ toast("先输入同步密码，点「开启同步」"); return; }
-  syncNow();
+  syncNow(0, true);
 });
 window.addEventListener("online", function(){
   if(syncEnabled()) syncNow();
