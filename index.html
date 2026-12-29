@@ -185,6 +185,8 @@
   .items.songs{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
   .songno{font-size:13px;color:var(--accent);font-weight:700}
   .vidwrap{position:relative;margin-top:10px;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9}
+  /* long lists (137 videos / 188 words): skip off-screen card rendering */
+  #vidList>.item,#vocabList>*,#animDayContent>.item,#animAllList .item,#libList>.item{content-visibility:auto;contain-intrinsic-size:auto 420px}
   .vidwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
   .vidslot{position:absolute;inset:0}
   .animslot{position:absolute;inset:0}
@@ -2264,6 +2266,29 @@ function dlCueEstDur(t){ return Math.min(30, Math.max(1, dlCueWordCount(t) * 0.4
    index (or -1 when its text was empty / only a timestamp), which is
    how hand-set 断句 marks survive the cleaning. */
 function dlCleanCuesInfo(cues){
+  /* fast path: already-clean stored cues {s,e,t} sorted by s — the
+     common case on every load/merge/render. Re-running the timestamp
+     regexes over tens of thousands of cues was a main-thread freeze
+     source; anything not provably clean falls through to full cleaning. */
+  if(Array.isArray(cues) && cues.length){
+    var clean = true, prevS = -Infinity, sameS = cues.length > 1;
+    for(var ci = 0; ci < cues.length; ci++){
+      var cc = cues[ci];
+      if(!cc || typeof cc !== "object" || typeof cc.s !== "number" || typeof cc.e !== "number"
+         || !isFinite(cc.s) || !isFinite(cc.e) || cc.e <= cc.s || cc.s < prevS
+         || typeof cc.t !== "string" || !cc.t || cc.t !== cc.t.trim()
+         || cc.t.indexOf("<") >= 0 || /\d\s*:\s*\d/.test(cc.t)
+         || /\s\s|\s[.!?,;:]/.test(cc.t)
+         || Object.keys(cc).length !== 3){ clean = false; break; }
+      if(cc.s !== cues[0].s) sameS = false;
+      prevS = cc.s;
+    }
+    if(clean && !sameS){
+      var idMap = [];
+      for(var cj = 0; cj < cues.length; cj++) idMap.push(cj);
+      return { cues:cues, estimated:false, map:idMap };
+    }
+  }
   var items = [], map = [];
   (Array.isArray(cues) ? cues : []).forEach(function(c, oldIdx){
     map[oldIdx] = -1;
@@ -2370,7 +2395,13 @@ function pluginCleanSegments(segs){
 function pluginCleanEntry(ytId, entry){
   if(!ytId || typeof ytId !== "string" || !entry || typeof entry !== "object") return null;
   var info = dlCleanCuesInfo(entry.segments);
-  var segs = pluginCleanSegments(entry.segments);
+  var segs = [], seenSeg = {};
+  info.cues.forEach(function(c){
+    var key = c.s + "|" + c.e + "|" + c.t;
+    if(seenSeg[key]) return;
+    seenSeg[key] = 1;
+    segs.push(c);
+  });
   if(!segs.length) return null;
   return { ytId:ytId, segments:segs,
     updatedAt:(entry.updatedAt != null && pluginCapTime(entry.updatedAt)) ? entry.updatedAt : 0,
@@ -2412,11 +2443,15 @@ function pluginMergeCaptions(map){
   });
   return changed;
 }
+var pluginLocalCapCache = { raw:null, map:{} };
 function pluginLocalCaptions(){
   try{
     var raw = localStorage.getItem(PLUGIN_CAP_KEY);
-    if(!raw) return {};
-    return pluginCleanMap(JSON.parse(raw));
+    if(!raw){ pluginLocalCapCache = { raw:null, map:{} }; return {}; }
+    if(raw === pluginLocalCapCache.raw) return pluginLocalCapCache.map;
+    var map = pluginCleanMap(JSON.parse(raw));
+    pluginLocalCapCache = { raw:raw, map:map };
+    return map;
   }catch(e){ return {}; }
 }
 /* the plugin captions for one YouTube id: state.pluginCaptions first
@@ -2747,10 +2782,52 @@ function updateSaveStatus(){
   var d=new Date();
   el.textContent = "进度会自动保存在这台电脑的浏览器里，关掉页面再打开会接着上次继续 · 刚刚已保存 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0");
 }
-function saveProgress(localOnly){
-  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(stateSnapshot())); }
+var saveProgressTimer = null, saveProgressIdle = null, saveProgressPendingLocalOnly = true;
+function saveProgressFlush(){
+  if(saveProgressTimer){ clearTimeout(saveProgressTimer); saveProgressTimer = null; }
+  if(saveProgressIdle && window.cancelIdleCallback){ cancelIdleCallback(saveProgressIdle); saveProgressIdle = null; }
+  try{
+    var snapOut = stateSnapshot();
+    /* content fingerprint (navigation excluded): other tabs can skip
+       the parse+merge entirely when only the board/day changed */
+    try{ snapOut._fp = (typeof mergeFingerprint === "function") ? mergeFingerprint(mergePartsOf(state)) : ""; }catch(e2){}
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapOut));
+  }
   catch(e){ storageOK=false; }
   updateSaveStatus();
+}
+function saveProgress(localOnly){
+  /* Coalesce bursts: a board click used to synchronously stringify
+     the whole multi-MB snapshot (captions included) on the click path,
+     and every other open tab then ran a full merge on the storage
+     event — clicks froze the page. The write now lands ~350ms after
+     the last save in a burst; pagehide/hidden flush it synchronously
+     (timerOnHidden), and sync reads in-memory state, so nothing is
+     lost or delayed for sync. */
+  if(!localOnly){
+    saveProgressPendingLocalOnly = false;
+    /* dirty-flag NOW (cheap): a word/video sync kick right after this
+       save must not see a clean flag and report false success while
+       the coalesced write is still pending */
+    if(typeof syncBooted !== "undefined" && syncBooted
+       && !(typeof syncApplying !== "undefined" && syncApplying)
+       && typeof syncMarkDirty === "function") syncMarkDirty();
+  }
+  if(saveProgressTimer){ clearTimeout(saveProgressTimer); saveProgressTimer = null; }
+  if(saveProgressIdle && window.cancelIdleCallback) cancelIdleCallback(saveProgressIdle);
+  var doSave = function(){
+    saveProgressTimer = null; saveProgressIdle = null;
+    var lo = saveProgressPendingLocalOnly;
+    saveProgressPendingLocalOnly = true;
+    saveProgressFlush();
+    if(!lo && typeof syncNoteLocalChange==="function") syncNoteLocalChange();
+  };
+  /* write in idle time so the multi-MB stringify never lands mid-click;
+     the 1.5s timeout still bounds how long a burst can defer it */
+  if(window.requestIdleCallback) saveProgressIdle = requestIdleCallback(doSave, { timeout:1500 });
+  else saveProgressTimer = setTimeout(doSave, 350);
+  updateSaveStatus();
+  return;
   /* cloud sync hook (defined near the end of this script): notices real
      content changes and schedules a debounced upload; a no-op until the
      sync module has booted and while sync is off. localOnly saves are
@@ -2761,7 +2838,6 @@ function saveProgress(localOnly){
      that ends the stretch is a normal save and uploads everything;
      the periodic cloud pull also merges and pushes back any
      difference, so nothing waits on the ticker to sync. */
-  if(!localOnly && typeof syncNoteLocalChange==="function") syncNoteLocalChange();
 }
 /* ---- merge tombstones (see state.deleted / state.revived) ---- */
 function markDeleted(key){
@@ -2796,8 +2872,38 @@ function isDeletedKey(key){
    union/max, so neither tab loses progress, and saving the merged
    result propagates it back. Only saves when the merge actually
    changed something, so two idle tabs never ping-pong. */
-window.addEventListener("storage", function(ev){
-  if(!ev) return;
+var storageMergePendingRaw = null, storageMergeTimer = null, storageMergeLastRaw = null;
+function scheduleStorageMerge(raw){
+  storageMergePendingRaw = raw;
+  if(storageMergeTimer) clearTimeout(storageMergeTimer);
+  /* coalesce click bursts into one merge of the latest snapshot, and
+     never merge in a background tab (old tabs were burning the CPU
+     the foreground tab needed); it runs when the tab is shown again */
+  storageMergeTimer = setTimeout(function(){
+    storageMergeTimer = null;
+    if(document.visibilityState !== "visible") return;
+    if(document.hasFocus && !document.hasFocus()) return; /* unfocused window: merge on focus */
+    var raw2 = storageMergePendingRaw;
+    storageMergePendingRaw = null;
+    if(raw2) runStorageMerge(raw2);
+  }, 1200);
+}
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState === "visible" && storageMergePendingRaw) scheduleStorageMerge(storageMergePendingRaw);
+});
+window.addEventListener("focus", function(){
+  if(storageMergePendingRaw) scheduleStorageMerge(storageMergePendingRaw);
+});
+var storageMergeLastFp = null;
+function runStorageMerge(rawValue){
+  if(rawValue === storageMergeLastRaw) return;
+  storageMergeLastRaw = rawValue;
+  var fpMatch = /"_fp":"([^"]*)"/.exec(rawValue.slice(-2000)) || /"_fp":"([^"]*)"/.exec(rawValue);
+  if(fpMatch && fpMatch[1]){
+    if(fpMatch[1] === storageMergeLastFp) return; /* navigation-only save: nothing to merge */
+    storageMergeLastFp = fpMatch[1];
+  }
+  var ev = { key: STORAGE_KEY, newValue: rawValue };
   /* the plugin grabbed captions in another tab: fold them into state
      (and the open 精听 / direct-play panel, when it is that video) */
   if(ev.key === PLUGIN_CAP_KEY){
@@ -2835,6 +2941,19 @@ window.addEventListener("storage", function(ev){
   }
   if(((typeof DL !== "undefined" && DL.open) || (typeof VP !== "undefined" && VP.open)) && typeof vocabPaintTokens === "function") vocabPaintTokens();
   if(typeof VP !== "undefined" && VP.open && typeof vpRenderStats === "function") vpRenderStats();
+}
+window.addEventListener("storage", function(ev){
+  if(!ev) return;
+  if(ev.key === PLUGIN_CAP_KEY){
+    if(typeof pluginHandleExternalCaptions === "function") pluginHandleExternalCaptions(null);
+    return;
+  }
+  if(ev.key === PLUGIN_VOCAB_KEY){
+    if(typeof pluginIngestVocab === "function") pluginIngestVocab();
+    return;
+  }
+  if(ev.key !== STORAGE_KEY || !ev.newValue) return;
+  scheduleStorageMerge(ev.newValue);
 });
 /* lock screen / switch app / close page: settle through the one timer
    entry (timerOnHidden, defined with the timer below). An AUTO stretch
@@ -8273,6 +8392,87 @@ function canonJSON(v){
 /* like canonJSON, but arrays of objects compare order-insensitively:
    union merges legitimately reorder lists, and that alone must not
    count as "changed" or two devices would push at each other forever */
+/* order-insensitive fingerprint of mergeable content, without building
+   multi-MB canonical strings three times per merge (the old canonMerge
+   string building was ~half the merge cost and froze clicks when
+   several tabs merged at once). Two independent 32-bit mixes + node
+   count make an accidental collision negligible; merge semantics are
+   unchanged, only the changed/differs comparison uses this. */
+function canonHash(v){
+  var h1 = 5381, h2 = 0, n = 0;
+  function mixStr(str){
+    for(var i = 0; i < str.length; i++){
+      var c = str.charCodeAt(i);
+      h1 = ((h1 << 5) + h1 + c) | 0;
+      h2 = (h2 * 31 + c) | 0;
+    }
+    n++;
+  }
+  function walk(x){
+    if(x === null){ mixStr("null;"); return; }
+    var tx = typeof x;
+    if(tx === "string"){ mixStr("s" + x.length + ":"); mixStr(x); mixStr(";"); return; }
+    if(tx !== "object"){ mixStr(tx.charAt(0) + x + ";"); return; }
+    if(Array.isArray(x)){
+      if(x.length && x.every(function(e){ return e && typeof e === "object"; })){
+        var s1 = 0, s2 = 0;
+        for(var i = 0; i < x.length; i++){
+          var save1 = h1, save2 = h2;
+          h1 = 5381; h2 = 0; walk(x[i]);
+          s1 = (s1 + h1) | 0; s2 = (s2 ^ h2) | 0;
+          h1 = save1; h2 = save2;
+        }
+        mixStr("A" + x.length + ":" + s1 + ":" + s2 + ";");
+      } else {
+        mixStr("[");
+        for(var j = 0; j < x.length; j++) walk(x[j]);
+        mixStr("]");
+      }
+      return;
+    }
+    /* object: order-insensitive combine of per-entry hashes (no key sort) */
+    var keys = Object.keys(x), o1 = 0, o2 = 0, cnt = 0;
+    for(var k = 0; k < keys.length; k++){
+      var key = keys[k];
+      if(x[key] === undefined) continue;
+      cnt++;
+      var sv1 = h1, sv2 = h2;
+      h1 = 5381; h2 = 0;
+      mixStr(key + ":");
+      walk(x[key]);
+      o1 = (o1 + h1) | 0; o2 = (o2 ^ h2) | 0;
+      h1 = sv1; h2 = sv2;
+    }
+    mixStr("O" + cnt + ":" + o1 + ":" + o2 + ";");
+  }
+  walk(v);
+  return h1 + ":" + h2 + ":" + n;
+}
+/* fingerprint for progressMergeFrom's changed/differs checks: caption
+   bulk (tens of thousands of cues) is summarized per video instead of
+   hashed cue by cue — updatedAt/length/first+last cue catch every real
+   capture change, and hashing all cue text three times per merge was
+   itself a freeze source. Everything else is hashed in full. */
+function mergeFingerprint(parts){
+  var copy = {};
+  Object.keys(parts).forEach(function(k){ copy[k] = parts[k]; });
+  var pc = {};
+  Object.keys(mgObj(parts.pluginCaptions)).forEach(function(id){
+    var e = parts.pluginCaptions[id] || {}, segs = e.segments || [];
+    var f = segs[0] || {}, l = segs[segs.length - 1] || {};
+    pc[id] = [e.updatedAt || 0, segs.length, f.s, f.t, l.e, l.t, e.estimated ? 1 : 0].join("|");
+  });
+  copy.pluginCaptions = pc;
+  var vs = {};
+  Object.keys(mgObj(parts.vidSubs)).forEach(function(id){
+    var e = parts.vidSubs[id] || {}, list = e.list || [];
+    var f = list[0] || {}, l = list[list.length - 1] || {};
+    vs[id] = [e.segAt || e.at || "", list.length, (e.raw || []).length, (e.frags || []).length,
+      (e.marks || []).join(","), f.s, f.t, l.e, l.t, e.src || "", e.estimated ? 1 : 0].join("|");
+  });
+  copy.vidSubs = vs;
+  return canonHash(copy);
+}
 function canonMerge(v){
   if(v === null || typeof v !== "object") return JSON.stringify(v);
   if(Array.isArray(v)){
@@ -8523,10 +8723,10 @@ function dlMergeFrom(src){
     var chosen = state.vidSubs[vid] && state.vidSubs[vid].list;
     var sMaps = { done:srec.done || {}, plays:srec.plays || {}, notes:srec.notes || {}, pos:srec.pos || 0 };
     var cMaps = { done:crec.done || {}, plays:crec.plays || {}, notes:crec.notes || {}, pos:crec.pos || 0 };
-    if(chosen && srcLists[vid] && canonJSON(srcLists[vid]) !== canonJSON(chosen)){
+    if(chosen && srcLists[vid] && canonHash(srcLists[vid]) !== canonHash(chosen)){
       sMaps = dlRemapMaps(srcLists[vid], chosen, sMaps.done, sMaps.plays, sMaps.notes, sMaps.pos);
     }
-    if(chosen && localLists[vid] && canonJSON(localLists[vid]) !== canonJSON(chosen)){
+    if(chosen && localLists[vid] && canonHash(localLists[vid]) !== canonHash(chosen)){
       cMaps = dlRemapMaps(localLists[vid], chosen, cMaps.done, cMaps.plays, cMaps.notes, cMaps.pos);
     }
     var sPasses = Math.max(0, +srec.passes || 0), cPasses = Math.max(0, +crec.passes || 0);
@@ -8659,7 +8859,12 @@ function mgDedupeMyVideos(){
   return removed;
 }
 function progressMergeFrom(srcSnap){
-  var raw = mgClone(mgObj(srcSnap));
+  /* no full clone: the incoming snapshot is freshly parsed (cloud /
+     storage / backup) and discarded after merging; cloning multi-MB
+     caption data on every merge was pure freeze time. Only a v1
+     snapshot is cloned, because fields are deleted from it below. */
+  var raw = mgObj(srcSnap);
+  if(raw.v && raw.v !== 2) raw = mgClone(raw);
   /* v1 backups predate the 4-week song sprint (indices changed): their
      song-board progress must not merge into the current schedule */
   if(raw.v && raw.v !== 2){
@@ -8669,7 +8874,7 @@ function progressMergeFrom(srcSnap){
     delete raw.plays; delete raw.todos; delete raw.songVid;
   }
   var src = mergePartsOf(raw);
-  var before = canonMerge(mergePartsOf(state));
+  var before = mergeFingerprint(mergePartsOf(state));
   var localRevived = mgObj(state.revived);
 
   /* tombstones first: every union below consults them */
@@ -8946,8 +9151,8 @@ function progressMergeFrom(srcSnap){
 
   ensureReadDefaults();
   syncMyWordLearned();
-  var after = canonMerge(mergePartsOf(state));
-  return { changed: after !== before, differsFromSrc: after !== canonMerge(src) };
+  var after = mergeFingerprint(mergePartsOf(state));
+  return { changed: after !== before, differsFromSrc: after !== mergeFingerprint(src) };
 }
 
 function updateVocabTab(){
@@ -12306,7 +12511,10 @@ function timerAutoStop(board){ return timerStop({ autoOnly:true, board:board });
 /* lock screen / switch app / close page */
 function timerOnHidden(){
   if(state.timer.running && state.timer.auto) timerStop();
-  else { bookTimerElapsed(); saveProgress(); }
+  else { bookTimerElapsed(); }
+  /* leaving/locking: the coalesced save must land NOW, not on its timer */
+  if(typeof saveProgressFlush === "function") saveProgressFlush();
+  if(typeof syncNoteLocalChange === "function") syncNoteLocalChange();
 }
 /* back in front / back on the board: an auto stretch whose study
    surface is still open resumes (review card, open book, 精听/直接播放） */
@@ -13021,6 +13229,10 @@ function syncSnapshotHash(){
      有改动待同步…). Blank it out before stringifying. */
   var snap = stateSnapshot();
   snap.savedAt = "";
+  /* board/selected-day are device-local navigation: including them
+     made every board click look like a content change and triggered
+     a full cloud merge+push seconds after each click */
+  snap.board = ""; snap.sel = {};
   var s = JSON.stringify(snap);
   var h1 = 5381, h2 = 0;
   for(var i=0;i<s.length;i++){ var c = s.charCodeAt(i); h1 = ((h1<<5)+h1+c)|0; h2 = (h2*31+c)|0; }
@@ -13028,12 +13240,26 @@ function syncSnapshotHash(){
 }
 /* called from saveProgress on every save: only a real content change
    (hash differs) counts as a local modification */
+var syncHashCheckTimer = null;
 function syncNoteLocalChange(){
   if(!syncBooted || syncApplying) return;
-  var h = syncSnapshotHash();
-  if(h===syncLastHash) return;
-  syncLastHash = h;
+  /* Mark dirty immediately (a word/video kick must never see a clean
+     flag and report false success), but do NOT hash the whole
+     multi-MB snapshot on the click path. A deferred check clears the
+     flag again when the save was navigation-only (hash unchanged). */
   syncMarkDirty();
+  if(syncHashCheckTimer) clearTimeout(syncHashCheckTimer);
+  syncHashCheckTimer = setTimeout(function(){
+    syncHashCheckTimer = null;
+    if(syncBusy) return; /* the running sync re-checks hash itself */
+    var h = syncSnapshotHash();
+    if(h === syncLastHash){
+      if(syncLSGet(SYNC_DIRTY_KEY) === "1") syncLSSet(SYNC_DIRTY_KEY, "0");
+      if(syncStatusKind === "pending") syncSetStatus("synced");
+    } else {
+      syncLastHash = h;
+    }
+  }, 1200);
 }
 function syncNotePhotoChange(){
   if(!syncBooted || syncApplying) return;
@@ -13051,7 +13277,17 @@ function syncMarkDirty(){
 function scheduleSyncPush(){
   if(!syncEnabled()) return;
   if(syncPushTimer) clearTimeout(syncPushTimer);
-  syncPushTimer = setTimeout(function(){ syncPushTimer = null; syncNow(); }, 3000);
+  syncPushTimer = setTimeout(function(){
+    syncPushTimer = null;
+    /* navigation-only dirty (board/day change): hash unchanged since
+       last sync -> clear and skip the cloud merge+push entirely */
+    if(!syncBusy && syncSnapshotHash() === syncLastHash){
+      syncLSSet(SYNC_DIRTY_KEY, "0");
+      if(syncStatusKind === "pending") syncSetStatus("synced");
+      return;
+    }
+    syncNow();
+  }, 3000);
 }
 
 /* ---- word photos as base64 (shared by backup export/import and sync) ---- */
@@ -13356,6 +13592,7 @@ function syncPush(pwd, expectedUpdatedAt){
       syncLastPushedVideos = { at: pushedSnapshotAt, ids: pushedVideoIds };
       syncLSSet(SYNC_LAST_KEY, pushedAt);
       if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart){
+        syncLastHash = hashAtStart;
         syncLSSet(SYNC_DIRTY_KEY, "0");
         syncLSSet(SYNC_MOD_KEY, pushedAt);
         if(photosUnreadable){
