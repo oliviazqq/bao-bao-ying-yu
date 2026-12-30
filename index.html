@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-29j";
+<script>window.BABY_APP_VERSION="2026-12-30a";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -210,6 +210,7 @@
   .songno{font-size:13px;color:var(--accent);font-weight:700}
   .vidwrap{position:relative;margin-top:10px;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:16/9}
   /* long lists (137 videos / 188 words): skip off-screen card rendering */
+  .vidtagchip{display:inline-block;margin:2px 4px 2px 0;padding:2px 10px;border:1px solid var(--line2);border-radius:999px;background:var(--paper);color:var(--ink2);font-size:13px;cursor:pointer}.vidtagchip.on{background:var(--accent,#b3543f);color:#fff}.vidtagpick{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.vidtagpick label{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line2);border-radius:999px;padding:3px 10px;font-size:14px}
   #vidList>.item,#vocabList>*,#animDayContent>.item,#animAllList .item,#libList>.item{content-visibility:auto;contain-intrinsic-size:auto 420px}
   .vidwrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
   .vidslot{position:absolute;inset:0}
@@ -1064,6 +1065,7 @@
       <div class="mwform vidform">
         <input type="text" id="vidUrl" placeholder="粘贴 YouTube 链接（必填）" autocomplete="off" />
         <input type="text" id="vidTitle" placeholder="标题（选填，不填自动取视频标题）" autocomplete="off" />
+        <input type="text" id="vidTagsInput" placeholder="标签（选填，多个用逗号分开）" autocomplete="off" />
         <select id="vidCat" aria-label="分类">
           <option value="parent" selected>亲子场景</option>
           <option value="daily">日常生活</option>
@@ -1078,6 +1080,8 @@
     </div>
     <div class="subtabs" id="vidFilters"></div>
     <div class="vidcatbar" id="vidCatBar"></div>
+    <div class="subtabs" id="vidTagFilters"></div>
+    <div class="vidcatbar" id="vidTagBar"></div>
     <div class="items songs" id="vidList"></div>
     <p id="vidEmpty" style="color:var(--ink2);display:none"></p>
 
@@ -1965,7 +1969,8 @@ var state = {
   animPlays:{},                           /* episode idx -> times watched (animation board) */
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other or a vidCats id (her own added category); deepMark/deepMarkAt is her manual 可精听 mark (true in, false explicitly out, absent automatic from plugin captions / cached or segmented subtitles); learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
-  vidCats:[],                             /* video study board: categories she adds herself [{id:"vc…", name, updatedAt}] — the built-ins （亲子场景 parent / 日常生活 daily / 其他 other, plus the overlapping 可精听 filter) are not stored here; a video's cat may be one of these ids. Rides the snapshot (backup + cloud sync, merged by id, rename = newer updatedAt wins); deleting one tombstones "vidCat:"+id so the other device cannot resurrect it, and its videos fall back to 其他 rather than being lost */
+  vidCats:[],
+  vidTags:[],                             /* video tags she creates [{id:"vt…",name,updatedAt}]; a video carries tagState{tagId:{on,at}} so add/remove merge per tag, newer wins; deleting a tag tombstones "vidTag:"+id */                             /* video study board: categories she adds herself [{id:"vc…", name, updatedAt}] — the built-ins （亲子场景 parent / 日常生活 daily / 其他 other, plus the overlapping 可精听 filter) are not stored here; a video's cat may be one of these ids. Rides the snapshot (backup + cloud sync, merged by id, rename = newer updatedAt wins); deleting one tombstones "vidCat:"+id so the other device cannot resurrect it, and its videos fall back to 其他 rather than being lost */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste"|"plugin", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends, estimated:true when the captions had no timestamps and s/e are word-count estimates — once marks exist, list is rebuilt from frags+marks (sentence s = first fragment s, e = last fragment e) and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   pluginCaptions:{},                      /* captions the Chrome plugin grabbed on YouTube, keyed by YouTube id: ytId -> {ytId, segments:[{s,e,t}] (seconds), updatedAt, source:"plugin"} — the plugin writes this same shape into the cloud-sync snapshot and, on this device, into localStorage baby-plugin-captions-v1 (+ a baby-plugin-captions window event). 精听 / direct play prefer these over fetching or pasting; rides the snapshot, so it backs up and cloud-syncs (merged per ytId, newer updatedAt wins, real s/e timing beats estimated) */
@@ -2203,7 +2208,7 @@ var STORAGE_KEY = "baby-english-tool-progress-v1";
 var storageOK = true;
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals, goalsAt:state.goalsAt,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidCats:state.vidCats, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, seededVocabRescueV2:state.seededVocabRescueV2, myWordsOpen:state.myWordsOpen,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidCats:state.vidCats, vidTags:state.vidTags, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, seededVocabRescueV2:state.seededVocabRescueV2, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     studySessions:state.studySessions, tlSince:state.tlSince, deleted:state.deleted, revived:state.revived,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
@@ -2561,6 +2566,17 @@ function ensureReadDefaults(){
     cleanVidCats.push({ id:cid, name:cname, updatedAt:Math.max(0, +c.updatedAt||0) });
   });
   state.vidCats = cleanVidCats;
+  if(!Array.isArray(state.vidTags)) state.vidTags=[];
+  var seenVidTag = {}, cleanVidTags = [];
+  state.vidTags.forEach(function(t){
+    if(!t || typeof t!=="object") return;
+    var tid = String(t.id||"");
+    var tname = typeof t.name==="string"? t.name.replace(/\s+/g," ").trim().slice(0,20) : "";
+    if(!/^vt[A-Za-z0-9_-]+$/.test(tid) || !tname || seenVidTag[tid]) return;
+    seenVidTag[tid] = 1;
+    cleanVidTags.push({ id:tid, name:tname, updatedAt:Math.max(0, +t.updatedAt||0) });
+  });
+  state.vidTags = cleanVidTags;
   if(!Array.isArray(state.myVideos)) state.myVideos=[];
   state.myVideos = state.myVideos.filter(function(v){ return v && typeof v==="object" && typeof v.vid==="string" && v.vid; });
   state.myVideos.forEach(function(v){
@@ -2595,6 +2611,13 @@ function ensureReadDefaults(){
     if(!v.resumeSec) delete v.resumeSec;
     if(!v.resumeAt) delete v.resumeAt;
     if(!v.durSec) delete v.durSec;
+    if(!v.tagState || typeof v.tagState!=="object" || Array.isArray(v.tagState)) v.tagState={};
+    for(var tsk in v.tagState){
+      var tsv = v.tagState[tsk];
+      if(!/^vt[A-Za-z0-9_-]+$/.test(tsk) || !tsv || typeof tsv!=="object"){ delete v.tagState[tsk]; continue; }
+      v.tagState[tsk] = { on: !!tsv.on, at: Math.max(0, +tsv.at||0) };
+    }
+    if(!Object.keys(v.tagState).length) delete v.tagState;
   });
   /* same YouTube video added on both devices = two local ids: fold
      to one record here too, so the count on this device is already
@@ -2747,6 +2770,7 @@ function applySnapshot(d){
   if(d.animTodos) state.animTodos=d.animTodos;
   if(d.myVideos) state.myVideos=d.myVideos;
   if(d.vidCats) state.vidCats=d.vidCats;
+  if(d.vidTags) state.vidTags=d.vidTags;
   if(d.vidStudy) state.vidStudy=d.vidStudy;
   if(d.vidSubs) state.vidSubs=d.vidSubs;
   if(d.pluginCaptions && typeof d.pluginCaptions==="object") state.pluginCaptions=d.pluginCaptions;
@@ -5264,7 +5288,10 @@ var vidPlayers = {}, vidPlaying = {}, vidPending = {}, vidTimers = {};
 var vidFilter = "all";   /* all | deep （可精听） | parent | daily | other | a vidCats id — view state only, not saved */
 var vidEditId = null;    /* myVideos id whose card is showing the edit form */
 var vidCatForm = null;   /* null | {mode:"add", draft} | {mode:"rename", id, draft} — the 新增/改名类别 form under the filter tabs */
-var vidCatDelAsk = false; /* the active custom category is asking 删除确认 */
+var vidCatDelAsk = false;
+var vidTagFilter = "";   /* "" = all tags | a vidTags id — ANDs with vidFilter, view state only */
+var vidTagForm = null;   /* null | {mode:"add",draft} | {mode:"rename",id,draft} */
+var vidTagDelAsk = false; /* the active custom category is asking 删除确认 */
 /* ---- categories: the three built-ins plus her own (state.vidCats) ----
    可精听 is NOT a category a video is filed under — it overlaps all of
    them (see vidIsDeep) — so it never appears in the category selects.
@@ -5299,6 +5326,118 @@ function vidCatOptionsHTML(selected){
    categories (built-ins + hers), keeping her current choice; a choice
    whose category was deleted (here or on the other device) falls
    back to 亲子场景 */
+function vidTagList(){ return Array.isArray(state.vidTags)? state.vidTags : []; }
+function vidTagById(id){ var l=vidTagList(); for(var i=0;i<l.length;i++) if(l[i].id===id) return l[i]; return null; }
+function vidTagIds(v){
+  if(!v || !v.tagState) return [];
+  return vidTagList().filter(function(t){ var e=v.tagState[t.id]; return e && e.on; }).map(function(t){ return t.id; });
+}
+function vidHasTag(v,id){ return !!(v && v.tagState && v.tagState[id] && v.tagState[id].on); }
+function vidTagEnsure(name){
+  name = String(name||"").replace(/\s+/g," ").trim().slice(0,20);
+  if(!name) return null;
+  var l=vidTagList();
+  for(var i=0;i<l.length;i++) if(l[i].name===name) return l[i];
+  var t={ id:"vt"+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36), name:name, updatedAt:Date.now() };
+  if(!Array.isArray(state.vidTags)) state.vidTags=[];
+  state.vidTags.push(t);
+  markRevived("vidTag:"+t.id);
+  return t;
+}
+function vidTagsFromText(text){
+  return String(text||"").split(/[,，、;；]/).map(function(x){ return x.trim(); }).filter(Boolean)
+    .map(function(n){ return vidTagEnsure(n); }).filter(Boolean);
+}
+function vidSetTags(v, ids){
+  var now=Date.now();
+  if(!v.tagState || typeof v.tagState!=="object") v.tagState={};
+  vidTagList().forEach(function(t){
+    var want=ids.indexOf(t.id)>=0, cur=v.tagState[t.id];
+    if(want && !(cur && cur.on)) v.tagState[t.id]={on:true,at:now};
+    else if(!want && cur && cur.on) v.tagState[t.id]={on:false,at:now};
+  });
+  if(!Object.keys(v.tagState).length) delete v.tagState;
+  v.updatedAt=now;
+}
+function renderVidTagFilters(){
+  var el=$("vidTagFilters"); if(!el) return;
+  if(vidTagFilter && !vidTagById(vidTagFilter)){ vidTagFilter=""; vidTagDelAsk=false; }
+  if(vidTagForm && vidTagForm.mode==="rename" && !vidTagById(vidTagForm.id)) vidTagForm=null;
+  var counts={};
+  (state.myVideos||[]).forEach(function(v){ vidTagIds(v).forEach(function(id){ counts[id]=(counts[id]||0)+1; }); });
+  el.innerHTML='<span style="align-self:center;color:var(--ink2);font-size:14px">标签：</span>'
+    +'<button class="subtab'+(!vidTagFilter?" on":"")+'" data-vidtagfilter="">全部标签</button>'
+    +vidTagList().map(function(t){
+      return '<button class="subtab'+(vidTagFilter===t.id?" on":"")+'" data-vidtagfilter="'+escA(t.id)+'">'+esc(t.name)+'（'+(counts[t.id]||0)+'）</button>';
+    }).join("")
+    +'<button class="subtab vidcatadd" data-vidtag-add="1">＋ 新增标签</button>';
+  renderVidTagBar();
+}
+function renderVidTagBar(){
+  var el=$("vidTagBar"); if(!el) return;
+  if(vidTagForm){
+    var renaming=vidTagForm.mode==="rename";
+    el.innerHTML='<div class="vidcatrow"><span class="vidcatnote">'+(renaming?"改标签名称":"新增标签")+'</span>'
+      +'<input type="text" id="vidTagName" maxlength="20" placeholder="比如：哄睡、绘本、Ms Alyssa" autocomplete="off" aria-label="标签名称" value="'+escA(vidTagForm.draft||"")+'" />'
+      +'<button class="mini-btn accent" data-vidtag-save="1">'+(renaming?"保存名称":"保存标签")+'</button>'
+      +'<button class="mini-btn" data-vidtag-cancel="1">取消</button>'
+      +'<span class="vidcatmsg" id="vidTagMsg"></span></div>';
+    return;
+  }
+  var t=vidTagById(vidTagFilter);
+  if(!t){ el.innerHTML=""; return; }
+  if(vidTagDelAsk){
+    var n=(state.myVideos||[]).filter(function(v){ return vidHasTag(v,t.id); }).length;
+    el.innerHTML='<div class="vidcatrow"><span class="vidcatnote">删除标签「'+esc(t.name)+'」？'+(n?"会从 "+n+" 个视频上移除，视频本身不会删。":"还没有视频用这个标签。")+'</span>'
+      +'<button class="mini-btn danger" data-vidtag-delconfirm="1">确认删除</button>'
+      +'<button class="mini-btn" data-vidtag-delcancel="1">不删了</button></div>';
+    return;
+  }
+  el.innerHTML='<div class="vidcatrow"><span class="vidcatnote">标签「'+esc(t.name)+'」</span>'
+    +'<button class="mini-btn" data-vidtag-rename="1">重命名</button>'
+    +'<button class="mini-btn" data-vidtag-delask="1">删除标签</button></div>';
+}
+function openVidTagForm(mode,id){
+  vidTagDelAsk=false;
+  vidTagForm=mode==="rename"?{mode:"rename",id:id,draft:(vidTagById(id)||{}).name||""}:{mode:"add",draft:""};
+  renderVidTagBar();
+  var inp=$("vidTagName"); if(inp){ inp.focus(); inp.select(); }
+}
+function saveVidTagForm(){
+  if(!vidTagForm) return;
+  var inp=$("vidTagName"), msg=$("vidTagMsg");
+  var name=(inp?inp.value:vidTagForm.draft||"").replace(/\s+/g," ").trim().slice(0,20);
+  if(!name){ if(msg)msg.textContent="先输入标签名称"; if(inp)inp.focus(); return; }
+  var except=vidTagForm.mode==="rename"?vidTagForm.id:"";
+  var dup=vidTagList().filter(function(t){ return t.name===name && t.id!==except; })[0];
+  if(dup){
+    if(vidTagForm.mode==="rename"){ if(msg)msg.textContent="已经有「"+name+"」这个标签了"; if(inp)inp.focus(); return; }
+    vidTagForm=null; vidTagFilter=dup.id; renderVidTagFilters(); renderVidList();
+    toast("已经有「"+name+"」这个标签了，已按它筛选"); return;
+  }
+  if(vidTagForm.mode==="rename"){
+    var t=vidTagById(vidTagForm.id); vidTagForm=null;
+    if(t){ t.name=name; t.updatedAt=Date.now(); }
+    saveProgress(); renderVidTagFilters(); renderVidList();
+    vidSyncKick(null,"标签已改名为「"+name+"」",$("vidAddMsg")); return;
+  }
+  var nt=vidTagEnsure(name); vidTagForm=null; vidTagDelAsk=false; vidTagFilter=nt.id;
+  saveProgress(); renderVidTagFilters(); renderVidList();
+  vidSyncKick(null,"已新增标签「"+name+"」· 在视频卡片「编辑标题 / 分类 / 标签」里勾选它",$("vidAddMsg"));
+}
+function deleteVidTag(id){
+  var t=vidTagById(id); if(!t) return;
+  var now=Date.now(), removed=0;
+  (state.myVideos||[]).forEach(function(v){
+    if(vidHasTag(v,id)){ v.tagState[id]={on:false,at:now}; removed++; }
+  });
+  state.vidTags=vidTagList().filter(function(x){ return x.id!==id; });
+  markDeleted("vidTag:"+id);
+  vidTagDelAsk=false; vidTagForm=null;
+  if(vidTagFilter===id) vidTagFilter="";
+  saveProgress(); renderVidTagFilters(); renderVidList();
+  vidSyncKick(null,"已删除标签「"+t.name+"」"+(removed?"，已从 "+removed+" 个视频移除":""),$("vidAddMsg"));
+}
 function renderVidCatSelect(){
   var sel = $("vidCat"); if(!sel) return;
   var cur = sel.value;
@@ -5449,6 +5588,7 @@ function renderVidFilters(){
     + '<button class="subtab vidcatadd" data-vidcat-add="1">＋ 新增类别</button>';
   renderVidCatBar();
   renderVidCatSelect();
+  renderVidTagFilters();
 }
 /* the row under the filter tabs: the 新增/改名类别 form while it is
    open, otherwise — when a custom category tab is active — its
@@ -5602,6 +5742,7 @@ function vidCardHTML(v, localCaps){
   var html = '<div class="item'+(v.learnedDate?" learned":"")+'" data-vidcard="'+v.id+'">'
     + '<div class="songno">'+esc(vidCatName(v.cat))+deepChip+'</div>'
     + '<div class="en" style="font-size:20px" data-vidtitle="'+v.id+'">'+esc(v.title)+'</div>'
+    + (vidTagIds(v).length? '<div style="margin:4px 0">'+vidTagIds(v).map(function(tid){ var t=vidTagById(tid); return '<button class="vidtagchip'+(vidTagFilter===tid?" on":"")+'" data-vidtagfilter="'+escA(tid)+'">'+esc(t?t.name:"")+'</button>'; }).join("")+'</div>' : '')
     + '<div class="vidwrap" id="vidwrap-'+v.id+'"><div class="animcover" data-vidcover="'+v.id+'" role="button" tabindex="0" aria-label="播放这个视频" style="background-image:url(\'https://i.ytimg.com/vi/'+v.vid+'/hqdefault.jpg\')"><span class="animplay" aria-hidden="true"></span></div></div>'
     + '<div class="vidnote" data-vlearnnote="'+v.id+'">'+VIDLEARN_NOTE_DEFAULT+'</div>'
     + '<div class="counts"><div class="cnt"><span>看了 <b data-cnt-vid="'+v.id+'">'+v.plays+'</b> 遍</span>'
@@ -5619,12 +5760,15 @@ function vidCardHTML(v, localCaps){
   }
   html += '<div class="vidcardbtns"><button class="mini-btn accent" data-vidplay="'+v.id+'">直接播放</button><button class="mini-btn" data-vidlisten="'+v.id+'">精听</button>'
     + '<button class="mini-btn'+(deep?" on":"")+'" data-viddeep="'+v.id+'">'+(deep?"取消可精听":"标记可精听")+'</button>'
-    + '<button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
+    + '<button class="mini-btn" data-videdit="'+v.id+'">编辑标题 / 分类 / 标签</button><button class="mini-btn" data-viddel="'+v.id+'">删除</button></div>';
   if(vidEditId===v.id){
     html += '<div class="editbox open"><label>标题</label><input type="text" id="ved-title-'+v.id+'" value="'+escA(v.title)+'" />'
       + '<label>分类</label><select id="ved-cat-'+v.id+'" style="width:100%;padding:9px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px">'
       + vidCatOptionsHTML(v.cat)
-      + '</select><div class="btnrow"><button class="mini-btn accent" data-vidsave="'+v.id+'">保存</button><button class="mini-btn" data-vidcancel="1">取消</button></div></div>';
+      + '</select><label>标签（可多选）</label><div class="vidtagpick">'
+      + (vidTagList().length? vidTagList().map(function(t){ return '<label><input type="checkbox" data-vedtag="'+escA(t.id)+'"'+(vidHasTag(v,t.id)?" checked":"")+' />'+esc(t.name)+'</label>'; }).join("") : '<span style="color:var(--muted);font-size:14px">还没有标签，在下面输入新建</span>')
+      + '</div><input type="text" id="ved-tags-'+v.id+'" placeholder="新标签，多个用逗号分开（选填）" autocomplete="off" />'
+      + '<div class="btnrow"><button class="mini-btn accent" data-vidsave="'+v.id+'">保存</button><button class="mini-btn" data-vidcancel="1">取消</button></div></div>';
   }
   return html + '</div>';
 }
@@ -5635,14 +5779,16 @@ function renderVidList(){
   teardownVidPlayers();
   var localCaps = pluginLocalCaptions();
   var list = (state.myVideos||[]).filter(function(v){
-    return vidFilter==="all" ||
+    var catOk = vidFilter==="all" ||
       (vidFilter==="deep" ? vidIsDeep(v, localCaps) : v.cat===vidFilter);
+    return catOk && (!vidTagFilter || vidHasTag(v, vidTagFilter));
   });
   box.innerHTML = list.map(function(v){ return vidCardHTML(v, localCaps); }).join("");
   if(empty){
     if(!(state.myVideos||[]).length){ empty.textContent = "还没有添加视频。在上面的表单里粘贴一个 YouTube 链接，点「＋ 添加视频」，它就会出现在这里。"; empty.style.display = "block"; }
     else if(!list.length && vidFilter==="deep"){ empty.textContent = "还没有可精听的视频。插件抓到字幕、或已经断好句的视频会自动归到这里；也可以在任意视频卡片上点「标记可精听」。"; empty.style.display = "block"; }
     else if(!list.length && vidCatById(vidFilter)){ empty.textContent = "「"+vidCatName(vidFilter)+"」这个类别下还没有视频。在上面添加视频时分类已选好它（没选上的话在下拉里选「"+vidCatName(vidFilter)+"」）；想把已有视频移进来，去「全部」里点那张卡片的「编辑标题 / 分类」，把分类改成「"+vidCatName(vidFilter)+"」保存即可。"; empty.style.display = "block"; }
+    else if(!list.length && vidTagFilter){ empty.textContent = "标签「"+((vidTagById(vidTagFilter)||{}).name||"")+"」下还没有符合当前分类的视频。点「全部标签」或换个分类看看；给视频加标签：点卡片「编辑标题 / 分类 / 标签」勾选。"; empty.style.display = "block"; }
     else if(!list.length){ empty.textContent = "这个分类下还没有视频，换个分类看看，或在上面添加一个。"; empty.style.display = "block"; }
     else empty.style.display = "none";
   }
@@ -5706,12 +5852,14 @@ function addVideo(){
   if(!vidCatValid(cat)) cat = "parent";
   var nowMs = Date.now();
   var item = { id:"v"+nowMs.toString(36)+Math.floor(Math.random()*1e5).toString(36), vid:vid, title:title||"未命名视频", cat:cat, plays:0, learnedDate:"", watchSec:0, watchDays:{}, addedAt:nowMs, updatedAt:nowMs };
+  var newTags = vidTagsFromText(($("vidTagsInput")||{}).value || "");
+  if(newTags.length){ item.tagState={}; newTags.forEach(function(t){ item.tagState[t.id]={on:true,at:nowMs}; }); }
   state.myVideos.unshift(item);
   markRevived("myVideo:"+item.id);
   /* keep the chosen category selected (adding several into the same
      new category is the common case) and switch the list to it, so
      the video she just added is right there in front of her */
-  $("vidUrl").value = ""; $("vidTitle").value = "";
+  $("vidUrl").value = ""; $("vidTitle").value = ""; if($("vidTagsInput")) $("vidTagsInput").value = "";
   vidFilter = cat; vidCatDelAsk = false;
   saveProgress();
   renderVid(); updateVidTab();
@@ -5745,6 +5893,11 @@ function saveVidEdit(id){
   var t = tEl? tEl.value.trim() : "";
   v.title = t || "未命名视频";
   if(cEl && vidCatValid(cEl.value)) v.cat = cEl.value;
+  var tagIds = [];
+  var boxes = document.querySelectorAll("[data-vedtag]");
+  for(var bi=0;bi<boxes.length;bi++) if(boxes[bi].checked) tagIds.push(boxes[bi].dataset.vedtag);
+  vidTagsFromText(($("ved-tags-"+id)||{}).value || "").forEach(function(t){ if(tagIds.indexOf(t.id)<0) tagIds.push(t.id); });
+  vidSetTags(v, tagIds);
   v.updatedAt = Date.now();
   vidEditId = null;
   saveProgress();
@@ -5782,6 +5935,14 @@ $("vidCatBar").addEventListener("keydown", function(e){
   if(!e.target || e.target.id!=="vidCatName") return;
   if(e.key==="Enter"){ e.preventDefault(); saveVidCatForm(); }
   else if(e.key==="Escape"){ vidCatForm = null; renderVidCatBar(); }
+});
+$("vidTagBar").addEventListener("input", function(e){
+  if(e.target && e.target.id==="vidTagName" && vidTagForm) vidTagForm.draft = e.target.value;
+});
+$("vidTagBar").addEventListener("keydown", function(e){
+  if(!e.target || e.target.id!=="vidTagName") return;
+  if(e.key==="Enter"){ e.preventDefault(); saveVidTagForm(); }
+  else if(e.key==="Escape"){ vidTagForm = null; renderVidTagBar(); }
 });
 
 /* ============================== DEEP LISTENING （精听 · 复述） ==============================
@@ -6918,7 +7079,7 @@ function openDeepListen(id){
   DL.mode = st.mode === "seq"? "seq" : "repeat";
   DL.wantLoop = DL.mode === "repeat";
   DL.idx = Math.max(0, st.pos || 0);
-  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidCatBar","vidTagFilters","vidTagBar","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
   $("dlView").style.display = "";
   $("dlTitle").textContent = v.title;
   $("dlMain").style.display = "none";
@@ -7074,7 +7235,7 @@ function dlTeardown(){
   dlRec.urls = [];
   var rl = $("dlRecList"); if(rl) rl.innerHTML = "";
   if(dv) dv.style.display = "none";
-  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = ""; });
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidCatBar","vidTagFilters","vidTagBar","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = ""; });
 }
 function dlRenderSentence(){
   var list = DL.sentences || [], cur = list[DL.idx], st = dlStudyRec(DL.vidId);
@@ -7832,7 +7993,7 @@ function openVidPlay(id){
   VP.resumeSec = Math.max(0, +v.resumeSec || 0); VP.lastResumeSave = 0;
   vocabResetDlLookup();
   dlVocab.surface = "watch";
-  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidCatBar","vidTagFilters","vidTagBar","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
   $("vpView").style.display = "";
   $("vpTitle").textContent = v.title;
   vpSetStatus(VP.resumeSec > 5 ? "正在准备播放器，上次看到 " + fmtClock(VP.resumeSec) + "，会从那里接着播…" : "正在准备播放器…");
@@ -7944,7 +8105,7 @@ function vpTeardown(){
   VP.playerReady = false; VP.sentences = null; VP.idx = -1; VP.statsKey = "";
   vocabResetDlLookup();
   if(pv) pv.style.display = "none";
-  ["vidGoal","vidStats","vidAddCard","vidFilters","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = ""; });
+  ["vidGoal","vidStats","vidAddCard","vidFilters","vidCatBar","vidTagFilters","vidTagBar","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = ""; });
   saveProgress();
 }
 function vpGoSentence(i){
@@ -8636,6 +8797,7 @@ function mergePartsOf(s){
     songVid: mgObj(s.songVid),
     myVideos: mgArr(s.myVideos),
     vidCats: mgArr(s.vidCats),
+    vidTags: mgArr(s.vidTags),
     vidStudy: mgObj(s.vidStudy),
     vidSubs: mgObj(s.vidSubs),
     pluginCaptions: mgObj(s.pluginCaptions),
@@ -8946,6 +9108,17 @@ function mgDedupeMyVideos(){
       }
       keep.durSec = Math.max(mgNum(keep.durSec), mgNum(v.durSec)) || keep.durSec;
       if(!keep.durSec) delete keep.durSec;
+      if(v.tagState && typeof v.tagState === "object"){
+        if(!keep.tagState || typeof keep.tagState !== "object") keep.tagState = {};
+        for(var dtk2 in v.tagState){
+          var dtv = v.tagState[dtk2], dtc = keep.tagState[dtk2];
+          if(!dtv || typeof dtv !== "object") continue;
+          if(!dtc || mgNum(dtv.at) > mgNum(dtc.at) || (mgNum(dtv.at) === mgNum(dtc.at) && dtv.on && !dtc.on)){
+            keep.tagState[dtk2] = { on: !!dtv.on, at: mgNum(dtv.at) };
+          }
+        }
+        if(!Object.keys(keep.tagState).length) delete keep.tagState;
+      }
       /* 精听 progress / captions keyed by the dropped id move over;
          when both sides have some, keep the further-along record */
       if(state.vidStudy && state.vidStudy[v.id]){
@@ -9137,6 +9310,17 @@ function progressMergeFrom(srcSnap){
     cur.updatedAt = Math.max(mgNum(cur.updatedAt), mgNum(c.updatedAt)) || cur.updatedAt;
   });
 
+  if(!Array.isArray(state.vidTags)) state.vidTags = [];
+  var vtById = {};
+  state.vidTags.forEach(function(t){ if(t && t.id) vtById[t.id] = t; });
+  src.vidTags.forEach(function(t){
+    if(!t || !t.id || typeof t.name !== "string" || !t.name) return;
+    var curT = vtById[t.id];
+    if(!curT){ state.vidTags.push(t); vtById[t.id] = t; return; }
+    curT.name = mgNewer(curT, t).name || curT.name;
+    curT.updatedAt = Math.max(mgNum(curT.updatedAt), mgNum(t.updatedAt)) || curT.updatedAt;
+  });
+
   /* her own videos: union by id, plays maxed, learned kept */
   if(!Array.isArray(state.myVideos)) state.myVideos = [];
   var mvById = {};
@@ -9168,6 +9352,17 @@ function progressMergeFrom(srcSnap){
     }
     cur.durSec = Math.max(mgNum(cur.durSec), mgNum(v.durSec)) || cur.durSec;
     if(!cur.durSec) delete cur.durSec;
+    if(v.tagState && typeof v.tagState === "object"){
+      if(!cur.tagState || typeof cur.tagState !== "object") cur.tagState = {};
+      for(var tmk in v.tagState){
+        var tmv = v.tagState[tmk], tmc = cur.tagState[tmk];
+        if(!tmv || typeof tmv !== "object") continue;
+        if(!tmc || mgNum(tmv.at) > mgNum(tmc.at) || (mgNum(tmv.at) === mgNum(tmc.at) && tmv.on && !tmc.on)){
+          cur.tagState[tmk] = { on: !!tmv.on, at: mgNum(tmv.at) };
+        }
+      }
+      if(!Object.keys(cur.tagState).length) delete cur.tagState;
+    }
   });
 
   /* vocabulary + 精听： the merges that already existed */
@@ -9264,6 +9459,12 @@ function progressMergeFrom(srcSnap){
     if(!liveSong[id] || isDeletedKey("learned:ms:" + id)) delete state.mySongLearned[id];
   });
   state.vidCats = (state.vidCats || []).filter(function(c){ return !isDeletedKey("vidCat:" + c.id); });
+  state.vidTags = (state.vidTags || []).filter(function(t){ return !isDeletedKey("vidTag:" + t.id); });
+  state.myVideos.forEach(function(v){
+    if(!v.tagState) return;
+    for(var dtk in v.tagState) if(isDeletedKey("vidTag:" + dtk)) delete v.tagState[dtk];
+    if(!Object.keys(v.tagState).length) delete v.tagState;
+  });
   state.myVideos = state.myVideos.filter(function(v){ return !isDeletedKey("myVideo:" + v.id); });
   mgDedupeMyVideos();
   var liveVid = {};
@@ -12339,6 +12540,22 @@ document.addEventListener("click", function(e){
   if(vidCatDelCancelBtn){ vidCatDelAsk = false; renderVidCatBar(); return; }
   var vidCatDelConfirmBtn = e.target.closest("[data-vidcat-delconfirm]");
   if(vidCatDelConfirmBtn){ deleteVidCat(vidFilter); return; }
+  var vidTagFilterBtn = e.target.closest("[data-vidtagfilter]");
+  if(vidTagFilterBtn){ vidTagFilter = vidTagFilterBtn.dataset.vidtagfilter || ""; vidTagDelAsk = false; vidTagForm = null; renderVidTagFilters(); renderVidList(); return; }
+  var vidTagAddBtn = e.target.closest("[data-vidtag-add]");
+  if(vidTagAddBtn){ openVidTagForm("add"); return; }
+  var vidTagSaveBtn = e.target.closest("[data-vidtag-save]");
+  if(vidTagSaveBtn){ saveVidTagForm(); return; }
+  var vidTagCancelBtn = e.target.closest("[data-vidtag-cancel]");
+  if(vidTagCancelBtn){ vidTagForm = null; renderVidTagBar(); return; }
+  var vidTagRenameBtn = e.target.closest("[data-vidtag-rename]");
+  if(vidTagRenameBtn){ openVidTagForm("rename", vidTagFilter); return; }
+  var vidTagDelAskBtn = e.target.closest("[data-vidtag-delask]");
+  if(vidTagDelAskBtn){ vidTagDelAsk = true; renderVidTagBar(); return; }
+  var vidTagDelCancelBtn = e.target.closest("[data-vidtag-delcancel]");
+  if(vidTagDelCancelBtn){ vidTagDelAsk = false; renderVidTagBar(); return; }
+  var vidTagDelConfirmBtn = e.target.closest("[data-vidtag-delconfirm]");
+  if(vidTagDelConfirmBtn){ deleteVidTag(vidTagFilter); return; }
   var vidDeepBtn = e.target.closest("[data-viddeep]");
   if(vidDeepBtn){ toggleVidDeep(vidDeepBtn.dataset.viddeep); return; }
   var vidEditBtn = e.target.closest("[data-videdit]");
