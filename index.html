@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-30c";
+<script>window.BABY_APP_VERSION="2026-12-30d";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -13858,7 +13858,7 @@ function syncFetch(path, opts){
   var attemptN = opts._attempt || 0;
   var ctrl = ("AbortController" in window)? new AbortController() : null;
   var bodyKB = opts.body===undefined?0:Math.round(JSON.stringify(opts.body).length/1024); if(bodyKB) { syncDiag.payloadKB=bodyKB; }
-  var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, bodyKB>500?90000:30000) : null;
+  var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, (method==="GET"||bodyKB>500)?120000:30000) : null;
   return window.fetch(SYNC_URL+path, {
     method: method, headers: headers,
     /* a cached GET here is a stale cloud row: syncNow compared it
@@ -13877,19 +13877,19 @@ function syncFetch(path, opts){
          retry with backoff; CAS writes are safe to retry — if the
          first write actually landed, the retry matches zero rows and
          syncNow re-merges instead of overwriting */
-      if(res.status >= 500 && attemptN < 2){
-        return new Promise(function(res2){ setTimeout(res2, 700 * (attemptN + 1)); })
+      if(res.status >= 500 && attemptN < 5){
+        return new Promise(function(res2){ setTimeout(res2, 1000 * Math.pow(2,attemptN) + Math.random()*500); })
           .then(function(){ opts._attempt = attemptN + 1; return syncFetch(path, opts); });
       }
       return { status: res.status, data: data };
     });
   }, function(e){
     if(timer) clearTimeout(timer);
-    if(attemptN < 2){
-      return new Promise(function(res2){ setTimeout(res2, 700 * (attemptN + 1)); })
+    if(attemptN < 5 && !(e && e.name==="AbortError")){
+      return new Promise(function(res2){ setTimeout(res2, 1000 * Math.pow(2,attemptN) + Math.random()*500); })
         .then(function(){ opts._attempt = attemptN + 1; return syncFetch(path, opts); });
     }
-    throw new Error(e && e.name==="AbortError"? "timeout" : "network");
+    var ne=new Error(e && e.name==="AbortError"? "timeout" : "network"); ne.cause=((e&&e.name)||"")+" "+String((e&&e.message)||e||""); throw ne;
   });
 }
 /* failure text always carries the server's own error body (PostgREST
@@ -13917,8 +13917,8 @@ function syncStep(step){ syncDiag.step=step; syncDiagSave(); }
 function syncFailReason(e){
   if(e && e.cloudChanged) return "云端被另一台设备/插件同时写入，多次重试仍冲突（"+(syncDiag.step||"push")+"）";
   if(e && e.reason) return e.reason+"（步骤："+(syncDiag.step||"?")+"）";
-  if(e && e.message==="network") return "连不上云端（网络不可用）";
-  if(e && e.message==="timeout") return "连接云端超时";
+  if(e && e.message==="network") return "连不上云端（"+(e.cause||"网络不可用")+"）步骤："+(syncDiag.step||"?");
+  if(e && e.message==="timeout") return "连接云端超时（已等120秒）步骤："+(syncDiag.step||"?");
   if(e && e.message==="nocrypto") return "当前打开方式不支持加密——请用 https 网址打开在线版再开启同步";
   if(e && e.message==="decrypt") return "云端数据解不开——同步密码可能不对，或云端数据已损坏";
   return "同步出错（步骤："+(syncDiag.step||"?")+"）："+((e&&e.name)||"Error")+" "+String((e&&e.message)||e||"").slice(0,160);
@@ -14255,7 +14255,7 @@ function syncEngineRun(force, reason){
   syncBusy = true;
   syncLastRunAt = Date.now();
   syncSetStatus("syncing");
-  syncDiag.lastReason = reason; syncDiagSave();
+  syncDiag.lastReason = reason; syncDiag.lastError=""; syncDiag.lastResult="同步中 "+syncFmtTime(new Date().toISOString()); syncDiag.step="开始"; syncDiagSave();
   if(typeof pluginIngestVocab === "function"){
     try{ pluginIngestVocab({ sync:false, quiet:true }); }catch(e){}
   }
