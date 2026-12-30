@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-30d";
+<script>window.BABY_APP_VERSION="2026-12-30e";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -4760,15 +4760,15 @@ function renderVidSyncLine(){
   var el = $("vidSyncLine"); if(!el) return;
   var n = (state.myVideos || []).length;
   var on = typeof syncEnabled === "function" && syncEnabled();
-  var kind = typeof syncStatusKind !== "undefined" ? syncStatusKind : "off";
+  var kind = typeof syncVideoStatusKind !== "undefined" ? syncVideoStatusKind : "off";
   var last = "";
-  try{ last = localStorage.getItem("baby-english-sync-last") || ""; }catch(e){}
+  try{ last = localStorage.getItem("baby-english-sync-video-last") || ""; }catch(e){}
   var when = last && typeof syncFmtTime === "function" ? syncFmtTime(last) : "";
   var txt;
   if(!on) txt = "本机共 <b>" + n + " 个</b>视频 · 云同步未开启，这台设备新增的视频另一台看不到——去总看板开启同步，两台输同一个密码";
   else if(kind === "syncing") txt = "本机共 <b>" + n + " 个</b>视频 · 正在同步…";
   else if(kind === "pending") txt = "本机共 <b>" + n + " 个</b>视频 · 有改动待同步…";
-  else if(kind === "failed") txt = "本机共 <b>" + n + " 个</b>视频 · 同步失败" + (typeof syncStatusDetail !== "undefined" && syncStatusDetail ? "：" + esc(syncStatusDetail) : "") + "，点「立即同步」重试";
+  else if(kind === "failed") txt = "本机共 <b>" + n + " 个</b>视频 · 同步失败" + (typeof syncVideoStatusDetail !== "undefined" && syncVideoStatusDetail ? "：" + esc(syncVideoStatusDetail) : "") + "，点「立即同步」重试";
   else txt = "本机共 <b>" + n + " 个</b>视频 · 已同步" + (when ? " · " + when : "");
   /* diagnostics: version + sync-row suffix + last cloud count seen.
      Two devices converge only if 版本 same, 同步标识 same (same
@@ -4780,8 +4780,10 @@ function renderVidSyncLine(){
   txt += "<br>诊断：版本 " + (window.BABY_APP_VERSION || "?")
     + " · 同步标识 " + (diag.rowSuffix || "未连接")
     + " · 云端数量 " + (diag.cloudVideos == null ? "未知" : diag.cloudVideos + " 个")
-    + (diag.lastResult ? " · 上次同步：" + esc(diag.lastResult) : "")
-    + (diag.step ? " · 步骤 " + esc(diag.step) : "") + (diag.payloadKB ? " · 数据包 " + diag.payloadKB + "KB" : "") + (diag.lastError ? " · 上次错误：" + esc(diag.lastError) : "");
+    + (diag.videoResult ? " · 上次同步：" + esc(diag.videoResult) : "")
+    + (diag.videoStep ? " · 步骤 " + esc(diag.videoStep) : "") + (diag.videoKB ? " · 视频包 " + diag.videoKB + "KB" : "")
+    + " · 照片字幕：" + esc(diag.bulkStatus || "后台") + (diag.bulkKB ? " " + diag.bulkKB + "KB" : "")
+    + (diag.videoError ? " · 上次错误：" + esc(diag.videoError) : "");
   el.innerHTML = "<span>" + txt + "</span>"
     + '<button class="mini-btn" id="vidSyncNowBtn" style="min-height:36px;padding:6px 16px">立即同步</button>';
   var btn = $("vidSyncNowBtn");
@@ -4790,7 +4792,7 @@ function renderVidSyncLine(){
       toast("云同步未开启——去总看板输入同步密码开启，两台输同一个");
       return;
     }
-    if(typeof syncNow === "function") syncNow(0, true);
+    if(typeof syncRequest === "function") syncRequest(true, "video-manual", "video");
   });
 }
 /* Leaving the board destroys the episode players, so a video never keeps
@@ -8497,7 +8499,7 @@ window.addEventListener("baby-plugin-vocab", function(){ pluginIngestVocab(); })
    onDone(ok, reason) with reason "synced"|"off"|"failed"; on final
    failure the word stays saved on this device, dirty-flagged for
    the next automatic sync, and the caller says so. */
-function syncKickNow(isPushed, onDone){
+function syncKickNow(isPushed, onDone, lane){
   var done = typeof onDone === "function" ? onDone : function(){};
   if(typeof syncBooted === "undefined" || !syncBooted ||
      typeof syncEnabled !== "function" || !syncEnabled() ||
@@ -8520,14 +8522,14 @@ function syncKickNow(isPushed, onDone){
   (function tryOnce(){
     waitIdle(function(){
       attempt++;
-      syncNow(0, true).then(function(){
+      syncRequest(true, "kick", lane || "core").then(function(){
         /* syncNow may have handed off to a scheduled retry (cloud
            changed under it): wait for that to settle before judging */
         waitIdle(function(){
           var pushed = false;
           try{ pushed = !!(isPushed && isPushed(startedAt)); }catch(e){}
           var clean = false;
-          try{ clean = localStorage.getItem("baby-english-sync-dirty") !== "1"; }catch(e){}
+          try{ clean = localStorage.getItem(lane === "video" ? "baby-english-sync-video-dirty" : "baby-english-sync-dirty") !== "1"; }catch(e){}
           var okAfter = (typeof syncLastOkAt !== "undefined" && syncLastOkAt >= startedAt - 1000);
           if(pushed || (clean && okAfter)){ finish(true, "synced"); return; }
           if(attempt < 6 && Date.now() - startedAt < 120000){ setTimeout(tryOnce, 1200); return; }
@@ -8544,7 +8546,7 @@ function vocabSyncKick(key, onDone){
   syncKickNow(function(startedAt){
     var lp = (typeof syncLastPushedVocab !== "undefined") ? syncLastPushedVocab : null;
     return !!(vocabRec(key) && lp && lp.keys && lp.keys[key] && lp.at >= startedAt - 1000);
-  }, onDone);
+  }, onDone, "core");
 }
 /* Video-board edits (add / delete / edit / category) get the same
    immediate, honestly-reported upload as a tapped word. They used to
@@ -8575,7 +8577,7 @@ function vidSyncKick(videoId, label, msgEl){
       toast(label + " · 已存本机，同步将自动重试");
     }
     if(typeof renderVidSyncLine === "function") renderVidSyncLine();
-  });
+  }, "video");
 }
 /* snapshot hygiene for restored vocab data (called from
    ensureReadDefaults, so old saves and hand-edited backups stay safe) */
@@ -13615,13 +13617,32 @@ var syncLastPushOkAt = 0;      /* when a push last landed in the cloud */
 var syncLastPushedVocab = { at:0, keys:{} }; /* vocab keys in the last landed push + when its snapshot was taken (vocabSyncKick confirmation: a push that started before the word existed must not confirm it) */
 var syncLastPushedVideos = { at:0, ids:{} }; /* same, for myVideos ids (vidSyncKick confirmation) */
 var syncLastOkAt = 0;         /* when a sync last completed (push or verified pull) */
+/* ---- split lanes (2026-12-30e): video board syncs ONLY video data in
+   its own small cloud row (id+"-video"); other boards/shared progress
+   ride the main row slim; photos+captions ride id+"-bulk" in the
+   background and never block either foreground lane. ---- */
+var SYNC_VIDEO_DIRTY_KEY = "baby-english-sync-video-dirty";
+var SYNC_VIDEO_LAST_KEY = "baby-english-sync-video-last";
+var SYNC_VIDEO_VERIFIED_KEY = "baby-english-sync-video-verified";
+var syncVideoStatusKind = "off", syncVideoStatusDetail = "";
+var syncLastVideoHash = "", syncLastVideoPushOkAt = 0, syncVideoPushTimer = null;
+var syncLastPushedVideoFp = "";
+var syncCoreSrcHasVideo = false, syncCoreSrcHasBulk = false;
+function syncLaneDirtyKey(lane){ return lane === "video" ? SYNC_VIDEO_DIRTY_KEY : SYNC_DIRTY_KEY; }
+function syncLaneSetStatus(lane, kind, detail){
+  if(lane === "video"){ syncVideoStatusKind = kind; syncVideoStatusDetail = detail || ""; renderSyncUI(); }
+  else syncSetStatus(kind, detail);
+}
 var SYNC_DIAG_KEY = "baby-english-sync-diag";
-var syncDiag = { rowSuffix:"", cloudVideos:null, lastError:"", lastReason:"", lastResult:"", verifiedAt:"", step:"", payloadKB:0 };
+var syncDiag = { rowSuffix:"", cloudVideos:null, lastError:"", lastReason:"", lastResult:"", verifiedAt:"", step:"", payloadKB:0,
+  videoError:"", videoResult:"", videoStep:"", videoKB:0, bulkStatus:"后台", bulkKB:0, bulkError:"" };
 try{ var _sd = JSON.parse(localStorage.getItem(SYNC_DIAG_KEY) || "null");
   if(_sd && typeof _sd === "object") syncDiag = { rowSuffix:_sd.rowSuffix||"",
     cloudVideos:(typeof _sd.cloudVideos==="number"? _sd.cloudVideos : null),
     lastError:_sd.lastError||"", lastReason:_sd.lastReason||"",
-    lastResult:_sd.lastResult||"", verifiedAt:_sd.verifiedAt||"", step:_sd.step||"", payloadKB:_sd.payloadKB||0 };
+    lastResult:_sd.lastResult||"", verifiedAt:_sd.verifiedAt||"", step:_sd.step||"", payloadKB:_sd.payloadKB||0,
+    videoError:_sd.videoError||"", videoResult:_sd.videoResult||"", videoStep:_sd.videoStep||"", videoKB:_sd.videoKB||0,
+    bulkStatus:_sd.bulkStatus||"后台", bulkKB:_sd.bulkKB||0, bulkError:_sd.bulkError||"" };
 }catch(e){}
 function syncDiagSave(){ try{ localStorage.setItem(SYNC_DIAG_KEY, JSON.stringify(syncDiag)); }catch(e){}
   if(typeof renderVidSyncLine === "function") renderVidSyncLine(); }
@@ -13680,45 +13701,74 @@ function syncSnapshotHash(){
      forever (待同步→同步中 loop). Durations still ride every push
      and merge by max; they just do not trigger sync by themselves. */
   snap.minutes = {}; snap.studySessions = []; snap.tlSince = "";
+  /* split lanes: video fields and caption bulk have their own rows;
+     they must not dirty (or slow) the core lane */
+  snap.myVideos = []; snap.vidLedger = {}; snap.vidCats = []; snap.vidTags = []; snap.vidStudy = {};
+  snap.pluginCaptions = {}; snap.vidSubs = {};
   var s = JSON.stringify(snap);
   var h1 = 5381, h2 = 0;
   for(var i=0;i<s.length;i++){ var c = s.charCodeAt(i); h1 = ((h1<<5)+h1+c)|0; h2 = (h2*31+c)|0; }
   return s.length+":"+h1+":"+h2;
 }
+function syncVideoFields(src){
+  src = src || state;
+  return { myVideos: src.myVideos || [], vidLedger: src.vidLedger || {}, vidCats: src.vidCats || [],
+           vidTags: src.vidTags || [], vidStudy: src.vidStudy || {} };
+}
+function syncVideoHash(){ return canonHash(syncVideoFields(state)); }
+function syncBulkSummary(){
+  var pc = {}, vs = {};
+  Object.keys(state.pluginCaptions || {}).forEach(function(id){
+    var e = state.pluginCaptions[id] || {};
+    pc[id] = [e.updatedAt || 0, (e.segments || []).length, e.estimated ? 1 : 0].join("|");
+  });
+  Object.keys(state.vidSubs || {}).forEach(function(id){
+    if(typeof isDeletedKey === "function" && (isDeletedKey("vidSubs:" + id) || isDeletedKey("myVideo:" + id))) return;
+    var e = state.vidSubs[id] || {};
+    vs[id] = [e.segAt || e.at || "", (e.list || []).length, (e.marks || []).join(","), e.src || ""].join("|");
+  });
+  return { pc: pc, vs: vs,
+           photoKeys: Object.keys(typeof customWordImgs !== "undefined" ? customWordImgs : {}).sort() };
+}
+function syncBulkFp(){ return canonHash(syncBulkSummary()); }
+var SYNC_BULK_FP_KEY = "baby-english-sync-bulk-fp";
+var syncLastBulkFp = "";
+try{ syncLastBulkFp = localStorage.getItem(SYNC_BULK_FP_KEY) || ""; }catch(e){}
 /* called from saveProgress on every save: only a real content change
    (hash differs) counts as a local modification */
 var syncHashCheckTimer = null;
 function syncNoteLocalChange(){
   if(!syncBooted || syncApplying) return;
-  /* Mark dirty immediately (a word/video kick must never see a clean
-     flag and report false success), but do NOT hash the whole
-     multi-MB snapshot on the click path. A deferred check clears the
-     flag again when the save was navigation-only (hash unchanged). */
   syncMarkDirty();
+  /* video lane is small: hash it now so a video edit marks only the
+     video row dirty, and a non-video edit never flashes the video
+     board into 待同步 */
+  if(syncVideoHash() !== syncLastVideoHash){
+    syncLSSet(SYNC_VIDEO_DIRTY_KEY, "1");
+    if(syncEnabled() && !syncBusy) syncLaneSetStatus("video", "pending");
+    scheduleSyncPush("video");
+  }
+  if(syncBulkFp() !== syncLastBulkFp && typeof syncBulkRequest === "function")
+    syncBulkRequest("bulk-change");
   if(syncHashCheckTimer) clearTimeout(syncHashCheckTimer);
   syncHashCheckTimer = setTimeout(function(){
     syncHashCheckTimer = null;
-    if(syncBusy) return; /* the running sync re-checks hash itself */
+    if(syncBusy) return;
     var h = syncSnapshotHash();
     if(h === syncLastHash && !syncMinutesPending()){
       if(syncLSGet(SYNC_DIRTY_KEY) === "1") syncLSSet(SYNC_DIRTY_KEY, "0");
       if(syncStatusKind === "pending") syncSetStatus("synced");
     } else {
-      scheduleSyncPush();
+      scheduleSyncPush("core");
     }
-    /* a real change must NOT update syncLastHash here: that hash is
-       "content as of last landed sync", and scheduleSyncPush compares
-       against it to decide whether to upload. Updating it on change
-       made the 3s push see hash===lastHash, clear dirty and skip the
-       upload entirely — edits (incl. added videos) then never left
-       the device while status said 已同步, so counts diverged. */
   }, 400);
 }
 function syncNotePhotoChange(){
   if(!syncBooted || syncApplying) return;
   syncPhotoVer++;
-  syncMarkDirty();
-  scheduleSyncPush();
+  try{ localStorage.setItem("baby-english-sync-bulk-photo-dirty", "1"); }catch(e){}
+  /* photos are bulk lane only: they never dirty video/core sync */
+  if(typeof syncBulkRequest === "function") syncBulkRequest("photo");
 }
 function syncMarkDirty(){
   syncLSSet(SYNC_MOD_KEY, new Date().toISOString());
@@ -13730,28 +13780,40 @@ function syncMarkDirty(){
      kicks/manual/boot call syncRequest directly. */
   if(syncEnabled() && !syncBusy) syncSetStatus("pending");
 }
-function scheduleSyncPush(){
+function scheduleSyncPush(lane){
+  lane = lane === "video" ? "video" : "core";
   if(!syncEnabled()) return;
+  if(lane === "video"){
+    if(syncVideoPushTimer) clearTimeout(syncVideoPushTimer);
+    /* watch-seconds tick during playback: at most one small video
+       push per 20s from the debounce path; explicit kicks/manual/
+       hide bypass this */
+    var vdelay = Math.max(800, 20000 - (Date.now() - syncLastVideoPushOkAt));
+    if(syncLastVideoPushOkAt && Date.now() - syncLastVideoPushOkAt > 20000) vdelay = 800;
+    syncVideoPushTimer = setTimeout(function(){
+      syncVideoPushTimer = null;
+      if(syncVideoHash() === syncLastVideoHash){
+        syncLSSet(SYNC_VIDEO_DIRTY_KEY, "0");
+        if(syncVideoStatusKind === "pending") syncLaneSetStatus("video", "synced");
+        return;
+      }
+      syncRequest(false, "video-edit", "video");
+    }, vdelay);
+    return;
+  }
   if(syncPushTimer) clearTimeout(syncPushTimer);
-  /* duration-only change while a stretch is still running: push at
-     most once a minute (the payload is multi-MB); timer stop / hide /
-     boot / manual all bypass this throttle. Content edits keep the
-     fast 800ms path. */
   var durationOnly = syncSnapshotHash() === syncLastHash && syncMinutesPending();
   var delay = 800;
   if(durationOnly && state.timer && state.timer.running)
     delay = Math.max(800, 60000 - (Date.now() - syncLastPushOkAt));
   syncPushTimer = setTimeout(function(){
     syncPushTimer = null;
-    /* navigation-only dirty (board/day change): content hash AND
-       duration fingerprint unchanged since last sync -> clear and
-       skip the cloud merge+push entirely */
     if(!syncBusy && syncSnapshotHash() === syncLastHash && !syncMinutesPending()){
       syncLSSet(SYNC_DIRTY_KEY, "0");
       if(syncStatusKind === "pending") syncSetStatus("synced");
       return;
     }
-    syncRequest(false, durationOnly ? "duration" : "edit");
+    syncRequest(false, durationOnly ? "duration" : "edit", "core");
   }, delay);
 }
 
@@ -13857,7 +13919,10 @@ function syncFetch(path, opts){
   var method = opts.method || "GET";
   var attemptN = opts._attempt || 0;
   var ctrl = ("AbortController" in window)? new AbortController() : null;
-  var bodyKB = opts.body===undefined?0:Math.round(JSON.stringify(opts.body).length/1024); if(bodyKB) { syncDiag.payloadKB=bodyKB; }
+  var bodyKB = opts.body===undefined?0:Math.round(JSON.stringify(opts.body).length/1024);
+  if(bodyKB && opts.lane === "video") syncDiag.videoKB = bodyKB;
+  else if(bodyKB && opts.lane === "bulk") syncDiag.bulkKB = bodyKB;
+  else if(bodyKB) syncDiag.payloadKB = bodyKB;
   var timer = ctrl? setTimeout(function(){ ctrl.abort(); }, (method==="GET"||bodyKB>500)?120000:30000) : null;
   return window.fetch(SYNC_URL+path, {
     method: method, headers: headers,
@@ -13951,6 +14016,39 @@ function renderSyncUI(){
   if(typeof renderVidSyncLine === "function") renderVidSyncLine();
 }
 
+/* ---- split-lane coverage: what the video/bulk rows are verified to
+   hold. The core (main) row may still carry legacy video/bulk fields
+   (old page / plugin writes); core pushes strip a field only when
+   its own lane row is verified to hold it, otherwise the pulled
+   field is passed through untouched — stripping first and losing
+   the only cloud copy is exactly the loss class being fixed. ---- */
+var SYNC_COVERED_KEY = "baby-english-sync-covered-v1";
+var syncCovered = { bulk: { pc:{}, vs:{}, photos:{} }, video: {} };
+try{ var _cov = JSON.parse(localStorage.getItem(SYNC_COVERED_KEY) || "null");
+  if(_cov && typeof _cov === "object"){
+    if(_cov.bulk) syncCovered.bulk = { pc:_cov.bulk.pc||{}, vs:_cov.bulk.vs||{}, photos:_cov.bulk.photos||{} };
+    if(_cov.video) syncCovered.video = _cov.video;
+  } }catch(e){}
+function syncCoveredSave(){ try{ localStorage.setItem(SYNC_COVERED_KEY, JSON.stringify(syncCovered)); }catch(e){} }
+function syncPcSummary(e){ e = e || {}; return [e.updatedAt || 0, (e.segments || []).length, e.estimated ? 1 : 0].join("|"); }
+function syncVsSummary(e){ e = e || {}; return [e.segAt || e.at || "", (e.list || []).length, (e.marks || []).join(","), e.src || ""].join("|"); }
+function syncBulkCoveredFrom(bulk){
+  bulk = bulk || {};
+  var pc = {}, vs = {}, photos = {};
+  Object.keys(bulk.pluginCaptions || {}).forEach(function(id){ pc[id] = syncPcSummary(bulk.pluginCaptions[id]); });
+  Object.keys(bulk.vidSubs || {}).forEach(function(id){ vs[id] = syncVsSummary(bulk.vidSubs[id]); });
+  Object.keys(bulk.photos || {}).forEach(function(k){ photos[k] = String(bulk.photos[k] || "").length; });
+  syncCovered.bulk = { pc: pc, vs: vs, photos: photos };
+  syncCoveredSave();
+}
+function syncVideoCoveredFrom(fields){
+  fields = fields || {};
+  ["myVideos","vidLedger","vidCats","vidTags","vidStudy"].forEach(function(f){
+    syncCovered.video[f] = canonHash(fields[f] || (f === "myVideos" || f === "vidCats" || f === "vidTags" ? [] : {}));
+  });
+  syncCoveredSave();
+}
+
 /* ---- push / pull ---- */
 /* one encrypted payload -> one upsert row, in the canonical PostgREST
    upsert form: ?on_conflict=id in the URL plus Prefer:
@@ -13978,25 +14076,27 @@ function renderSyncUI(){
    the payload (photos, encryption) takes seconds, so the CAS, not
    the timing, is what makes the two writers safe. No row yet:
    insert-only POST; a 409 means someone created it first. */
-function syncPushPayload(pwd, payloadObj, pushedAt, expectedUpdatedAt){
-  syncStep("加密上传");
+function syncPushPayload(pwd, payloadObj, pushedAt, expectedUpdatedAt, rowId, lane){
+  if(lane === "video"){ syncDiag.videoStep = "加密上传"; syncDiagSave(); }
+  else if(lane !== "bulk") syncStep("加密上传");
   return syncEncrypt(pwd, JSON.stringify(payloadObj)).then(function(enc){
     return syncDerive(pwd).then(function(d){
+      var rid = rowId || d.id;
       var req;
       if(expectedUpdatedAt === undefined){
         req = syncFetch("/rest/v1/baby_sync?on_conflict=id", {
-          method: "POST", prefer: "resolution=merge-duplicates,return=minimal",
-          body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
+          method: "POST", prefer: "resolution=merge-duplicates,return=minimal", lane: lane,
+          body: { id: rid, data: JSON.stringify(enc), updated_at: pushedAt }
         });
       } else if(expectedUpdatedAt === null){
         req = syncFetch("/rest/v1/baby_sync", {
-          method: "POST", prefer: "return=representation",
-          body: { id: d.id, data: JSON.stringify(enc), updated_at: pushedAt }
+          method: "POST", prefer: "return=representation", lane: lane,
+          body: { id: rid, data: JSON.stringify(enc), updated_at: pushedAt }
         });
       } else {
-        req = syncFetch("/rest/v1/baby_sync?id=eq."+encodeURIComponent(d.id)
+        req = syncFetch("/rest/v1/baby_sync?id=eq."+encodeURIComponent(rid)
           +"&updated_at=eq."+encodeURIComponent(expectedUpdatedAt), {
-          method: "PATCH", prefer: "return=representation",
+          method: "PATCH", prefer: "return=representation", lane: lane,
           body: { data: JSON.stringify(enc), updated_at: pushedAt }
         });
       }
@@ -14028,89 +14128,90 @@ function syncPushPayload(pwd, payloadObj, pushedAt, expectedUpdatedAt){
     });
   });
 }
-function syncPush(pwd, expectedUpdatedAt){
+function syncPush(pwd, expectedUpdatedAt, lane, passthrough){
+  lane = lane === "video" ? "video" : "core";
   var pushedAt = new Date().toISOString();
-  /* the CAS token must change on every write: if this device's clock
-     is behind the row's updated_at (or lands in the same millisecond),
-     writing the same updated_at back would let another writer holding
-     the same expected value also land and overwrite us */
   if(expectedUpdatedAt){
     var expMs = Date.parse(expectedUpdatedAt);
     if(isFinite(expMs) && Date.parse(pushedAt) <= expMs)
       pushedAt = new Date(expMs + 1).toISOString();
   }
-  var hashAtStart = syncSnapshotHash(), photoVerAtStart = syncPhotoVer, minutesFpAtStart = syncMinutesFp();
-  var photosUnreadable = false;
-  return collectWordPhotos().then(function(photos){
-    Object.keys(photos).forEach(function(k){ if(isDeletedKey("photo:"+k)) delete photos[k]; });
-    var payload = { v:1, snapshot: stateSnapshot(), photos: photos, exportedAt: pushedAt };
-    return payload;
-  }, function(){
-    /* unreadable local photos must never block the progress itself —
-       words added during playback were stranded by exactly this.
-       Push without photos (other devices keep theirs by union and
-       push them back) and report the omission in the status. */
-    photosUnreadable = true;
-    return { v:1, snapshot: stateSnapshot(), photos: {}, photosOmitted: -1, exportedAt: pushedAt };
-  }).then(function(payload){
-    var pushedVocabKeys = {};
-    Object.keys((payload.snapshot && payload.snapshot.vocab) || {}).forEach(function(k){ pushedVocabKeys[k] = 1; });
-    var pushedVideoIds = {};
-    ((payload.snapshot && payload.snapshot.myVideos) || []).forEach(function(v){ if(v && v.id) pushedVideoIds[v.id] = 1; });
-    var pushedSnapshotAt = Date.now();
-    try{ syncLastPushedFp = mergeFingerprint(mergePartsOf(payload.snapshot)); }catch(e){}
-    var photoCount = Object.keys(payload.photos || {}).length;
-    return syncPushPayload(pwd, payload, pushedAt, expectedUpdatedAt).then(function(){
-      return { photosDropped: false };
-    }, function(err){
-      /* The same table/key accepts a small test row, so a rejection
-         that only appears at real-world size points at the photo
-         bulk (every uploaded photo rides inside this one row as a
-         base64 data URL, then the whole payload is base64'd again
-         by encryption). Retry once without photos so the progress
-         itself still syncs, and report the omission honestly. */
-      if(err && !err.cloudChanged &&
-         (err.httpStatus>=400 || err.message==="timeout" || err.message==="network")){
-        /* last resort: progress/videos must land even if bulk cannot.
-           Captions/photos merge by union on other devices, so a slim
-           row never deletes them there; this device keeps its copies
-           and re-pushes full next time. */
-        var slimSnap = JSON.parse(JSON.stringify(payload.snapshot));
-        var capN = Object.keys(slimSnap.pluginCaptions||{}).length + Object.keys(slimSnap.vidSubs||{}).length;
-        slimSnap.pluginCaptions = {}; slimSnap.vidSubs = {};
-        var slim = { v:1, snapshot: slimSnap, photos: {}, photosOmitted: photoCount, captionsOmitted: capN, exportedAt: pushedAt };
-        syncStep("瘦身重试");
-        return syncPushPayload(pwd, slim, pushedAt, expectedUpdatedAt).then(function(){ return { photosDropped: true, slim:true }; });
-      }
-      throw err;
-    }).then(function(res){
+  var hashAtStart = lane === "video" ? syncVideoHash() : syncSnapshotHash();
+  var minutesFpAtStart = syncMinutesFp();
+  var payload, pushedSnapshotAt = Date.now();
+  if(lane === "video"){
+    /* video lane: ONLY video-board data — no photos, no captions,
+       no other boards. This is the whole point of the split. */
+    var vf = syncVideoFields(state);
+    payload = { v:3, lane:"video", exportedAt: pushedAt,
+      snapshot: { v:2, savedAt: pushedAt, myVideos: vf.myVideos, vidLedger: vf.vidLedger,
+        vidCats: vf.vidCats, vidTags: vf.vidTags, vidStudy: vf.vidStudy,
+        deleted: state.deleted || {}, revived: state.revived || {} } };
+  } else {
+    var snap = stateSnapshot();
+    /* core lane: other boards + shared progress, slim. Video fields
+       and caption/photo bulk live in their own rows; legacy copies
+       still sitting in the main row pass through only until their
+       lane row is verified to hold them (passthrough). */
+    snap.myVideos = []; snap.vidLedger = {}; snap.vidCats = []; snap.vidTags = []; snap.vidStudy = {};
+    snap.pluginCaptions = {}; snap.vidSubs = {};
+    var ptPhotos = null;
+    if(passthrough){
+      Object.keys(passthrough.fields || {}).forEach(function(f){ snap[f] = passthrough.fields[f]; });
+      if(passthrough.photos && Object.keys(passthrough.photos).length) ptPhotos = passthrough.photos;
+    }
+    payload = { v:3, lane:"core", bulkSplit:1, videoSplit:1, exportedAt: pushedAt,
+      snapshot: snap, photos: ptPhotos || {}, photosOmitted: ptPhotos ? 0 : -2,
+      captionsOmitted: Object.keys(state.pluginCaptions || {}).length + Object.keys(state.vidSubs || {}).length };
+  }
+  var pushedVocabKeys = {};
+  Object.keys((payload.snapshot && payload.snapshot.vocab) || {}).forEach(function(k){ pushedVocabKeys[k] = 1; });
+  var pushedVideoIds = {};
+  ((payload.snapshot && payload.snapshot.myVideos) || []).forEach(function(v){ if(v && v.id) pushedVideoIds[v.id] = 1; });
+  if(lane === "core"){ try{
+    var _cp = mergePartsOf(payload.snapshot);
+    _cp.myVideos = []; _cp.vidLedger = {}; _cp.vidCats = []; _cp.vidTags = []; _cp.vidStudy = {};
+    _cp.pluginCaptions = {}; _cp.vidSubs = {};
+    syncLastPushedFp = mergeFingerprint(_cp);
+  }catch(e){} }
+  else syncLastPushedVideoFp = canonHash(syncVideoFields(payload.snapshot));
+  return syncDerive(pwd).then(function(d){
+    var rid = lane === "video" ? d.id + "-video" : d.id;
+    return syncPushPayload(pwd, payload, pushedAt, expectedUpdatedAt, rid, lane);
+  }).then(function(){
+    if(lane === "video"){
       syncDiag.cloudVideos = syncUniqueVideoCount(payload.snapshot.myVideos);
+      syncDiag.videoError = ""; syncDiagSave();
+      syncLastVideoPushOkAt = Date.now();
+      syncLastPushedVideos = { at: pushedSnapshotAt, ids: pushedVideoIds };
+      syncLSSet(SYNC_VIDEO_LAST_KEY, pushedAt);
+      syncVideoCoveredFrom(syncVideoFields(payload.snapshot));
+      if(syncVideoHash() === hashAtStart){
+        syncLastVideoHash = hashAtStart;
+        syncLSSet(SYNC_VIDEO_DIRTY_KEY, "0");
+        syncLaneSetStatus("video", "synced");
+      } else {
+        syncLaneSetStatus("video", "pending");
+        scheduleSyncPush("video");
+      }
+    } else {
       syncDiag.lastError = ""; syncDiagSave();
       syncLastPushOkAt = Date.now();
-      syncLastOkAt = Date.now();
       syncLastPushedVocab = { at: pushedSnapshotAt, keys: pushedVocabKeys };
-      syncLastPushedVideos = { at: pushedSnapshotAt, ids: pushedVideoIds };
       syncLSSet(SYNC_LAST_KEY, pushedAt);
-      if(syncSnapshotHash()===hashAtStart && syncPhotoVer===photoVerAtStart
-         && syncMinutesFp()===minutesFpAtStart){
+      if(syncSnapshotHash() === hashAtStart && syncMinutesFp() === minutesFpAtStart){
         syncLastHash = hashAtStart;
         syncMarkMinutesPushed(minutesFpAtStart);
         syncLSSet(SYNC_DIRTY_KEY, "0");
         syncLSSet(SYNC_MOD_KEY, pushedAt);
-        if(photosUnreadable){
-          syncSetStatus("partial", "本机照片读不出来");
-        } else if(res.photosDropped){
-          syncSetStatus("partial", photoCount+" 张照片");
-          toast("进度已同步；照片体积太大没传上去，照片仍只在这台设备上");
-        } else {
-          syncSetStatus("synced");
-        }
+        syncSetStatus("synced");
       } else {
         syncSetStatus("pending");
-        scheduleSyncPush();
+        scheduleSyncPush("core");
       }
-      return { pushedAt: pushedAt, cloudVideos: syncDiag.cloudVideos };
-    });
+    }
+    syncLastOkAt = Date.now();
+    return { pushedAt: pushedAt, cloudVideos: syncDiag.cloudVideos };
   });
 }
 /* merge one cloud row into this device: progress item by item,
@@ -14125,7 +14226,6 @@ function syncApplyRow(row, pwd){
     var obj = null;
     try{ obj = JSON.parse(text); }catch(e){}
     if(!obj || !obj.snapshot) throw new Error("decrypt");
-    syncDiag.cloudVideos = syncUniqueVideoCount(obj.snapshot.myVideos);
     syncDiag.lastError = ""; syncDiagSave();
     syncApplying = true;
     var mergeRes, seededRescue = false;
@@ -14158,7 +14258,9 @@ function syncApplyRow(row, pwd){
        tombstone says were deleted. A payload from the oversized-photo
        fallback (photosOmitted) carries none — keep local untouched. */
     var photoStep;
-    if(obj.photosOmitted){
+    if(obj.lane === "video"){
+      photoStep = Promise.resolve(false);
+    } else if(obj.photosOmitted){
       photoStep = Promise.resolve(false);
     } else {
       var incoming = {};
@@ -14217,6 +14319,7 @@ function syncApplyRow(row, pwd){
       if(mergeRes.changed) toast("已把云端和本机数据逐项合并，时长和进度都保留了");
       var srcParts = mergePartsOf(obj.snapshot);
       return { mergeRes: mergeRes, extraPhotos: extraPhotos, seededRescue: seededRescue,
+               srcSnapshot: obj.snapshot, srcPhotos: obj.photosOmitted ? null : (obj.photos || {}),
                srcMinutes: srcParts.minutes, srcGoals: srcParts.goals, srcGoalsAt: srcParts.goalsAt };
     });
   }, function(){ throw new Error("decrypt"); });
@@ -14234,59 +14337,71 @@ function syncApplyRow(row, pwd){
    Non-force runs (poll/edit) may probe updated_at only, and only
    skip when that stamp equals the last READ-BACK-VERIFIED stamp
    and nothing is dirty. */
-var syncEngine = { running:false, queued:null, retryTimer:null, failStreak:0 };
-var syncLastPushedFp = "";
+var syncEngine = { running:false, queue:[], retryTimer:null, failStreak:0 };
 var SYNC_VERIFIED_KEY = "baby-english-sync-verified";
-function syncRequest(force, reason){
+function syncRequest(force, reason, lane){
+  lane = lane === "video" ? "video" : "core";
   if(!syncEnabled()) return Promise.resolve(false);
   return new Promise(function(resolve){
     if(syncEngine.running){
-      if(!syncEngine.queued) syncEngine.queued = { force:false, reasons:[], resolvers:[] };
-      syncEngine.queued.force = syncEngine.queued.force || !!force;
-      syncEngine.queued.reasons.push(reason || "");
-      syncEngine.queued.resolvers.push(resolve);
+      /* coalesce per lane; video jumps ahead of queued core work */
+      var q = null;
+      for(var i=0;i<syncEngine.queue.length;i++) if(syncEngine.queue[i].lane === lane) q = syncEngine.queue[i];
+      if(!q){ q = { lane:lane, force:false, reasons:[], resolvers:[] }; syncEngine.queue.push(q); }
+      q.force = q.force || !!force;
+      q.reasons.push(reason || "");
+      q.resolvers.push(resolve);
       return;
     }
-    syncEngineRun(!!force, reason || "").then(resolve, function(){ resolve(false); });
+    syncEngineRun(!!force, reason || "", lane).then(resolve, function(){ resolve(false); });
   });
 }
-function syncEngineRun(force, reason){
+function syncEngineRun(force, reason, lane){
+  lane = lane === "video" ? "video" : "core";
   syncEngine.running = true;
   syncBusy = true;
   syncLastRunAt = Date.now();
-  syncSetStatus("syncing");
-  syncDiag.lastReason = reason; syncDiag.lastError=""; syncDiag.lastResult="同步中 "+syncFmtTime(new Date().toISOString()); syncDiag.step="开始"; syncDiagSave();
+  syncLaneSetStatus(lane, "syncing");
+  if(lane === "video"){
+    syncDiag.videoError = ""; syncDiag.videoStep = "开始";
+    syncDiag.videoResult = "同步中 " + syncFmtTime(new Date().toISOString());
+  } else {
+    syncDiag.lastReason = reason; syncDiag.lastError = "";
+    syncDiag.lastResult = "同步中 " + syncFmtTime(new Date().toISOString()); syncDiag.step = "开始";
+  }
+  syncDiagSave();
   if(typeof pluginIngestVocab === "function"){
     try{ pluginIngestVocab({ sync:false, quiet:true }); }catch(e){}
   }
   var pwd = syncGetPwd();
   function attempt(n){
     return syncDerive(pwd).then(function(d){
-      if(!force && syncLSGet(SYNC_DIRTY_KEY) !== "1"){
-        /* lightweight probe for poll/edit runs only */
-        return syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(pr){
+      var rid = lane === "video" ? d.id + "-video" : d.id;
+      var dirtyKey = syncLaneDirtyKey(lane);
+      var verifiedKey = lane === "video" ? SYNC_VIDEO_VERIFIED_KEY : SYNC_VERIFIED_KEY;
+      if(!force && syncLSGet(dirtyKey) !== "1"){
+        return syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(rid), {}).then(function(pr){
           if(pr.status<200 || pr.status>=300){ var e=new Error("http"); e.httpStatus=pr.status; e.reason=syncHttpReason(pr.status, pr.data); throw e; }
           var prows = Array.isArray(pr.data)? pr.data : [];
           var pstamp = prows.length? prows[0].updated_at : null;
-          if(pstamp && pstamp === syncLSGet(SYNC_VERIFIED_KEY)){
-            return { skipped:true };
-          }
-          return syncEngineFull(pwd, d);
+          if(pstamp && pstamp === syncLSGet(verifiedKey)) return { skipped:true };
+          return syncEngineFull(pwd, d, lane);
         });
       }
-      return syncEngineFull(pwd, d);
+      return syncEngineFull(pwd, d, lane);
     }).then(function(res){
       syncEngine.failStreak = 0;
-      syncDiag.lastResult = (res && res.skipped? "已确认无变化 " : "已合并验证 ")
-        + syncFmtTime(new Date().toISOString());
-      syncDiag.lastError = ""; syncDiagSave();
-      if(syncLSGet(SYNC_DIRTY_KEY) === "1" && !(res && res.skipped)){
-        /* edits landed during the run: status stays pending, the
-           queued follow-up / debounce carries them */
-        syncSetStatus("pending");
-      } else if(syncStatusKind === "syncing"){
-        syncSetStatus("synced");
+      var resultTxt = (res && res.skipped ? "已确认无变化 " : "已合并验证 ") + syncFmtTime(new Date().toISOString());
+      if(lane === "video"){ syncDiag.videoResult = resultTxt; syncDiag.videoError = ""; }
+      else { syncDiag.lastResult = resultTxt; syncDiag.lastError = ""; }
+      syncDiagSave();
+      if(syncLSGet(syncLaneDirtyKey(lane)) === "1" && !(res && res.skipped)){
+        syncLaneSetStatus(lane, "pending");
+      } else if((lane === "video" ? syncVideoStatusKind : syncStatusKind) === "syncing"){
+        syncLaneSetStatus(lane, "synced");
       }
+      /* bulk rides behind, never in front */
+      if(typeof syncBulkRequest === "function") syncBulkRequest("after-" + lane);
       return true;
     }, function(e){
       if(e && e.cloudChanged && n < 10){
@@ -14296,18 +14411,23 @@ function syncEngineRun(force, reason){
     });
   }
   return attempt(0).then(function(ok){ return syncEngineFinish(ok); }, function(e){
-    syncLSSet(SYNC_DIRTY_KEY, "1");
-    syncDiag.lastError = syncFailReason(e);
-    syncDiag.lastResult = "失败 " + syncFmtTime(new Date().toISOString());
+    syncLSSet(syncLaneDirtyKey(lane), "1");
+    var reasonTxt = syncFailReason(e);
+    if(lane === "video"){
+      syncDiag.videoError = reasonTxt;
+      syncDiag.videoResult = "失败 " + syncFmtTime(new Date().toISOString());
+    } else {
+      syncDiag.lastError = reasonTxt;
+      syncDiag.lastResult = "失败 " + syncFmtTime(new Date().toISOString());
+    }
     syncDiagSave();
-    syncSetStatus("failed", syncFailReason(e));
-    /* automatic retry with backoff — user never has to tap */
+    syncLaneSetStatus(lane, "failed", reasonTxt);
     syncEngine.failStreak++;
     var wait = Math.min(120000, 5000 * Math.pow(2, Math.min(5, syncEngine.failStreak-1)));
     if(syncEngine.retryTimer) clearTimeout(syncEngine.retryTimer);
     syncEngine.retryTimer = setTimeout(function(){
       syncEngine.retryTimer = null;
-      if(syncEnabled() && document.visibilityState === "visible") syncRequest(true, "retry");
+      if(syncEnabled() && document.visibilityState === "visible") syncRequest(true, "retry", lane);
     }, wait);
     return syncEngineFinish(false);
   });
@@ -14315,76 +14435,147 @@ function syncEngineRun(force, reason){
 function syncEngineFinish(ok){
   syncEngine.running = false;
   syncBusy = false;
-  var q = syncEngine.queued;
-  syncEngine.queued = null;
-  if(q){
-    /* queued follow-up always runs (force preserved); its result
-       resolves everyone who asked during the previous run */
-    var p = syncRequest(q.force, q.reasons.join("+") || "queued");
+  if(syncEngine.queue.length){
+    /* video first */
+    syncEngine.queue.sort(function(a,b){ return (a.lane === "video" ? 0 : 1) - (b.lane === "video" ? 0 : 1); });
+    var q = syncEngine.queue.shift();
+    var p = syncRequest(q.force, q.reasons.join("+") || "queued", q.lane);
     q.resolvers.forEach(function(r){ p.then(r); });
   }
   return ok;
 }
-function syncEngineFull(pwd, d){
-  syncStep("拉取云端");
-  return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
+/* legacy bulk/video fields still in the main row: pass through only
+   what the owning lane row is not yet verified to hold */
+function syncCorePassthrough(res){
+  var src = res.srcSnapshot || {}, fields = {}, photos = {};
+  var hasVideo = false, hasBulk = false;
+  ["myVideos","vidLedger","vidCats","vidTags","vidStudy"].forEach(function(f){
+    var v = src[f];
+    var nonEmpty = Array.isArray(v) ? v.length : (v && Object.keys(v).length);
+    if(!nonEmpty) return;
+    hasVideo = true;
+    if(syncCovered.video[f] !== canonHash(v)) fields[f] = v;
+  });
+  var pc = {}, vs = {};
+  Object.keys(src.pluginCaptions || {}).forEach(function(id){
+    hasBulk = true;
+    if(syncCovered.bulk.pc[id] !== syncPcSummary(src.pluginCaptions[id])) pc[id] = src.pluginCaptions[id];
+  });
+  Object.keys(src.vidSubs || {}).forEach(function(id){
+    hasBulk = true;
+    if(syncCovered.bulk.vs[id] !== syncVsSummary(src.vidSubs[id])) vs[id] = src.vidSubs[id];
+  });
+  if(Object.keys(pc).length) fields.pluginCaptions = pc;
+  if(Object.keys(vs).length) fields.vidSubs = vs;
+  if(res.srcPhotos) Object.keys(res.srcPhotos).forEach(function(k){
+    hasBulk = true;
+    if(syncCovered.bulk.photos[k] !== String(res.srcPhotos[k] || "").length) photos[k] = res.srcPhotos[k];
+  });
+  syncCoreSrcHasVideo = hasVideo;
+  syncCoreSrcHasBulk = hasBulk;
+  return { fields: fields, photos: photos,
+           stripNeeded: (hasVideo || hasBulk) && !Object.keys(fields).length && !Object.keys(photos).length };
+}
+function syncEngineFull(pwd, d, lane){
+  lane = lane === "video" ? "video" : "core";
+  var rid = lane === "video" ? d.id + "-video" : d.id;
+  if(lane === "video"){ syncDiag.videoStep = "拉取视频包"; syncDiagSave(); }
+  else syncStep("拉取云端");
+  return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(rid), {}).then(function(r){
     if(r.status<200 || r.status>=300){ var e=new Error("http"); e.httpStatus=r.status; e.reason=syncHttpReason(r.status, r.data); throw e; }
     var rows = Array.isArray(r.data)? r.data : [];
     var row = rows.length? rows[0] : null;
-    var dirty = syncLSGet(SYNC_DIRTY_KEY) === "1";
     if(!row){
-      return syncPush(pwd, null).then(function(pr){ return syncVerifyReadback(pwd, d, pr); });
+      return syncPush(pwd, null, lane, null).then(function(pr){ return syncVerifyReadback(pwd, d, pr, lane); });
     }
-    syncStep("合并");
+    if(lane === "video"){ syncDiag.videoStep = "合并"; syncDiagSave(); }
+    else syncStep("合并");
     return syncApplyRow(row, pwd).then(function(res){
-      var dirtyReal = syncSnapshotHash() !== syncLastHash;
-      var curFp = "";
-      try{ curFp = mergeFingerprint(mergePartsOf(state)); }catch(e){}
-      /* merged minutes/goals strictly beyond the cloud copy must go
-         back even when the fingerprint guard below would settle:
-         another writer may have overwritten the row with an older
-         snapshot after our last verified push */
-      var exceedsSrc = false;
-      MG_BOARDS.forEach(function(b){
-        var lm = state.minutes[b] || {}, sm = (res.srcMinutes && res.srcMinutes[b]) || {};
-        for(var iso in lm){ if(mgNum(lm[iso]) > mgNum(sm[iso])) exceedsSrc = true; }
-        if(mgNum(state.goalsAt && state.goalsAt[b]) > mgNum(res.srcGoalsAt && res.srcGoalsAt[b])) exceedsSrc = true;
-        else if(mgNum(state.goals[b]) !== mgNum(res.srcGoals && res.srcGoals[b])
-                && mgNum(state.goalsAt && state.goalsAt[b]) >= mgNum(res.srcGoalsAt && res.srcGoalsAt[b])
-                && mgNum(res.srcGoals && res.srcGoals[b]) === (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0)
-                && mgNum(state.goals[b]) !== (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0)) exceedsSrc = true;
-      });
-      var needPush = res.extraPhotos || res.seededRescue || dirtyReal || exceedsSrc
-        || (res.mergeRes.differsFromSrc && curFp !== syncLastPushedFp);
-      /* differsFromSrc alone is not proof: merging fills defaults the
-         cloud copy lacked, so it can differ every round while holding
-         nothing new — pushing then re-merging looped 待同步→同步中.
-         If this exact merged content was already pushed+verified,
-         settle instead. */
+      if(lane === "core" && syncVideoHash() !== syncLastVideoHash){
+        syncLSSet(SYNC_VIDEO_DIRTY_KEY, "1");
+        syncRequest(true, "core-merged-videos", "video");
+      }
+      if(lane === "video" && syncSnapshotHash() !== syncLastHash){
+        syncLSSet(SYNC_DIRTY_KEY, "1");
+        syncRequest(false, "video-merged-core", "core");
+      }
+      var passthrough = lane === "core" ? syncCorePassthrough(res) : null;
+      var dirtyReal, curFp, srcFp, needPush;
+      if(lane === "video"){
+        dirtyReal = syncVideoHash() !== syncLastVideoHash;
+        curFp = canonHash(syncVideoFields(state));
+        srcFp = canonHash(syncVideoFields(res.srcSnapshot || {}));
+        needPush = dirtyReal || (curFp !== srcFp && curFp !== syncLastPushedVideoFp);
+      } else {
+        dirtyReal = syncSnapshotHash() !== syncLastHash;
+        try{ curFp = mergeFingerprint(mergePartsOf(state)); }catch(e){ curFp = ""; }
+        var exceedsSrc = false;
+        MG_BOARDS.forEach(function(b){
+          var lm = state.minutes[b] || {}, sm = (res.srcMinutes && res.srcMinutes[b]) || {};
+          for(var iso in lm){ if(mgNum(lm[iso]) > mgNum(sm[iso])) exceedsSrc = true; }
+          if(mgNum(state.goalsAt && state.goalsAt[b]) > mgNum(res.srcGoalsAt && res.srcGoalsAt[b])) exceedsSrc = true;
+          else if(mgNum(state.goals[b]) !== mgNum(res.srcGoals && res.srcGoals[b])
+                  && mgNum(state.goalsAt && state.goalsAt[b]) >= mgNum(res.srcGoalsAt && res.srcGoalsAt[b])
+                  && mgNum(res.srcGoals && res.srcGoals[b]) === (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0)
+                  && mgNum(state.goals[b]) !== (BOARD_CONF[b] ? BOARD_CONF[b].goalDefault : 0)) exceedsSrc = true;
+        });
+        /* core fingerprint excludes video/bulk lanes */
+        var coreParts = mergePartsOf(state);
+        coreParts.myVideos = []; coreParts.vidLedger = {}; coreParts.vidCats = [];
+        coreParts.vidTags = []; coreParts.vidStudy = {};
+        coreParts.pluginCaptions = {}; coreParts.vidSubs = {};
+        try{ curFp = mergeFingerprint(coreParts); }catch(e){}
+        needPush = res.seededRescue || dirtyReal || exceedsSrc || passthrough.stripNeeded
+          || (res.mergeRes.differsFromSrc && curFp !== syncLastPushedFp && !passthrough.stripNeeded
+              && syncCoreSrcDiffers(res, curFp));
+        if(res.extraPhotos && typeof syncBulkRequest === "function") syncBulkRequest("extra-photos");
+      }
       if(!needPush){
-        /* merged == cloud: this row is verified as-is */
-        syncMarkMinutesPushed();
-        syncLSSet(SYNC_DIRTY_KEY, "0");
-        syncLastHash = syncSnapshotHash();
+        if(lane === "video"){
+          syncLastVideoHash = syncVideoHash();
+          syncLSSet(SYNC_VIDEO_DIRTY_KEY, "0");
+          syncLSSet(SYNC_VIDEO_VERIFIED_KEY, row.updated_at);
+          syncLSSet(SYNC_VIDEO_LAST_KEY, row.updated_at);
+          syncDiag.cloudVideos = syncUniqueVideoCount((res.srcSnapshot || {}).myVideos);
+          syncVideoCoveredFrom(syncVideoFields(state));
+          syncDiagSave();
+          syncLaneSetStatus("video", "synced");
+          if(syncCoreSrcHasVideo) syncRequest(true, "strip-video-from-core", "core");
+        } else {
+          syncMarkMinutesPushed();
+          syncLSSet(SYNC_DIRTY_KEY, "0");
+          syncLastHash = syncSnapshotHash();
+          syncLSSet(SYNC_VERIFIED_KEY, row.updated_at);
+          syncDiag.verifiedAt = new Date().toISOString(); syncDiagSave();
+          syncSetStatus("synced");
+        }
         syncLastOkAt = Date.now();
-        syncLSSet(SYNC_VERIFIED_KEY, row.updated_at);
-        syncDiag.verifiedAt = new Date().toISOString(); syncDiagSave();
-        syncSetStatus("synced");
         return { verified:true };
       }
-      return syncPush(pwd, row.updated_at).then(function(pr){
-        return syncVerifyReadback(pwd, d, pr);
+      return syncPush(pwd, row.updated_at, lane, passthrough).then(function(pr){
+        return syncVerifyReadback(pwd, d, pr, lane);
       });
     });
   });
 }
-/* read the row back after a push: stamp must be ours and the
-   decrypted snapshot must hold at least our unique videos.
-   Anything else = another writer landed; caller re-merges. */
-function syncVerifyReadback(pwd, d, pr){
-  syncStep("回读验证");
+/* does merged core content hold anything the pulled core row lacked?
+   (mergeFingerprint of src core parts vs merged core parts) */
+function syncCoreSrcDiffers(res, curFp){
+  try{
+    var srcParts = mergePartsOf(res.srcSnapshot || {});
+    srcParts.myVideos = []; srcParts.vidLedger = {}; srcParts.vidCats = [];
+    srcParts.vidTags = []; srcParts.vidStudy = {};
+    srcParts.pluginCaptions = {}; srcParts.vidSubs = {};
+    return mergeFingerprint(srcParts) !== curFp;
+  }catch(e){ return true; }
+}
+function syncVerifyReadback(pwd, d, pr, lane){
+  lane = lane === "video" ? "video" : "core";
+  var rid = lane === "video" ? d.id + "-video" : d.id;
+  if(lane === "video"){ syncDiag.videoStep = "回读验证"; syncDiagSave(); }
+  else syncStep("回读验证");
   var pushedAt = pr && pr.pushedAt;
-  return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(d.id), {}).then(function(r){
+  return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(rid), {}).then(function(r){
     if(r.status<200 || r.status>=300){ var e=new Error("http"); e.httpStatus=r.status; e.reason=syncHttpReason(r.status, r.data); throw e; }
     var rows = Array.isArray(r.data)? r.data : [];
     if(!rows.length || (pushedAt && !syncSameInstant(rows[0].updated_at, pushedAt))){
@@ -14396,28 +14587,202 @@ function syncVerifyReadback(pwd, d, pr){
     return syncDecrypt(pwd, payload).then(function(text){
       var obj = null; try{ obj = JSON.parse(text); }catch(e){}
       if(!obj || !obj.snapshot) throw new Error("decrypt");
-      var cloudN = syncUniqueVideoCount(obj.snapshot.myVideos);
-      var localN = syncUniqueVideoCount(state.myVideos);
-      syncDiag.cloudVideos = cloudN;
-      if(cloudN < localN){
-        var ce2 = new Error("cloud-changed"); ce2.cloudChanged = true; throw ce2;
+      if(lane === "video"){
+        var cloudN = syncUniqueVideoCount(obj.snapshot.myVideos);
+        var localN = syncUniqueVideoCount(state.myVideos);
+        syncDiag.cloudVideos = cloudN;
+        if(cloudN < localN){
+          var ce2 = new Error("cloud-changed"); ce2.cloudChanged = true; throw ce2;
+        }
+        syncLSSet(SYNC_VIDEO_VERIFIED_KEY, rows[0].updated_at);
+        syncDiagSave();
+        if(syncCoreSrcHasVideo) syncRequest(true, "strip-video-from-core", "core");
+        return { verified:true, cloudVideos: cloudN };
       }
       syncLSSet(SYNC_VERIFIED_KEY, rows[0].updated_at);
       syncDiag.verifiedAt = new Date().toISOString(); syncDiagSave();
-      return { verified:true, cloudVideos: cloudN };
+      return { verified:true };
     }, function(){ throw new Error("decrypt"); });
   });
 }
 function syncNow(attempt, force){
-  return syncRequest(!!force, force? "manual/kick" : "auto");
+  return syncRequest(!!force, force? "manual/kick" : "auto", "core");
 }
 
+/* ===== bulk lane: photos + captions, background only =====
+   Own row (id+"-bulk"), own queue. Never blocks video/core: it runs
+   behind them, merges per item (captions per ytId newer wins,
+   vidSubs hand-segmentation wins, photos union + tombstones), CAS
+   push + read-back. Failure only marks the bulk diag line. */
+var syncBulk = { running:false, queued:false, retryTimer:null, failStreak:0, lastProbeAt:0 };
+var SYNC_BULK_VERIFIED_KEY = "baby-english-sync-bulk-verified";
+function syncBulkSetStatus(txt, err){
+  syncDiag.bulkStatus = txt;
+  syncDiag.bulkError = err || "";
+  syncDiagSave();
+}
+function syncBulkRequest(reason){
+  if(!syncEnabled()) return Promise.resolve(false);
+  if(syncBulk.running){ syncBulk.queued = true; return Promise.resolve(false); }
+  var urgent = /photo|bulk-change|extra|boot|manual|return/.test(reason || "");
+  if(!urgent && Date.now() - syncBulk.lastProbeAt < 60000) return Promise.resolve(false);
+  syncBulk.running = true;
+  syncBulkSetStatus("后台同步中");
+  var pwd = syncGetPwd();
+  function attempt(n){
+    return syncBulkRun(pwd).then(function(ok){ return ok; }, function(e){
+      if(e && e.cloudChanged && n < 6){
+        return new Promise(function(r){ setTimeout(r, 800*(n+1)+Math.random()*800); }).then(function(){ return attempt(n+1); });
+      }
+      throw e;
+    });
+  }
+  return attempt(0).then(function(){
+    syncBulk.running = false;
+    syncBulk.failStreak = 0;
+    syncBulkSetStatus("已同步");
+    syncLastBulkFp = syncBulkFp();
+    try{ localStorage.setItem(SYNC_BULK_FP_KEY, syncLastBulkFp);
+         localStorage.setItem("baby-english-sync-bulk-photo-dirty", "0"); }catch(e){}
+    if(syncCoreSrcHasBulk) syncRequest(true, "strip-bulk-from-core", "core");
+    if(syncBulk.queued){ syncBulk.queued = false; syncBulkRequest("queued"); }
+    return true;
+  }, function(e){
+    syncBulk.running = false;
+    syncBulk.failStreak++;
+    syncBulkSetStatus("后台重试中", syncFailReason(e));
+    if(syncBulk.retryTimer) clearTimeout(syncBulk.retryTimer);
+    var wait = Math.min(300000, 30000 * Math.pow(2, Math.min(4, syncBulk.failStreak-1)));
+    syncBulk.retryTimer = setTimeout(function(){
+      syncBulk.retryTimer = null;
+      if(syncEnabled() && document.visibilityState === "visible") syncBulkRequest("bulk-retry");
+    }, wait);
+    return false;
+  });
+}
+function syncBulkLocalExtras(covered){
+  var sum = syncBulkSummary(), extras = false;
+  Object.keys(sum.pc).forEach(function(id){ if(covered.pc[id] !== sum.pc[id]) extras = true; });
+  Object.keys(sum.vs).forEach(function(id){ if(covered.vs[id] !== sum.vs[id]) extras = true; });
+  return extras;
+}
+function syncBulkRun(pwd){
+  return syncDerive(pwd).then(function(d){
+    var rid = d.id + "-bulk";
+    syncBulk.lastProbeAt = Date.now();
+    return syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(rid), {}).then(function(pr){
+      if(pr.status<200 || pr.status>=300){ var e=new Error("http"); e.httpStatus=pr.status; e.reason=syncHttpReason(pr.status, pr.data); throw e; }
+      var prows = Array.isArray(pr.data)? pr.data : [];
+      var pstamp = prows.length? prows[0].updated_at : null;
+      /* cheap skip: bulk row unchanged since verified and local
+         captions/subs match what it holds (photos checked on the
+         full path below whenever anything else moves) */
+      if(pstamp && pstamp === syncLSGet(SYNC_BULK_VERIFIED_KEY)
+         && syncLSGet("baby-english-sync-bulk-photo-dirty") !== "1"
+         && !syncBulkLocalExtras(syncCovered.bulk)
+         && syncBulkFp() === syncLastBulkFp){
+        return { skipped:true };
+      }
+      return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(rid), {}).then(function(r){
+        if(r.status<200 || r.status>=300){ var e2=new Error("http"); e2.httpStatus=r.status; e2.reason=syncHttpReason(r.status, r.data); throw e2; }
+        var rows = Array.isArray(r.data)? r.data : [];
+        var row = rows.length? rows[0] : null;
+        var pulledBulk = { pluginCaptions:{}, vidSubs:{}, photos:{} };
+        var decryptStep = Promise.resolve();
+        if(row){
+          var payload = row.data;
+          if(typeof payload === "string"){ try{ payload = JSON.parse(payload); }catch(e3){ payload = null; } }
+          if(!payload || payload.enc !== 1) throw new Error("decrypt");
+          decryptStep = syncDecrypt(pwd, payload).then(function(text){
+            var obj = null; try{ obj = JSON.parse(text); }catch(e4){}
+            if(!obj || !obj.bulk) throw new Error("decrypt");
+            pulledBulk = { pluginCaptions: obj.bulk.pluginCaptions || {},
+                           vidSubs: obj.bulk.vidSubs || {}, photos: obj.bulk.photos || {} };
+          }, function(){ throw new Error("decrypt"); });
+        }
+        return decryptStep.then(function(){
+          /* merge pulled bulk into local, per item */
+          syncApplying = true;
+          try{
+            if(typeof pluginIngestCaptions === "function") pluginIngestCaptions(null);
+            pluginMergeCaptions(pulledBulk.pluginCaptions);
+            dlMergeFrom({ vidSubs: pulledBulk.vidSubs, vidStudy: {} });
+            Object.keys(state.vidSubs || {}).forEach(function(id){
+              if(isDeletedKey("myVideo:" + id) || isDeletedKey("vidSubs:" + id)) delete state.vidSubs[id];
+            });
+            saveProgress();
+          } finally { syncApplying = false; }
+          var incomingPhotos = {};
+          Object.keys(pulledBulk.photos).forEach(function(k){
+            if(!isDeletedKey("photo:" + k)) incomingPhotos[k] = pulledBulk.photos[k];
+          });
+          return collectWordPhotos().then(function(localPhotos){
+            Object.keys(localPhotos).forEach(function(k){
+              if(isDeletedKey("photo:" + k)) delete localPhotos[k];
+            });
+            var photoExtras = Object.keys(localPhotos).some(function(k){
+              return String(localPhotos[k] || "").length !== String(pulledBulk.photos[k] || "").length;
+            });
+            var capExtras = syncBulkLocalExtras({
+              pc: (function(){ var m={}; Object.keys(pulledBulk.pluginCaptions).forEach(function(id){ m[id]=syncPcSummary(pulledBulk.pluginCaptions[id]); }); return m; })(),
+              vs: (function(){ var m={}; Object.keys(pulledBulk.vidSubs).forEach(function(id){ m[id]=syncVsSummary(pulledBulk.vidSubs[id]); }); return m; })()
+            });
+            var restoreStep = Object.keys(incomingPhotos).length
+              ? restoreWordPhotos(incomingPhotos, false).catch(function(){})
+              : Promise.resolve();
+            return restoreStep.then(function(){
+              var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName || "");
+              if(!typing && typeof render === "function") render();
+              if(!photoExtras && !capExtras && row){
+                syncBulkCoveredFrom(pulledBulk);
+                syncLSSet(SYNC_BULK_VERIFIED_KEY, row.updated_at);
+                return { verified:true };
+              }
+              var vsOut = {};
+              Object.keys(state.vidSubs || {}).forEach(function(id){
+                if(!isDeletedKey("myVideo:" + id) && !isDeletedKey("vidSubs:" + id)) vsOut[id] = state.vidSubs[id];
+              });
+              var bulkOut = { pluginCaptions: state.pluginCaptions || {}, vidSubs: vsOut, photos: localPhotos };
+              /* union with pulled photos this device could not read */
+              Object.keys(incomingPhotos).forEach(function(k){
+                if(!(k in bulkOut.photos)) bulkOut.photos[k] = incomingPhotos[k];
+              });
+              var pushedAt = new Date().toISOString();
+              if(row && row.updated_at && Date.parse(pushedAt) <= Date.parse(row.updated_at))
+                pushedAt = new Date(Date.parse(row.updated_at) + 1).toISOString();
+              var payloadOut = { v:3, lane:"bulk", exportedAt: pushedAt, bulk: bulkOut };
+              return syncPushPayload(pwd, payloadOut, pushedAt, row ? row.updated_at : null, rid, "bulk")
+                .then(function(){
+                  /* read back: stamp must be ours */
+                  return syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(rid), {});
+                }).then(function(vr){
+                  var vrows = Array.isArray(vr.data)? vr.data : [];
+                  if(!vrows.length || !syncSameInstant(vrows[0].updated_at, pushedAt)){
+                    var ce = new Error("cloud-changed"); ce.cloudChanged = true; throw ce;
+                  }
+                  syncBulkCoveredFrom(bulkOut);
+                  syncLSSet(SYNC_BULK_VERIFIED_KEY, pushedAt);
+                  return { verified:true, pushed:true };
+                });
+            });
+          }, function(){
+            /* local photos unreadable: captions still sync, photos
+               stay local and retry next bulk run */
+            syncLastBulkFp = "";
+            return { verified:false };
+          });
+        });
+      });
+    });
+  });
+}
 /* ---- sync card buttons ---- */
 $("syncToggleBtn").addEventListener("click", function(){
   if(syncEnabled()){
     syncLSSet(SYNC_ON_KEY, "0");
     if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer = null; }
-    syncSetStatus("off");
+    if(syncVideoPushTimer){ clearTimeout(syncVideoPushTimer); syncVideoPushTimer = null; }
+    syncSetStatus("off"); syncLaneSetStatus("video", "off");
     toast("已关闭云同步（本地进度照常保存）");
     return;
   }
@@ -14425,16 +14790,20 @@ $("syncToggleBtn").addEventListener("click", function(){
   if(pwd.length<6){ toast("同步密码至少 6 位"); return; }
   syncLSSet(SYNC_PWD_KEY, pwd);
   syncLSSet(SYNC_ON_KEY, "1");
-  syncSetStatus("pending");
+  syncSetStatus("pending"); syncLaneSetStatus("video", "pending");
   toast("云同步已开启，正在第一次同步…");
-  syncRequest(true, "enable");
+  syncRequest(true, "enable", "video");
+  syncRequest(true, "enable", "core");
+  syncBulkRequest("manual");
 });
 $("syncNowBtn").addEventListener("click", function(){
   if(!syncEnabled()){ toast("先输入同步密码，点「开启同步」"); return; }
-  syncRequest(true, "manual");
+  syncRequest(true, "manual", "video");
+  syncRequest(true, "manual", "core");
+  syncBulkRequest("manual");
 });
 window.addEventListener("online", function(){
-  if(syncEnabled()) syncRequest(true, "online");
+  if(syncEnabled()){ syncRequest(true, "online", "video"); syncRequest(true, "online", "core"); }
 });
 var syncLastFocusPull = 0;
 function syncPullOnReturn(){
@@ -14447,7 +14816,9 @@ function syncPullOnReturn(){
      stamped by pushes/pulls that may not reflect the other device's
      extras (133 vs 137 both claiming 已同步). Fetching the row happens
      either way; merging it is the only proof of convergence. */
-  syncRequest(true, "return");
+  syncRequest(true, "return", "video");
+  syncRequest(true, "return", "core");
+  syncBulkRequest("return");
 }
 window.addEventListener("focus", syncPullOnReturn);
 document.addEventListener("visibilitychange", function(){
@@ -14463,9 +14834,16 @@ document.addEventListener("visibilitychange", function(){
    sync first thing. */
 function syncFlushOnHide(){
   if(!syncEnabled()) return;
-  if(syncLSGet(SYNC_DIRTY_KEY) !== "1" && !syncMinutesPending()) return;
-  if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer = null; }
-  syncRequest(true, "hide"); /* queued behind a running sync, never dropped */
+  var videoDirty = syncLSGet(SYNC_VIDEO_DIRTY_KEY) === "1" || syncVideoHash() !== syncLastVideoHash;
+  var coreDirty = syncLSGet(SYNC_DIRTY_KEY) === "1" || syncMinutesPending();
+  if(videoDirty){
+    if(syncVideoPushTimer){ clearTimeout(syncVideoPushTimer); syncVideoPushTimer = null; }
+    syncRequest(true, "hide", "video");
+  }
+  if(coreDirty){
+    if(syncPushTimer){ clearTimeout(syncPushTimer); syncPushTimer = null; }
+    syncRequest(true, "hide", "core");
+  }
 }
 window.addEventListener("pagehide", syncFlushOnHide);
 document.addEventListener("visibilitychange", function(){
@@ -14477,6 +14855,7 @@ document.addEventListener("visibilitychange", function(){
    the initial render; never blocks local use. */
 function syncInit(){
   syncLastHash = syncSnapshotHash();
+  syncLastVideoHash = syncVideoHash();
   syncBooted = true;
   /* captions the plugin left in baby-plugin-captions-v1 while the
      page was closed: fold them into state now, so this boot's sync
@@ -14495,9 +14874,13 @@ function syncInit(){
   }, 3000);
   if(syncEnabled()){
     syncSetStatus(syncLSGet(SYNC_DIRTY_KEY)==="1"? "pending" : "synced");
-    syncRequest(true, "boot"); /* boot always full merge + read-back */
+    syncLaneSetStatus("video", syncLSGet(SYNC_VIDEO_DIRTY_KEY)==="1"? "pending" : "synced");
+    /* video lane first (small, seconds), core behind it, bulk last */
+    syncRequest(true, "boot", "video");
+    syncRequest(true, "boot", "core");
+    setTimeout(function(){ syncBulkRequest("boot"); }, 3000);
   } else {
-    syncSetStatus("off");
+    syncSetStatus("off"); syncLaneSetStatus("video", "off");
   }
   renderSyncUI();
   /* the plugin writes words tapped in the 动画 board (and captions)
@@ -14516,11 +14899,13 @@ function syncInit(){
        throttled to once a minute */
     if(syncMinutesPending() && Date.now() - syncLastPushOkAt >= 60000
        && Date.now() - syncLastRunAt >= 30000){
-      syncRequest(false, "duration");
+      syncRequest(false, "duration", "core");
       return;
     }
     if(Date.now() - syncLastRunAt < 40000) return;
-    syncRequest(false, "poll");
+    syncRequest(false, "poll", "video");
+    syncRequest(false, "poll", "core");
+    syncBulkRequest("poll");
   }, 15000);
 }
 
