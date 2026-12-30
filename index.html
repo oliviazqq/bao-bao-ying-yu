@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-30a";
+<script>window.BABY_APP_VERSION="2026-12-30b";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -1970,7 +1970,7 @@ var state = {
   animTodos:{},                           /* episode idx -> [{t, done}] per-episode checklist (animation board) */
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other or a vidCats id (her own added category); deepMark/deepMarkAt is her manual 可精听 mark (true in, false explicitly out, absent automatic from plugin captions / cached or segmented subtitles); learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidCats:[],
-  vidTags:[],                             /* video tags she creates [{id:"vt…",name,updatedAt}]; a video carries tagState{tagId:{on,at}} so add/remove merge per tag, newer wins; deleting a tag tombstones "vidTag:"+id */                             /* video study board: categories she adds herself [{id:"vc…", name, updatedAt}] — the built-ins （亲子场景 parent / 日常生活 daily / 其他 other, plus the overlapping 可精听 filter) are not stored here; a video's cat may be one of these ids. Rides the snapshot (backup + cloud sync, merged by id, rename = newer updatedAt wins); deleting one tombstones "vidCat:"+id so the other device cannot resurrect it, and its videos fall back to 其他 rather than being lost */
+  vidTags:[], vidLedger:{}, /* rescue ledger id->{vid,title,cat,addedAt}: restores videos lost by quota/old-writer overwrite unless tombstoned */                             /* video tags she creates [{id:"vt…",name,updatedAt}]; a video carries tagState{tagId:{on,at}} so add/remove merge per tag, newer wins; deleting a tag tombstones "vidTag:"+id */                             /* video study board: categories she adds herself [{id:"vc…", name, updatedAt}] — the built-ins （亲子场景 parent / 日常生活 daily / 其他 other, plus the overlapping 可精听 filter) are not stored here; a video's cat may be one of these ids. Rides the snapshot (backup + cloud sync, merged by id, rename = newer updatedAt wins); deleting one tombstones "vidCat:"+id so the other device cannot resurrect it, and its videos fall back to 其他 rather than being lost */
   vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste"|"plugin", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends, estimated:true when the captions had no timestamps and s/e are word-count estimates — once marks exist, list is rebuilt from frags+marks (sentence s = first fragment s, e = last fragment e) and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   pluginCaptions:{},                      /* captions the Chrome plugin grabbed on YouTube, keyed by YouTube id: ytId -> {ytId, segments:[{s,e,t}] (seconds), updatedAt, source:"plugin"} — the plugin writes this same shape into the cloud-sync snapshot and, on this device, into localStorage baby-plugin-captions-v1 (+ a baby-plugin-captions window event). 精听 / direct play prefer these over fetching or pasting; rides the snapshot, so it backs up and cloud-syncs (merged per ytId, newer updatedAt wins, real s/e timing beats estimated) */
@@ -2205,10 +2205,13 @@ $("tlTodayBtn").addEventListener("click", function(){ tlDay=todayISO(); renderTi
    restored on open. It lives on this computer/browser only — the exported
    JSON remains the way to move or back it up. */
 var STORAGE_KEY = "baby-english-tool-progress-v1";
-var storageOK = true;
+var storageOK = true, storageErrKind = "", idbOK = null;
+function storageErrText(){ return storageErrKind==="quota" ? "本地存储空间满了（字幕数据太大），已改存浏览器数据库兜底" : "这个浏览器不允许本地保存"; }
+function snapIdbPut(txt){ try{ var rq=indexedDB.open("baby-english-snap",1); rq.onupgradeneeded=function(){ rq.result.createObjectStore("snap"); }; rq.onsuccess=function(){ try{ var tx=rq.result.transaction("snap","readwrite"); tx.objectStore("snap").put(txt,"main"); tx.oncomplete=function(){ idbOK=true; if(!storageOK) updateSaveStatus(); }; tx.onerror=function(){ idbOK=false; }; }catch(e){ idbOK=false; } }; rq.onerror=function(){ idbOK=false; }; }catch(e){ idbOK=false; } }
+function snapIdbGet(cb){ try{ var rq=indexedDB.open("baby-english-snap",1); rq.onupgradeneeded=function(){ rq.result.createObjectStore("snap"); }; rq.onsuccess=function(){ try{ var g=rq.result.transaction("snap","readonly").objectStore("snap").get("main"); g.onsuccess=function(){ cb(g.result||null); }; g.onerror=function(){ cb(null); }; }catch(e){ cb(null); } }; rq.onerror=function(){ cb(null); }; }catch(e){ cb(null); } }
 function stateSnapshot(){
   return { v:2, savedAt:new Date().toISOString(), board:state.board, sel:state.sel, goals:state.goals, goalsAt:state.goalsAt,
-    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidCats:state.vidCats, vidTags:state.vidTags, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, seededVocabRescueV2:state.seededVocabRescueV2, myWordsOpen:state.myWordsOpen,
+    minutes:state.minutes, learned:state.learned, revLog:state.revLog, moments:state.moments, plays:state.plays, todos:state.todos, mySongs:state.mySongs, mySongTodos:state.mySongTodos, mySongLearned:state.mySongLearned, songVid:state.songVid, animPlays:state.animPlays, animTodos:state.animTodos, myVideos:state.myVideos, vidLedger:state.vidLedger, vidCats:state.vidCats, vidTags:state.vidTags, vidStudy:state.vidStudy, vidSubs:state.vidSubs, pluginCaptions:state.pluginCaptions, plan:state.plan, planTodos:state.planTodos, myWords:state.myWords, mwLearned:state.mwLearned, vocab:state.vocab, vocabTrans:state.vocabTrans, vocabDeleted:state.vocabDeleted, vocabLog:state.vocabLog, seededWordsV1:state.seededWordsV1, seededWordsV2:state.seededWordsV2, seededWordsV3:state.seededWordsV3, seededVocabRescue:state.seededVocabRescue, seededVocabRescueV2:state.seededVocabRescueV2, myWordsOpen:state.myWordsOpen,
     stepDone:state.stepDone, tests:state.tests, notes:state.notes, focusEdit:state.focusEdit,
     studySessions:state.studySessions, tlSince:state.tlSince, deleted:state.deleted, revived:state.revived,
     reading:{ books:state.reading.books, highlights:state.reading.highlights } };
@@ -2769,6 +2772,7 @@ function applySnapshot(d){
   if(d.animPlays) state.animPlays=d.animPlays;
   if(d.animTodos) state.animTodos=d.animTodos;
   if(d.myVideos) state.myVideos=d.myVideos;
+  if(d.vidLedger) state.vidLedger=d.vidLedger;
   if(d.vidCats) state.vidCats=d.vidCats;
   if(d.vidTags) state.vidTags=d.vidTags;
   if(d.vidStudy) state.vidStudy=d.vidStudy;
@@ -2838,7 +2842,7 @@ function applySnapshot(d){
 function updateSaveStatus(){
   var el = document.getElementById("saveStatus");
   if(!el) return;
-  if(!storageOK){ el.textContent = "这个浏览器不允许本地保存，进度关掉页面就会丢——请常用上面的「导出进度」备份。"; return; }
+  if(!storageOK){ el.textContent = idbOK ? storageErrText()+"，进度已存入兜底数据库，关掉页面不会丢。" : storageErrText()+"，进度关掉页面就会丢——请常用上面的「导出进度」备份。"; return; }
   var d=new Date();
   el.textContent = "进度会自动保存在这台电脑的浏览器里，关掉页面再打开会接着上次继续 · 刚刚已保存 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0");
 }
@@ -2851,9 +2855,15 @@ function saveProgressFlush(){
     /* content fingerprint (navigation excluded): other tabs can skip
        the parse+merge entirely when only the board/day changed */
     try{ snapOut._fp = (typeof mergeFingerprint === "function") ? mergeFingerprint(mergePartsOf(state)) : ""; }catch(e2){}
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapOut));
+    var txt = JSON.stringify(snapOut);
+    snapIdbPut(txt);
+    try{ localStorage.setItem(STORAGE_KEY, txt); storageOK=true; storageErrKind=""; }
+    catch(e){ storageOK=false; storageErrKind = (e && (e.name==="QuotaExceededError" || e.code===22 || e.code===1014)) ? "quota" : "denied";
+      /* slim retry without caption bulk so a local copy still lands */
+      try{ var slim=JSON.parse(txt); slim.pluginCaptions={}; slim.vidSubs={}; localStorage.setItem(STORAGE_KEY, JSON.stringify(slim)); }catch(e2){}
+    }
   }
-  catch(e){ storageOK=false; }
+  catch(e){ storageOK=false; storageErrKind="denied"; }
   updateSaveStatus();
 }
 function saveProgress(localOnly){
@@ -2917,7 +2927,8 @@ function isDeletedKey(key){
   try{
     var raw = localStorage.getItem(STORAGE_KEY);
     if(raw) applySnapshot(JSON.parse(raw));
-  }catch(e){ storageOK=false; }
+  }catch(e){ storageOK=false; storageErrKind="denied"; }
+  snapIdbGet(function(txt){ if(!txt) return; try{ var d=JSON.parse(txt); if(d && typeof progressMergeFrom==="function"){ var r=progressMergeFrom(d); if(r && r.changed){ saveProgress(true); if(typeof render==="function") render(); } } }catch(e){} });
 })();
 /* settle the running timer before saving on the way out, so locking
    the phone or closing the page mid-practice keeps the seconds
@@ -5855,6 +5866,7 @@ function addVideo(){
   var newTags = vidTagsFromText(($("vidTagsInput")||{}).value || "");
   if(newTags.length){ item.tagState={}; newTags.forEach(function(t){ item.tagState[t.id]={on:true,at:nowMs}; }); }
   state.myVideos.unshift(item);
+  if(!state.vidLedger) state.vidLedger={}; state.vidLedger[item.id]={vid:item.vid,title:item.title,cat:item.cat,addedAt:nowMs};
   markRevived("myVideo:"+item.id);
   /* keep the chosen category selected (adding several into the same
      new category is the common case) and switch the list to it, so
@@ -8795,7 +8807,7 @@ function mergePartsOf(s){
     mySongs: mgArr(s.mySongs),
     mySongLearned: mgObj(s.mySongLearned),
     songVid: mgObj(s.songVid),
-    myVideos: mgArr(s.myVideos),
+    myVideos: mgArr(s.myVideos), vidLedger: mgObj(s.vidLedger),
     vidCats: mgArr(s.vidCats),
     vidTags: mgArr(s.vidTags),
     vidStudy: mgObj(s.vidStudy),
@@ -9465,6 +9477,15 @@ function progressMergeFrom(srcSnap){
     for(var dtk in v.tagState) if(isDeletedKey("vidTag:" + dtk)) delete v.tagState[dtk];
     if(!Object.keys(v.tagState).length) delete v.tagState;
   });
+  if(!state.vidLedger || typeof state.vidLedger!=="object") state.vidLedger={};
+  for(var lk2 in mgObj(src.vidLedger)){ if(!state.vidLedger[lk2]) state.vidLedger[lk2]=src.vidLedger[lk2]; }
+  state.myVideos.forEach(function(v){ if(v && v.id && !state.vidLedger[v.id]) state.vidLedger[v.id]={vid:v.vid,title:v.title,cat:v.cat,addedAt:v.addedAt||0}; });
+  var haveVid={}, haveYt={}; state.myVideos.forEach(function(v){ haveVid[v.id]=1; haveYt[v.vid]=1; });
+  for(var rid in state.vidLedger){ var le=state.vidLedger[rid];
+    if(le && le.vid && !haveVid[rid] && !haveYt[le.vid] && !isDeletedKey("myVideo:"+rid)){
+      state.myVideos.unshift({id:rid,vid:le.vid,title:le.title||"未命名视频",cat:le.cat||"parent",plays:0,learnedDate:"",watchSec:0,watchDays:{},addedAt:le.addedAt||0,updatedAt:le.addedAt||0});
+      haveVid[rid]=1; haveYt[le.vid]=1;
+    } }
   state.myVideos = state.myVideos.filter(function(v){ return !isDeletedKey("myVideo:" + v.id); });
   mgDedupeMyVideos();
   var liveVid = {};
@@ -12868,7 +12889,7 @@ function timerStop(opts){
      && typeof syncMinutesPending === "function" && syncMinutesPending()
      && Date.now() - syncLastPushOkAt >= 15000)
     syncRequest(false, "timer-stop");
-  if(!storageOK) toast("计时已结算，但这个浏览器不允许本地保存——请用「导出进度」备份，不然关掉页面会丢。");
+  if(!storageOK && !idbOK) toast("计时已结算，但"+storageErrText()+"——请用「导出进度」备份，不然关掉页面会丢。");
   return sec;
 }
 function timerAutoStart(board, label){ return timerStart(board, { auto:true, label:label }); }
