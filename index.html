@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-30e";
+<script>window.BABY_APP_VERSION="2026-12-31a";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -2441,12 +2441,21 @@ function pluginCleanEntry(ytId, entry){
     estimated:!!(entry.estimated || info.estimated),
     source:"plugin" };
 }
+var pluginCleanedEntries = (typeof WeakSet !== "undefined") ? new WeakSet() : null;
 function pluginCleanMap(map){
   var out = {};
   if(!map || typeof map !== "object" || Array.isArray(map)) return out;
   Object.keys(map).forEach(function(ytId){
-    var entry = pluginCleanEntry(ytId, map[ytId]);
-    if(entry) out[ytId] = entry;
+    var rawEntry = map[ytId];
+    /* an entry object this page already cleaned (state captions on
+       every merge) is not re-cleaned cue by cue: with 22 captured
+       videos that was tens of ms on every sync apply */
+    if(rawEntry && pluginCleanedEntries && pluginCleanedEntries.has(rawEntry)
+       && rawEntry.ytId === ytId && Array.isArray(rawEntry.segments) && rawEntry.segments.length){
+      out[ytId] = rawEntry; return;
+    }
+    var entry = pluginCleanEntry(ytId, rawEntry);
+    if(entry){ if(pluginCleanedEntries) pluginCleanedEntries.add(entry); out[ytId] = entry; }
   });
   return out;
 }
@@ -2461,7 +2470,8 @@ function pluginMergeCaptions(map){
   if(!state.pluginCaptions || typeof state.pluginCaptions !== "object" || Array.isArray(state.pluginCaptions)){
     state.pluginCaptions = {};
   }
-  state.pluginCaptions = pluginCleanMap(state.pluginCaptions);
+  /* state captions were cleaned when they entered (load / merge);
+     re-cleaning the whole map here ran on every sync apply */
   var changed = [];
   var incoming = pluginCleanMap(map);
   Object.keys(incoming).forEach(function(ytId){
@@ -2477,6 +2487,7 @@ function pluginMergeCaptions(map){
   return changed;
 }
 var pluginLocalCapCache = { raw:null, map:{} };
+var vidSubsCleanedSeen = (typeof WeakMap !== "undefined") ? new WeakMap() : { get:function(){return null;}, set:function(){} };
 function pluginLocalCaptions(){
   try{
     var raw = localStorage.getItem(PLUGIN_CAP_KEY);
@@ -2648,6 +2659,11 @@ function ensureReadDefaults(){
   for(var dvk in state.vidSubs){
     var dvs = state.vidSubs[dvk];
     if(!dvs || !Array.isArray(dvs.list)){ delete state.vidSubs[dvk]; continue; }
+    /* already cleaned this exact entry object and its cue arrays are
+       untouched since: cleaning again on every merge was pure freeze */
+    var dvSeen = vidSubsCleanedSeen.get(dvs);
+    if(dvSeen && dvSeen.list === dvs.list && dvSeen.raw === (dvs.raw || null)
+       && dvSeen.frags === (dvs.frags || null)) continue;
     /* stored captions are cleaned on load too: timestamp TEXT inside
        t is stripped, real s/e timing is kept, untimed cues get
        word-count estimated times (flagged), and hand-set marks are
@@ -2675,6 +2691,7 @@ function ensureReadDefaults(){
     if(dvs.estimated || srcInfo.estimated) dvs.estimated = true;
     else delete dvs.estimated;
     if(dvs.pluginUpdatedAt != null && !pluginCapTime(dvs.pluginUpdatedAt)) delete dvs.pluginUpdatedAt;
+    vidSubsCleanedSeen.set(dvs, { list:dvs.list, raw:dvs.raw || null, frags:dvs.frags || null });
   }
   /* plugin captions: absent in older snapshots — default empty, and
      whatever is there is cleaned to the plugin's shape */
@@ -2847,7 +2864,8 @@ function updateSaveStatus(){
   el.textContent = "进度会自动保存在这台电脑的浏览器里，关掉页面再打开会接着上次继续 · 刚刚已保存 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+":"+String(d.getSeconds()).padStart(2,"0");
 }
 var saveProgressTimer = null, saveProgressIdle = null, saveProgressPendingLocalOnly = true;
-function saveProgressFlush(){
+var lastFlushKey = "";
+function saveProgressFlush(force){
   if(saveProgressTimer){ clearTimeout(saveProgressTimer); saveProgressTimer = null; }
   if(saveProgressIdle && window.cancelIdleCallback){ cancelIdleCallback(saveProgressIdle); saveProgressIdle = null; }
   try{
@@ -2855,12 +2873,18 @@ function saveProgressFlush(){
     /* content fingerprint (navigation excluded): other tabs can skip
        the parse+merge entirely when only the board/day changed */
     try{ snapOut._fp = (typeof mergeFingerprint === "function") ? mergeFingerprint(mergePartsOf(state)) : ""; }catch(e2){}
+    /* identical content + same board/day as the last write: writing
+       the multi-MB snapshot to localStorage + IndexedDB again (every
+       board click, every sync repaint) was a main-thread freeze and
+       woke every other tab into a full merge for nothing */
+    var flushKey = snapOut._fp + "|" + snapOut.board + "|" + JSON.stringify(snapOut.sel || {});
+    if(!force && flushKey && flushKey === lastFlushKey){ updateSaveStatus(); return; }
     var txt = JSON.stringify(snapOut);
     snapIdbPut(txt);
-    try{ localStorage.setItem(STORAGE_KEY, txt); storageOK=true; storageErrKind=""; }
+    try{ localStorage.setItem(STORAGE_KEY, txt); storageOK=true; storageErrKind=""; lastFlushKey = flushKey; }
     catch(e){ storageOK=false; storageErrKind = (e && (e.name==="QuotaExceededError" || e.code===22 || e.code===1014)) ? "quota" : "denied";
       /* slim retry without caption bulk so a local copy still lands */
-      try{ var slim=JSON.parse(txt); slim.pluginCaptions={}; slim.vidSubs={}; localStorage.setItem(STORAGE_KEY, JSON.stringify(slim)); }catch(e2){}
+      try{ var slim=JSON.parse(txt); slim.pluginCaptions={}; slim.vidSubs={}; localStorage.setItem(STORAGE_KEY, JSON.stringify(slim)); lastFlushKey = flushKey; }catch(e2){}
     }
   }
   catch(e){ storageOK=false; storageErrKind="denied"; }
@@ -2957,7 +2981,7 @@ function scheduleStorageMerge(raw){
     var raw2 = storageMergePendingRaw;
     storageMergePendingRaw = null;
     if(raw2) runStorageMerge(raw2);
-  }, 1200);
+  }, 4000);
 }
 document.addEventListener("visibilitychange", function(){
   if(document.visibilityState === "visible" && storageMergePendingRaw) scheduleStorageMerge(storageMergePendingRaw);
@@ -3437,7 +3461,7 @@ function render(){
     $("hNotice").textContent = "这里的数字全部来自其他板块已经保存的记录：时长按实际练习当天记账；指物没有计时数据时，按今天点亮的指物时刻数算。";
     renderTimer(); renderDashboard();
     if(typeof renderSyncUI==="function") renderSyncUI();
-    saveProgress();
+    saveProgress(true); /* navigation only: never sync-dirty */
     $("footNote").textContent = "总看板只汇总展示，不产生新记录，也不会改动任何板块的数据。想记时长，去对应板块点上方计时器，或直接播放视频。";
     return;
   }
@@ -3458,7 +3482,7 @@ function render(){
     $("hFocus").textContent = "点开一本书就自动计时（上方计时条和书名旁都显示秒数），返回书架、切板块或锁屏自动结算；今天读了多久、每本书读了多久都会记下来，进总看板和时间轴。";
     $("hNotice").textContent = "导入的书会一直留在书架里，点开就接着上次的位置读；进度和重点句自动保存，不用手动管。";
     renderTimer(); renderReading();
-    saveProgress();
+    saveProgress(true); /* navigation only: never sync-dirty */
     $("footNote").textContent = "读书守则：读英语启蒙书是给自己充电，不用赶进度；重要的句子随手划下来存进重点句库，写笔记、做内容时直接调用。每本书读到哪、读了多久，工具都替你记着。";
     return;
   }
@@ -3480,7 +3504,7 @@ function render(){
     $("hFocus").textContent = "点上面的周标签和日期格子选任意一天，下面就是那天的集（每天 4 集，最后一天 1 集）——过去的天可以复习，未来的天可以提前学。默认选中今天。";
     $("hNotice").textContent = "全 7 季排期：每天 4 集，连续 35 天，从 12 月 23 日到 1 月 26 日看完可播的 137 集，落下不补。视频点封面就在卡片里播放，播完自动记 1 遍；也可以点卡片上的「看完一遍」/「−1」手动改。听到生词，用每集卡片下方的字幕句点词、或输入英文点「加入词汇表」，词会进词汇板块（来源标动画）并立刻触发云同步上传。每集看了几遍会自动保存在这个浏览器里，第一季之前看过的遍数和待办都保留。";
     renderTimer(); renderAnim();
-    saveProgress();
+    saveProgress(true); /* navigation only: never sync-dirty */
     $("footNote").textContent = "动画守则：这是陪宝宝看的板块，屏幕时间不替代真人互动——陪在旁边一起说那个词，宝宝扭头不看就关掉，不追着喂。";
     return;
   }
@@ -3502,7 +3526,7 @@ function render(){
     $("hFocus").textContent = "粘贴链接添加自己想学的视频：亲子场景、日常生活英语都可以。点封面先直接播放理解一遍（下方常显当前字幕句，点词查义），再进精听一句一句复述；播完自动记一遍。能把内容讲给宝宝听了，就点卡片上的「能讲给宝宝听了」记为学会。";
     $("hNotice").textContent = "链接支持 watch、youtu.be、shorts、live、embed 各种格式；标题不填会自动取 YouTube 上的标题。分类栏最后有「＋ 新增类别」，可以自己加分类，添加视频和编辑已有视频时都能选它。播放的时间按实际观看当天记进今日练习，也会汇总到总看板。";
     renderTimer(); renderVid();
-    saveProgress();
+    saveProgress(true); /* navigation only: never sync-dirty */
     $("footNote").textContent = "视频学习守则：这是妈妈自己学的板块——看的时候跟读出声，学到的句子当天就用在宝宝身上；一个月学会 2 个就很好，不追数量。";
     return;
   }
@@ -3529,7 +3553,7 @@ function render(){
     $("hFocus").textContent = "左侧两个 tab 点哪个看哪个：「记忆固化」看今天要复习几个词，点「继续复习」进复习卡并自动计时（卡片右上角显示本次秒数，退出或复习完自动结算进今日词汇时长）；「词汇表」可以添加单词、删除单词、导出 CSV、搜索、按状态筛选，点词卡展开看原句。";
     $("hNotice").textContent = "词是在视频学习里直接播放或精听时点字幕句查出来的，在动画板块用插件字幕点词保存的也进这里，来源会标「动画《…》第几集」：查过默认「学习中」，同一个词不管在哪个视频出现都是同一条记录、同一个颜色。删掉视频不会删词，原句会留在这里。进这个板块会自动拉一次云同步，插件刚保存的词不用刷新页面就会出现。";
     renderTimer(); renderVocab();
-    saveProgress();
+    saveProgress(true); /* navigation only: never sync-dirty */
     $("footNote").textContent = "词汇守则：先理解一两个词就够，不必整句都懂；想 1–2 秒想不起来就翻面看，别卡住。一小时新标的学习中词别超过 10 个，标太多复习会堆成山——少而熟，比多而生强。";
     return;
   }
@@ -3551,7 +3575,7 @@ function render(){
     $("hFocus").textContent = "细节在飞书文档里写全，每个月的要点摘到下面的月卡上——打开工具就能看到 0–12 个月的全貌。";
     $("hNotice").textContent = "月卡里写的内容输入就自动保存，关掉页面再打开还在；飞书链接在板块顶部保存一次，以后点按钮直接打开。";
     renderTimer(); renderPlan();
-    saveProgress();
+    saveProgress(true); /* navigation only: never sync-dirty */
     $("footNote").textContent = "规划守则：40 首是材料库不是任务清单，核心 12–16 首唱熟比首首都会更重要；每月只新介绍 1–2 首，停了不补、不追进度。规划是给妈妈看的地图，不是给宝宝的考试。";
     return;
   }
@@ -3593,7 +3617,7 @@ function render(){
   $("dayCells").innerHTML = dc;
 
   renderTimer(); renderSteps(); renderItems(); renderMoments(); renderReview(); renderStats(); renderWeekOverview(); renderLibrary(); if(b==="point") renderMyWords(); if(b==="song") renderMySongs();
-  saveProgress();
+  saveProgress(true); /* navigation only: never sync-dirty */
   $("footNote").textContent = b==="point"
     ? "指物守则：跟着宝宝的目光说 · 物品拿到眼前 20–30 厘米 · 一个词说三遍、中间停顿 · 摸一摸再说一遍 · 宝宝扭头或哭立刻停。生病、闹觉、太累的日子只保留喂奶时那一次，不补课；28 天里允许 4 天完全空白。"
     : "儿歌练习守则：每天 2 首新歌，周五周六休息，落下不补；先听熟再跟唱，每首定一个固定动作；视频直接在页面里播放，播完会自动记一遍，也可以点「听完一遍 / 跟唱一次」手动记，卡片上随时能看到每首学了多少遍。不喜欢某首歌的视频，点歌卡上或下方「全部 40 首」列表里那首歌旁边的「换视频」，粘贴新的 YouTube 链接即可（「我添加的儿歌」也能换），两处是同一首歌、换一次两边都变，换了不影响遍数和学会记录，随时能「恢复默认」。学会的歌会按遗忘曲线排进复习队列，隔几天自己回来。唱给宝宝听时单次 1–3 分钟、宝宝扭头就停，真人唱 > 播放器。";
@@ -8197,6 +8221,7 @@ window.addEventListener("baby-plugin-captions", function(ev){
      the normal snapshot, so it backs up and cloud-syncs like the rest.
      Recordings stay on-device in their own IndexedDB, untouched. */
 var vocabFilter = "all";       /* all | learning | mastered — view state only */
+var vocabListLimit = 150;      /* render in batches: hundreds of word cards at once janked board entry */
 var vocabSearch = "";          /* list search text — view state only */
 var vocabEditKey = null;       /* vocab key whose row is editing its Chinese */
 var vocabDelKey = null;        /* vocab key whose row is asking 删除确认 */
@@ -8973,6 +8998,16 @@ function dlRemapMaps(oldList, newList, done, plays, notes, pos){
   out.pos = op ? dlIdxAtTime(newList, op.s) : 0;
   return out;
 }
+function dlListsEqual(a, b){
+  if(a === b) return true;
+  if(!a || !b || a.length !== b.length) return false;
+  for(var i = 0; i < a.length; i++){
+    var x = a[i], y = b[i];
+    if(x === y) continue;
+    if(!x || !y || x.s !== y.s || x.e !== y.e || x.t !== y.t) return false;
+  }
+  return true;
+}
 function dlMergeFrom(src){
   if(!state.vidStudy || typeof state.vidStudy !== "object") state.vidStudy = {};
   if(!state.vidSubs || typeof state.vidSubs !== "object") state.vidSubs = {};
@@ -9012,10 +9047,10 @@ function dlMergeFrom(src){
     var chosen = state.vidSubs[vid] && state.vidSubs[vid].list;
     var sMaps = { done:srec.done || {}, plays:srec.plays || {}, notes:srec.notes || {}, pos:srec.pos || 0 };
     var cMaps = { done:crec.done || {}, plays:crec.plays || {}, notes:crec.notes || {}, pos:crec.pos || 0 };
-    if(chosen && srcLists[vid] && canonHash(srcLists[vid]) !== canonHash(chosen)){
+    if(chosen && srcLists[vid] && !dlListsEqual(srcLists[vid], chosen)){
       sMaps = dlRemapMaps(srcLists[vid], chosen, sMaps.done, sMaps.plays, sMaps.notes, sMaps.pos);
     }
-    if(chosen && localLists[vid] && canonHash(localLists[vid]) !== canonHash(chosen)){
+    if(chosen && localLists[vid] && !dlListsEqual(localLists[vid], chosen)){
       cMaps = dlRemapMaps(localLists[vid], chosen, cMaps.done, cMaps.plays, cMaps.notes, cMaps.pos);
     }
     var sPasses = Math.max(0, +srec.passes || 0), cPasses = Math.max(0, +crec.passes || 0);
@@ -10279,6 +10314,8 @@ function renderVocabList(){
   }).sort(function(a, b){
     return (state.vocab[b].createdAt || 0) - (state.vocab[a].createdAt || 0);
   });
+  var totalKeys = keys.length;
+  if(!vocabDelMode && !q) keys = keys.slice(0, vocabListLimit);
   var groups = [], byDay = {};
   keys.forEach(function(k){
     var iso = vocabISOOfMs(state.vocab[k].createdAt || Date.now());
@@ -10342,7 +10379,10 @@ function renderVocabList(){
       return row;
     }).join("");
     return html;
-  }).join("");
+  }).join("")
+    + (keys.length < totalKeys
+        ? '<div style="text-align:center;padding:14px"><button type="button" class="mini-btn accent" data-voc-row-act="more">显示更多（已显示 ' + keys.length + ' / ' + totalKeys + '）</button></div>'
+        : "");
   if(empty){
     if(!st.total){
       empty.textContent = "还没有标记词汇。去视频学习板块直接播放一个视频，点下方当前字幕句里的任意一个英文词，就会查到中文并记到这里；在动画板块用插件字幕点词保存，也会记到这里（来源标动画）。也可以点上面「添加单词」手动加。";
@@ -10602,16 +10642,19 @@ $("vocabDelBar").addEventListener("click", function(ev){
 });
 $("vocabFilterSel").addEventListener("change", function(){
   vocabFilter = $("vocabFilterSel").value;
+  vocabListLimit = 150;
   renderVocabList();
 });
 $("vocabSearch").addEventListener("input", function(){
   vocabSearch = $("vocabSearch").value;
+  vocabListLimit = 150;
   renderVocabList();
 });
 $("vocabList").addEventListener("click", function(ev){
   var btn = ev.target && ev.target.closest ? ev.target.closest("[data-voc-row-act]") : null;
   if(!btn || btn.disabled) return;
   var act = btn.getAttribute("data-voc-row-act"), key = btn.getAttribute("data-key"), rec = vocabRec(key);
+  if(act === "more"){ vocabListLimit += 150; renderVocabList(); return; }
   if(act === "toggle"){
     if(vocabDelMode){
       if(vocabDelSel[key]) delete vocabDelSel[key]; else vocabDelSel[key] = 1;
@@ -12901,7 +12944,7 @@ function timerOnHidden(){
   if(state.timer.running && state.timer.auto) timerStop();
   else { bookTimerElapsed(); }
   /* leaving/locking: the coalesced save must land NOW, not on its timer */
-  if(typeof saveProgressFlush === "function") saveProgressFlush();
+  if(typeof saveProgressFlush === "function") saveProgressFlush(true);
   if(typeof syncNoteLocalChange === "function") syncNoteLocalChange();
 }
 /* back in front / back on the board: an auto stretch whose study
@@ -14272,7 +14315,12 @@ function syncApplyRow(row, pwd){
           return !(k in incoming) && !isDeletedKey("photo:"+k);
         });
         var dels = Object.keys(localPhotos).filter(function(k){ return isDeletedKey("photo:"+k); });
-        return restoreWordPhotos(incoming, false).then(function(){
+        var incomingDiff = {};
+        Object.keys(incoming).forEach(function(k){
+          if(String(localPhotos[k] || "").length !== String(incoming[k] || "").length)
+            incomingDiff[k] = incoming[k];
+        });
+        return restoreWordPhotos(incomingDiff, false).then(function(){
           dels.forEach(function(k){
             if(customWordImgs[k]){ URL.revokeObjectURL(customWordImgs[k]); delete customWordImgs[k]; }
             wimgDel(k);
@@ -14291,7 +14339,13 @@ function syncApplyRow(row, pwd){
           if(reg) for(var k in reg){ if(reg[k]) playing = true; }
         });
       }
-      if(!typing && !playing) render();
+      if(!typing && !playing && (mergeRes.changed || seededRescue)) render();
+      else if(!typing && !playing){
+        /* unchanged pull: repainting the whole board (138 video cards,
+           vocab list) after every sync was visible jank for no change */
+        renderTimer(); updateVocabTab(); updateAnimTab(); updateVidTab();
+        if(typeof renderSyncUI === "function") renderSyncUI();
+      }
       else {
         renderTimer(); updateVocabTab(); updateAnimTab(); updateVidTab();
         /* on the vocab board the merged words must show even while
@@ -14400,8 +14454,13 @@ function syncEngineRun(force, reason, lane){
       } else if((lane === "video" ? syncVideoStatusKind : syncStatusKind) === "syncing"){
         syncLaneSetStatus(lane, "synced");
       }
-      /* bulk rides behind, never in front */
-      if(typeof syncBulkRequest === "function") syncBulkRequest("after-" + lane);
+      /* bulk rides behind, never in front — and only when captions/
+         photos actually changed; requesting it after every lane run
+         kept the bulk row merging/rendering all day */
+      if(typeof syncBulkRequest === "function"
+         && (syncBulkFp() !== syncLastBulkFp
+             || syncLSGet("baby-english-sync-bulk-photo-dirty") === "1"))
+        syncBulkRequest("after-" + lane);
       return true;
     }, function(e){
       if(e && e.cloudChanged && n < 10){
@@ -14702,6 +14761,7 @@ function syncBulkRun(pwd){
         }
         return decryptStep.then(function(){
           /* merge pulled bulk into local, per item */
+          var bulkFpBefore = syncBulkFp();
           syncApplying = true;
           try{
             if(typeof pluginIngestCaptions === "function") pluginIngestCaptions(null);
@@ -14727,12 +14787,18 @@ function syncBulkRun(pwd){
               pc: (function(){ var m={}; Object.keys(pulledBulk.pluginCaptions).forEach(function(id){ m[id]=syncPcSummary(pulledBulk.pluginCaptions[id]); }); return m; })(),
               vs: (function(){ var m={}; Object.keys(pulledBulk.vidSubs).forEach(function(id){ m[id]=syncVsSummary(pulledBulk.vidSubs[id]); }); return m; })()
             });
-            var restoreStep = Object.keys(incomingPhotos).length
-              ? restoreWordPhotos(incomingPhotos, false).catch(function(){})
+            var incomingDiff = {};
+            Object.keys(incomingPhotos).forEach(function(k){
+              if(String(localPhotos[k] || "").length !== String(incomingPhotos[k] || "").length)
+                incomingDiff[k] = incomingPhotos[k];
+            });
+            var restoreStep = Object.keys(incomingDiff).length
+              ? restoreWordPhotos(incomingDiff, false).catch(function(){})
               : Promise.resolve();
             return restoreStep.then(function(){
               var typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName || "");
-              if(!typing && typeof render === "function") render();
+              if(!typing && typeof render === "function"
+                 && (syncBulkFp() !== bulkFpBefore || Object.keys(incomingDiff).length)) render();
               if(!photoExtras && !capExtras && row){
                 syncBulkCoveredFrom(pulledBulk);
                 syncLSSet(SYNC_BULK_VERIFIED_KEY, row.updated_at);
@@ -14809,7 +14875,7 @@ var syncLastFocusPull = 0;
 function syncPullOnReturn(){
   if(!syncEnabled()) return;
   var now = Date.now();
-  if(now - syncLastFocusPull < 15000) return;
+  if(now - syncLastFocusPull < 60000) return;
   syncLastFocusPull = now;
   /* force: returning to the app must really pull+merge. The unchanged
      shortcut trusted updated_at===last-synced, but last-synced is also
