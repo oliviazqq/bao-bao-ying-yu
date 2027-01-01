@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2027-01-01c";
+<script>window.BABY_APP_VERSION="2027-01-01d";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -2625,6 +2625,10 @@ function ensureReadDefaults(){
     if(!v.resumeSec) delete v.resumeSec;
     if(!v.resumeAt) delete v.resumeAt;
     if(!v.durSec) delete v.durSec;
+    /* 2027-01-01d finished marker from the plugin (watched to the
+       end on YouTube): keep it, card shows 已看完 */
+    v.finishedAt = Math.max(0, +v.finishedAt || 0);
+    if(!v.finishedAt || v.resumeSec) delete v.finishedAt;
     if(!v.tagState || typeof v.tagState!=="object" || Array.isArray(v.tagState)) v.tagState={};
     for(var tsk in v.tagState){
       var tsv = v.tagState[tsk];
@@ -5790,6 +5794,8 @@ function vidCardHTML(v, localCaps){
   }
   if((+v.resumeSec || 0) > 5){
     html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">上次看到 '+fmtClock(v.resumeSec)+'，点播放从这里接着看</div>';
+  } else if(+v.finishedAt > 0){
+    html += '<div style="font-size:13px;color:var(--ink2);margin-top:8px">已看完 ✓ 点播放从头看</div>';
   }
   var dst = (state.vidStudy||{})[v.id];
   if(dst && (dst.doneCount>0 || dst.pos>0 || dst.passes>0 || (dst.totalSec||0)>0)){
@@ -7428,7 +7434,7 @@ function dlPlaySentence(isLoop){
   DL.pendingPlay = false;
   dlSeekSentenceStart();
   var rv = vidById(DL.vidId);
-  if(rv){ rv.resumeSec = Math.max(0, cur.s || 0); rv.resumeAt = Date.now(); if(!rv.resumeSec) delete rv.resumeSec; }
+  if(rv){ rv.resumeSec = Math.max(0, cur.s || 0); rv.resumeAt = Date.now(); delete rv.finishedAt; if(!rv.resumeSec) delete rv.resumeSec; }
   dlBumpPlayCount();
 }
 /* the player reports PLAYING: re-arm the sentence watcher no matter
@@ -7844,7 +7850,8 @@ function vpSaveResume(ended){
   if(dur > 0) v.durSec = Math.round(dur);
   if(ended || (dur > 0 && t >= dur - 2)) t = 0;
   if(t > 0 || ended){
-    if(t > 0) v.resumeSec = Math.round(t * 10) / 10; else delete v.resumeSec;
+    if(t > 0){ v.resumeSec = Math.round(t * 10) / 10; delete v.finishedAt; }
+    else { delete v.resumeSec; v.finishedAt = Date.now(); }
     v.resumeAt = Date.now();
     VP.resumeSec = t;
   }
@@ -9154,6 +9161,8 @@ function mgDedupeMyVideos(){
         keep.resumeSec = mgNum(v.resumeSec);
         keep.resumeAt = mgNum(v.resumeAt);
         if(!keep.resumeSec) delete keep.resumeSec;
+        if(mgNum(v.finishedAt) && !keep.resumeSec) keep.finishedAt = mgNum(v.finishedAt);
+        else delete keep.finishedAt;
       }
       keep.durSec = Math.max(mgNum(keep.durSec), mgNum(v.durSec)) || keep.durSec;
       if(!keep.durSec) delete keep.durSec;
@@ -9398,6 +9407,10 @@ function progressMergeFrom(srcSnap){
       cur.resumeSec = mgNum(v.resumeSec);
       cur.resumeAt = mgNum(v.resumeAt);
       if(!cur.resumeSec) delete cur.resumeSec;
+      /* 2027-01-01d: plugin finishedAt rides the newer resumeAt;
+         before it was dropped here, so 看完 never showed */
+      if(mgNum(v.finishedAt) && !cur.resumeSec) cur.finishedAt = mgNum(v.finishedAt);
+      else delete cur.finishedAt;
     }
     cur.durSec = Math.max(mgNum(cur.durSec), mgNum(v.durSec)) || cur.durSec;
     if(!cur.durSec) delete cur.durSec;
