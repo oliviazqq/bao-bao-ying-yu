@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2027-01-01b";
+<script>window.BABY_APP_VERSION="2027-01-01c";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -14641,6 +14641,31 @@ function syncVerifyReadback(pwd, d, pr, lane){
   var rid = lane === "video" ? d.id + "-video" : d.id;
   if(lane === "video"){ syncDiag.videoStep = "回读验证"; syncDiagSave(); }
   else syncStep("回读验证");
+  var pushedAt = pr && pr.pushedAt;
+  /* 2027-01-01c read-back by light probe first: the core row had
+     bloated to ~7.7MB and re-pulling it whole just to verify our
+     own CAS push doubled the traffic that was timing out (plugin
+     GET 30s x4). Probe stamp == pushedAt proves our write is the
+     cloud row; only a different stamp needs the full pull below. */
+  return syncFetch("/rest/v1/baby_sync?select=updated_at&id=eq."+encodeURIComponent(rid), {}).then(function(prb){
+    var prows = Array.isArray(prb.data)? prb.data : [];
+    if(pushedAt && prows.length && syncSameInstant(prows[0].updated_at, pushedAt)){
+      if(lane === "video"){
+        syncLSSet(SYNC_VIDEO_VERIFIED_KEY, prows[0].updated_at);
+        syncDiagSave();
+        if(syncCoreSrcHasVideo) syncRequest(true, "strip-video-from-core", "core");
+        return { verified:true, cloudVideos: syncDiag.cloudVideos };
+      }
+      syncLSSet(SYNC_VERIFIED_KEY, prows[0].updated_at);
+      syncDiag.verifiedAt = new Date().toISOString(); syncDiagSave();
+      return { verified:true };
+    }
+    return syncVerifyReadbackFull(pwd, d, pr, lane);
+  }, function(){ return syncVerifyReadbackFull(pwd, d, pr, lane); });
+}
+function syncVerifyReadbackFull(pwd, d, pr, lane){
+  lane = lane === "video" ? "video" : "core";
+  var rid = lane === "video" ? d.id + "-video" : d.id;
   var pushedAt = pr && pr.pushedAt;
   return syncFetch("/rest/v1/baby_sync?select=data,updated_at&id=eq."+encodeURIComponent(rid), {}).then(function(r){
     if(r.status<200 || r.status>=300){ var e=new Error("http"); e.httpStatus=r.status; e.reason=syncHttpReason(r.status, r.data); throw e; }
