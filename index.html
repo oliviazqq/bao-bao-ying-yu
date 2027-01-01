@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2026-12-31a";
+<script>window.BABY_APP_VERSION="2027-01-01a";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -13642,6 +13642,8 @@ document.addEventListener("click", function(e){
 var SYNC_URL = "https://vekgfwoeclydjbbcwpfg.supabase.co";
 var SYNC_KEY = "sb_publishable__ZhdRxXHd7pgzmLjDHLxWQ_YNBEKDF8";
 var SYNC_PWD_KEY = "baby-english-sync-pwd";
+var SYNC_QUOTA_KEY = "baby-english-sync-quota-until"; /* 402 egress-quota circuit breaker */
+function syncQuotaBlocked(){ var u=+syncLSGet(SYNC_QUOTA_KEY)||0; return u>Date.now(); }
 var SYNC_ON_KEY = "baby-english-sync-on";
 var SYNC_LAST_KEY = "baby-english-sync-last";     /* updated_at of the cloud data last pushed or pulled here */
 var SYNC_MOD_KEY = "baby-english-sync-modified";  /* when local content last changed */
@@ -13980,6 +13982,8 @@ function syncFetch(path, opts){
     return res.text().then(function(t){
       if(timer) clearTimeout(timer);
       var data = null; try{ data = t? JSON.parse(t) : null; }catch(e){}
+      if(res.status===402){ try{ localStorage.setItem(SYNC_QUOTA_KEY, String(Date.now()+6*3600*1000)); }catch(e3){} }
+      else if(res.status>=200 && res.status<300){ try{ localStorage.removeItem(SYNC_QUOTA_KEY); }catch(e4){} }
       if(res.status>=400){ try{ console.warn("[sync] cloud HTTP "+res.status+": "+String(t).slice(0,500)); }catch(e2){} }
       /* transient cloud 5xx (the plugin saw 500s on whole-row pulls):
          retry with backoff; CAS writes are safe to retry — if the
@@ -14013,6 +14017,7 @@ function syncHttpReason(status, errBody){
     if(bits.length) server = "｜云端信息："+bits.join(" · ");
     if(server.length>200) server = server.slice(0,200)+"…";
   }
+  if(status===402) return "云端免费流量用完了，同步暂停（本地进度不受影响，换新云端或下个周期恢复）"+server;
   if(status===401 || status===403) return "云端拒绝访问（"+status+"）——baby_sync 表可能还没对访客开放读写，需要在 Supabase 后台检查这张表的访问策略"+server;
   if(status===404) return "云端找不到 baby_sync 表（404）"+server;
   if(status===400) return "云端拒绝了这份数据（400）"+server;
@@ -14396,6 +14401,9 @@ var SYNC_VERIFIED_KEY = "baby-english-sync-verified";
 function syncRequest(force, reason, lane){
   lane = lane === "video" ? "video" : "core";
   if(!syncEnabled()) return Promise.resolve(false);
+  /* 402 quota breaker: automatic triggers stop hammering the cloud;
+     manual/enable/kick (user action or plugin save) may still try */
+  if(syncQuotaBlocked() && !/manual|enable|kick/.test(reason||"")) return Promise.resolve(false);
   return new Promise(function(resolve){
     if(syncEngine.running){
       /* coalesce per lane; video jumps ahead of queued core work */
@@ -14682,6 +14690,7 @@ function syncBulkSetStatus(txt, err){
 }
 function syncBulkRequest(reason){
   if(!syncEnabled()) return Promise.resolve(false);
+  if(syncQuotaBlocked() && !/manual/.test(reason||"")) return Promise.resolve(false);
   if(syncBulk.running){ syncBulk.queued = true; return Promise.resolve(false); }
   var urgent = /photo|bulk-change|extra|boot|manual|return/.test(reason || "");
   if(!urgent && Date.now() - syncBulk.lastProbeAt < 60000) return Promise.resolve(false);
