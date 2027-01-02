@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2027-01-02a";
+<script>window.BABY_APP_VERSION="2027-01-02b";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -1176,7 +1176,7 @@
         </div>
         <div id="dlPaste" style="display:none">
           <div style="font-weight:700;margin-top:14px">粘贴字幕（兜底）</div>
-          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">插件抓到过这个视频的字幕时，精听会自动用它，不用粘贴。没有插件字幕、自动抓也没成功时用这个兜底：在 YouTube 打开这个视频的文字稿 / 字幕，复制全文粘到下面，工具会帮你切成一句一句。带时间戳的（SRT、VTT、每行前面的 0:05，或时间单独一行）会把时间保留下来准确对齐，逐句播放从句首播到句尾自动停；没有时间戳的字幕只能按每句字数估算分配时间，逐句播放可能和画面对不准——想准确一句一句听，优先用插件抓字幕，或粘贴带时间戳的字幕。</p>
+          <p style="font-size:14px;color:var(--ink2);margin:6px 0 0">自动识别的字幕有错、或插件没抓到时用这个：在 YouTube 打开这个视频的文字稿 / 字幕，复制正确全文粘到下面，工具会帮你切成一句一句。粘贴的这份是你的手动纠正版，之后不会被插件或自动抓取的字幕覆盖。带时间戳的（SRT、VTT、每行前面的 0:05，或时间单独一行）会把时间保留下来准确对齐，逐句播放从句首播到句尾自动停；没有时间戳的字幕只能按每句字数估算分配时间，逐句播放可能和画面对不准——想准确一句一句听，优先用插件抓字幕，或粘贴带时间戳的字幕。</p>
           <textarea id="dlPasteText" placeholder="把英文字幕全文粘贴到这里"></textarea>
           <div class="dlrow">
             <button class="mini-btn accent" id="dlPasteGo">用这份字幕开始精听</button>
@@ -6488,6 +6488,10 @@ function dlPreparePluginCaptions(id, v){
   if(!cap) return false;
   if(!state.vidSubs || typeof state.vidSubs !== "object") state.vidSubs = {};
   var cur = state.vidSubs[id];
+  /* her pasted copy is a manual correction of the auto-recognised
+     captions: plugin captions never overwrite it, segmented or not,
+     timed or not — only her own 重新抓字幕 / a new paste replaces it */
+  if(cur && cur.src === "paste" && Array.isArray(cur.list) && cur.list.length) return false;
   var hasMarks = !!(cur && cur.marks && cur.marks.length && dlSegFrags(cur).length);
   if(hasMarks && cur.src !== "plugin" && !(dlEntryEstimated(cur) && !cap.estimated)) return false;
   if(hasMarks && cap.estimated && !dlEntryEstimated(cur)) return true; /* keep her timed segmentation */
@@ -6539,7 +6543,10 @@ function pluginHandleExternalCaptions(detail){
   var changed = pluginIngestCaptions(detail);
   if(!changed.length) return;
   if(typeof DL !== "undefined" && DL.open && DL.video && changed.indexOf(DL.video.vid) >= 0){
-    if(DL.seg){
+    var curSub = state.vidSubs && state.vidSubs[DL.vidId];
+    if(curSub && curSub.src === "paste"){
+      toast("插件刚抓到这个视频的字幕，已保存；你粘贴纠正的那份保留，不会被覆盖");
+    } else if(DL.seg){
       toast("插件刚抓到这个视频的字幕，已保存；断完这份后，下次打开精听会用插件字幕");
     } else if(!DL.sentences){
       if(dlPreparePluginCaptions(DL.vidId, DL.video)){
@@ -9052,7 +9059,12 @@ function dlMergeFrom(src){
     var curMarks = !!(cur.marks && cur.marks.length);
     var srcMarks = !!(entry.marks && entry.marks.length);
     var curT = cur.segAt || cur.at || "", srcT = entry.segAt || entry.at || "";
-    if((srcMarks && !curMarks) || (srcMarks === curMarks && srcT > curT)){
+    /* a pasted manual correction beats auto/plugin captions from
+       another device however new they are; paste vs paste is newer-wins */
+    var curPaste = cur.src === "paste", srcPaste = entry.src === "paste";
+    if(srcPaste !== curPaste){
+      if(srcPaste) state.vidSubs[id] = entry;
+    } else if((srcMarks && !curMarks) || (srcMarks === curMarks && srcT > curT)){
       state.vidSubs[id] = entry;
     }
   }
