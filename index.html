@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2027-01-02d";
+<script>window.BABY_APP_VERSION="2027-01-02e";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -1124,8 +1124,9 @@
         <div id="dlMain" style="display:none">
           <div class="dlrow">
             <span class="dllabel">播放模式</span>
-            <button class="mini-btn" id="dlModeRepeat">重复一句</button>
             <button class="mini-btn" id="dlModeSeq">顺序播放</button>
+            <button class="mini-btn" id="dlModeRepeat">重复一遍</button>
+            <button class="mini-btn" id="dlModeLoop">一直重复这句</button>
             <span class="dllabel" style="margin-left:6px">速度</span>
             <select id="dlRate" aria-label="播放速度">
               <option value="0.5">0.5×</option>
@@ -1987,7 +1988,7 @@ var state = {
   myVideos:[],                            /* video study board: the user's own collected YouTube videos: [{id, vid, title, cat, plays, learnedDate, watchSec, watchDays}] — watchSec/watchDays{iso:sec} are THIS video's study seconds (direct-play playing time + 精听 panel time, recorded per video since the direct-play panel shipped; earlier watching only survives as plays), merged by max like every duration — cat is parent|daily|other or a vidCats id (her own added category); deepMark/deepMarkAt is her manual 可精听 mark (true in, false explicitly out, absent automatic from plugin captions / cached or segmented subtitles); learnedDate is the ISO day she marked 「能讲给宝宝听了」 ("" = not yet); the board's goal is 2 learned per calendar month */
   vidCats:[],
   vidTags:[], vidLedger:{}, /* rescue ledger id->{vid,title,cat,addedAt}: restores videos lost by quota/old-writer overwrite unless tombstoned */                             /* video tags she creates [{id:"vt…",name,updatedAt}]; a video carries tagState{tagId:{on,at}} so add/remove merge per tag, newer wins; deleting a tag tombstones "vidTag:"+id */                             /* video study board: categories she adds herself [{id:"vc…", name, updatedAt}] — the built-ins （亲子场景 parent / 日常生活 daily / 其他 other, plus the overlapping 可精听 filter) are not stored here; a video's cat may be one of these ids. Rides the snapshot (backup + cloud sync, merged by id, rename = newer updatedAt wins); deleting one tombstones "vidCat:"+id so the other device cannot resurrect it, and its videos fall back to 其他 rather than being lost */
-  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"repeat"|"seq"} — rides the snapshot, so it backs up and syncs like everything else */
+  vidStudy:{},                            /* deep listening （精听） per video id: {pos (resume sentence idx), done:{sentenceIdx:1}, doneCount, passes (full passes finished), plays:{sentenceIdx:times actually played}, notes:{sentenceIdx:"her note on what she didn't catch"}, totalSec (cumulative seconds the 精听 panel has been open for this video), mode:"seq"|"repeat1"|"loop" (legacy "repeat" = loop)} — rides the snapshot, so it backs up and syncs like everything else */
   vidSubs:{},                             /* deep listening caption cache per video id: {src:"auto"|"paste"|"plugin", at, v (segmentation version), raw:[{s,e,t}] timed fragments, list:[{s,e,t}] sentences grouped from them, frags:[{s,e,t}] fragments listed in the manual-segmentation step, marks:[fragmentIdx…] her hand-set sentence ends, estimated:true when the captions had no timestamps and s/e are word-count estimates — once marks exist, list is rebuilt from frags+marks (sentence s = first fragment s, e = last fragment e) and the video opens straight into listening} — fetched/pasted once, then reused; rides the snapshot too. The per-sentence RECORDINGS are NOT here: they live in their own IndexedDB and never sync (too big) */
   pluginCaptions:{},                      /* captions the Chrome plugin grabbed on YouTube, keyed by YouTube id: ytId -> {ytId, segments:[{s,e,t}] (seconds), updatedAt, source:"plugin"} — the plugin writes this same shape into the cloud-sync snapshot and, on this device, into localStorage baby-plugin-captions-v1 (+ a baby-plugin-captions window event). 精听 / direct play prefer these over fetching or pasting; rides the snapshot, so it backs up and cloud-syncs (merged per ytId, newer updatedAt wins, real s/e timing beats estimated) */
   vocab:{},                               /* vocabulary board: normalized word/phrase -> {en, cn, cnEdited, status:"learning"|"mastered", createdAt, stage, due, reviews, lapses, sentence, sentStart, sentEnd, sentIdx, vidId, ytId, videoTitle} — one record per word across all videos, first-seen sentence kept as its sentence card; rides the snapshot (backup + cloud sync) */
@@ -2671,7 +2672,7 @@ function ensureReadDefaults(){
     for(var dpk in dsy.plays){ var dpv = Math.max(0, Math.floor(+dsy.plays[dpk]||0)); if(dpv) dsy.plays[dpk] = dpv; else delete dsy.plays[dpk]; }
     dsy.notes = (dsy.notes && typeof dsy.notes==="object")? dsy.notes : {};
     for(var dnk in dsy.notes){ var dnv = dsy.notes[dnk]; if(typeof dnv==="string" && dnv) dsy.notes[dnk] = dnv; else delete dsy.notes[dnk]; }
-    dsy.mode = dsy.mode==="seq"? "seq" : "repeat";
+    dsy.mode = (dsy.mode==="seq" || dsy.mode==="repeat1")? dsy.mode : "loop"; /* legacy "repeat" meant loop this sentence */
     dsy.totalSec = Math.max(0, +dsy.totalSec || 0);
     dsy.updatedAt = Math.max(0, +dsy.updatedAt || 0); /* last explicit progress action; 0 = pre-merge-era record, age unknown */
   }
@@ -6071,11 +6072,12 @@ $("vidTagBar").addEventListener("keydown", function(e){
      video WITH saved marks opens straight into listening, and
      「重新断句」 on the listening panel reopens the step with her
      marks loaded so she can redo them.
-   - Two sentence modes, switchable: 「重复一句」 loops the current
-     sentence (seek back to its start at its end, replaying after a
-     short pause) until she pauses / records / moves on; 「顺序播放」
-     plays a sentence once, pauses at its end, then waits while she
-     retells, and 「下一句」 advances. The sentence-end watcher follows
+   - Three sentence modes, switchable (dlSetMode is the one entry):
+     「一直重复这句」 loops the current sentence at every end until
+     she pauses / records / moves on / switches mode; 「重复一遍」
+     replays it exactly once, then pauses; 「顺序播放」 plays it
+     once, pauses at its end, then waits while she retells, and
+     「下一句」 advances. The sentence-end watcher follows
      the player's REAL playing state, not just the 播放这一句 button:
      pressing play inside the YouTube player itself, resuming after a
      pause, or switching to 重复一句 mid-playback all arm it, and the
@@ -6118,7 +6120,7 @@ $("vidTagBar").addEventListener("keydown", function(e){
      backs up and cloud-syncs like the rest. The panel header shows
      「精听累计 X」live and the video card shows it too. */
 var DL = { open:false, vidId:null, video:null, player:null, playerReady:false, mountTries:0,
-  sentences:null, idx:0, mode:"repeat", rate:1, showText:false,
+  sentences:null, idx:0, mode:"loop", rate:1, showText:false,
   playing:false, wantLoop:false, loops:0, watch:null, loopTimer:null, capNote:"", seg:null,
   pendingPlay:false, playStartedAt:0,
   maskOn:true, maskTall:false,
@@ -6170,13 +6172,23 @@ function dlSetStatus(html){ var el = $("dlStatus"); if(el) el.innerHTML = html; 
 function dlStudyRec(id){
   if(!state.vidStudy || typeof state.vidStudy!=="object") state.vidStudy = {};
   var st = state.vidStudy[id];
-  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, plays:{}, notes:{}, totalSec:0, mode:"repeat" };
+  if(!st || typeof st!=="object") st = state.vidStudy[id] = { pos:0, done:{}, doneCount:0, passes:0, plays:{}, notes:{}, totalSec:0, mode:"loop" };
   if(!st.done || typeof st.done!=="object") st.done = {};
   if(!st.plays || typeof st.plays!=="object") st.plays = {};
   if(!(+(st.totalSec) >= 0)) st.totalSec = 0;
   if(!st.notes || typeof st.notes!=="object") st.notes = {};
   return st;
 }
+/* Three playback modes, one shared derivation everywhere:
+   "seq"     顺序播放 — play the sentence once, pause at its end.
+   "repeat1" 重复一遍 — play it, automatically replay it ONE more
+             time, then pause at the end of that replay.
+   "loop"    一直重复这句 — replay at every sentence end until she
+             pauses / records / moves to another sentence / switches
+             mode. Legacy stored "repeat" (the old 重复一句, which was
+             always meant to keep looping) normalizes to "loop". */
+function dlNormMode(m){ return (m==="seq" || m==="repeat1")? m : "loop"; }
+function dlWantLoop(){ return DL.mode==="loop" || (DL.mode==="repeat1" && DL.loops < 1); }
 function dlSaveStudy(){
   if(!DL.vidId) return;
   var st = dlStudyRec(DL.vidId);
@@ -7177,8 +7189,8 @@ function openDeepListen(id){
   DL.player = null; DL.playerReady = false; DL.mountTries = 0;
   DL.sentences = null; DL.showText = false; DL.playing = false; DL.loops = 0;
   DL.pendingPlay = false; DL.playStartedAt = 0;
-  DL.mode = st.mode === "seq"? "seq" : "repeat";
-  DL.wantLoop = DL.mode === "repeat";
+  DL.mode = dlNormMode(st.mode);
+  DL.wantLoop = dlWantLoop();
   DL.idx = Math.max(0, st.pos || 0);
   ["vidGoal","vidStats","vidAddCard","vidFilters","vidCatBar","vidTagFilters","vidTagBar","vidList","vidEmpty"].forEach(function(x){ var el = $(x); if(el) el.style.display = "none"; });
   $("dlView").style.display = "";
@@ -7363,10 +7375,13 @@ function dlRenderSentence(){
     $("dlVocabBox").style.display = "none";
   }
   $("dlShow").textContent = DL.showText? "藏起原句" : "看原句";
-  $("dlModeRepeat").classList.toggle("on", DL.mode === "repeat");
   $("dlModeSeq").classList.toggle("on", DL.mode === "seq");
-  $("dlModeNote").textContent = DL.mode === "repeat"
-    ? "重复一句：这一句循环重播，播到句尾自动回到句首（点播放器里的播放也一样）；听够了点「暂停」停下来复述，或者直接点「录音复述」；点「下一句」才换句。"
+  $("dlModeRepeat").classList.toggle("on", DL.mode === "repeat1");
+  $("dlModeLoop").classList.toggle("on", DL.mode === "loop");
+  $("dlModeNote").textContent = DL.mode === "loop"
+    ? "一直重复这句：这一句播到句尾自动回到句首，一直重播下去（点播放器里的播放也一样）；听够了点「暂停」停下来复述，或者直接点「录音复述」；点「下一句」才换句。"
+    : DL.mode === "repeat1"
+    ? "重复一遍：这一句播完自动再播一遍，第二遍播到句尾就停下等你复述；想一直听就切到「一直重复这句」。"
     : "顺序播放：一句只播一遍，播到句尾自动停下等你复述（点播放器里的播放也一样）；说完点「下一句」继续往下。";
   $("dlPrev").disabled = DL.idx <= 0;
   $("dlNext").textContent = DL.idx >= list.length - 1? "这一句练完了 · 完成" : "这一句练完了 · 下一句 →";
@@ -7467,7 +7482,7 @@ function dlSeekSentenceStart(){
   var cur = (DL.sentences || [])[DL.idx];
   if(!DL.open || DL.seg || !cur || !DL.player) return;
   clearTimeout(DL.loopTimer);
-  DL.wantLoop = DL.mode === "repeat";
+  DL.wantLoop = dlWantLoop();
   DL.playStartedAt = Date.now();
   try{
     DL.player.seekTo(Math.max(0, cur.s + 0.01), true);
@@ -7483,7 +7498,7 @@ function dlPlaySentence(isLoop){
   if(!cur) return;
   if(!(cur.e > cur.s)) cur.e = cur.s + dlCueEstDur(cur.t);
   if(!isLoop) DL.loops = 0;
-  DL.wantLoop = DL.mode === "repeat";
+  DL.wantLoop = dlWantLoop();
   dlArmWatch();
   if(!DL.player || !DL.playerReady){
     /* player still loading — onReady starts this sentence (loop
@@ -7508,7 +7523,7 @@ function dlPlaySentence(isLoop){
 function dlOnPlayerPlaying(){
   if(!DL.open || DL.seg || !DL.sentences || !DL.sentences.length) return;
   DL.playing = true;
-  DL.wantLoop = DL.mode === "repeat";
+  DL.wantLoop = dlWantLoop();
   dlArmWatch();
   var cur = DL.sentences[DL.idx];
   if(!cur || !DL.player) return;
@@ -7519,9 +7534,12 @@ function dlOnPlayerPlaying(){
      position; dlWatchTick's seek-landing guard covers that window */
   if(DL.playStartedAt && Date.now() - DL.playStartedAt < 1200) return;
   if(t >= cur.e - 0.05 || t < cur.s - 1){
+    DL.loops = 0; /* restarting this sentence by hand = a fresh cycle */
     dlSeekSentenceStart();
-    dlSetStatus(DL.mode === "repeat"
-      ? "重复一句：已回到这一句的开头，播到句尾会自动回到句首重播；听够了点「暂停」停下来复述。"
+    dlSetStatus(DL.mode === "loop"
+      ? "一直重复这句：已回到这一句的开头，播到句尾会自动回到句首，一直重播；听够了点「暂停」停下来复述。"
+      : DL.mode === "repeat1"
+      ? "重复一遍：已回到这一句的开头，播完会自动再播一遍，然后停下等你复述。"
       : "顺序播放：已回到这一句的开头，播到句尾自动停下等你复述。");
   }
 }
@@ -7536,7 +7554,7 @@ function dlWatchTick(){
     return;
   }
   DL.playing = true;
-  DL.wantLoop = DL.mode === "repeat";
+  DL.wantLoop = dlWantLoop();
   var t;
   try{ t = DL.player.getCurrentTime(); }catch(e){ return; }
   if(typeof t !== "number" || !isFinite(t)) return;
@@ -7562,21 +7580,29 @@ function dlSentenceEnd(){
   DL.playing = false;
   clearTimeout(DL.loopTimer); DL.loopTimer = null;
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} }
-  if(DL.mode === "repeat"){
-    /* 重复一句： brief breath at the end, then seek back to the
-       sentence start and replay — dlPause / switching mode /
-       another player starting all clear this timer, so it can
-       never replay over a pause, a recording, or another video */
-    DL.wantLoop = true;
+  if(DL.mode === "loop" || (DL.mode === "repeat1" && DL.loops < 1)){
+    /* 一直重复这句 replays at EVERY end; 重复一遍 replays only the
+       first end (loops counts automatic replays already done in
+       this cycle, reset by 播放这一句 / switching sentence or mode).
+       Brief breath, then seek back and replay — dlPause / switching
+       mode / another player starting all clear this timer, so it can
+       never replay over a pause, a recording, or another video. The
+       timer re-checks the mode when it fires, so switching to
+       顺序播放 during the breath cancels the replay. */
     DL.loops++;
-    dlSetStatus("这一句播完了，马上第 " + (DL.loops+1) + " 次重播…想停下来复述，点「暂停」或直接点「录音复述」。");
+    DL.wantLoop = dlWantLoop();
+    dlSetStatus(DL.mode === "loop"
+      ? "这一句播完了，马上第 " + (DL.loops+1) + " 次重播（一直重复这句）…想停下来复述，点「暂停」或直接点「录音复述」。"
+      : "这一句播完了，马上重复一遍…第二遍播完就停下等你复述。");
     DL.loopTimer = setTimeout(function(){
       DL.loopTimer = null;
-      if(DL.open && !DL.seg && DL.mode === "repeat") dlPlaySentence(true);
+      if(DL.open && !DL.seg && (DL.mode === "loop" || DL.mode === "repeat1")) dlPlaySentence(true);
     }, 800);
   } else {
     DL.wantLoop = false;
-    dlSetStatus("这一句播完了。用自己的话把意思说出来（点「录音复述」录下来），再点「看原句」对照，看自己漏了什么。");
+    dlSetStatus(DL.mode === "repeat1"
+      ? "这一句已经重复一遍了，停在这里。用自己的话把意思说出来（点「录音复述」录下来），再点「看原句」对照；想一直听就切到「一直重复这句」。"
+      : "这一句播完了。用自己的话把意思说出来（点「录音复述」录下来），再点「看原句」对照，看自己漏了什么。");
   }
 }
 function dlPause(){
@@ -7586,7 +7612,7 @@ function dlPause(){
      button or inside the player — loops again in 重复一句 mode. */
   DL.playing = false;
   DL.pendingPlay = false;
-  DL.wantLoop = DL.mode === "repeat";
+  DL.wantLoop = dlWantLoop();
   clearTimeout(DL.loopTimer);
   if(DL.player){ try{ DL.player.pauseVideo(); }catch(e){} }
 }
@@ -7745,26 +7771,33 @@ $("dlNext").addEventListener("click", function(){ dlNext(); });
    playback already running (and starts the sentence looping if it
    was paused); 顺序播放 cancels any pending replay but keeps the
    watcher armed so the current sentence still pauses at its end */
-$("dlModeRepeat").addEventListener("click", function(){
-  if(DL.mode === "repeat") return;
-  DL.mode = "repeat"; DL.wantLoop = true;
+function dlSetMode(mode){
+  if(DL.mode === mode) return;
+  DL.mode = mode;
+  DL.loops = 0; /* the new mode counts from this sentence, from now */
+  clearTimeout(DL.loopTimer); DL.loopTimer = null;
+  DL.wantLoop = dlWantLoop();
   dlSaveStudy(); dlRenderSentence(); dlArmWatch();
+  var label = mode === "loop"? "一直重复这句" : mode === "repeat1"? "重复一遍" : "顺序播放";
+  var what = mode === "loop"? "这一句播到句尾会自动回到句首，一直重播下去；听够了点「暂停」停下来复述。"
+    : mode === "repeat1"? "这一句播完会自动再播一遍，第二遍播完停下等你复述。"
+    : "这一句播到句尾自动停下等你复述，说完点「下一句」。";
   if(dlPlayerIsPlaying()){
     DL.playing = true;
-    dlSetStatus("已切到重复一句：这一句播到句尾会自动回到句首重播；听够了点「暂停」停下来复述。");
-  } else if(DL.sentences && DL.sentences.length){
+    dlSetStatus("已切到" + label + "：" + what);
+  } else if(mode !== "seq" && DL.sentences && DL.sentences.length){
+    /* switching to a repeating mode while paused starts the sentence
+       right away, so the tap visibly does what its label says;
+       switching to 顺序播放 never starts playback by itself */
     dlPlaySentence(false);
-    dlSetStatus("已切到重复一句：这一句会循环重播，播到句尾自动回到句首；听够了点「暂停」停下来复述。");
+    dlSetStatus("已切到" + label + "：" + what);
+  } else {
+    dlSetStatus("已切到" + label + "：" + what);
   }
-});
-$("dlModeSeq").addEventListener("click", function(){
-  if(DL.mode === "seq") return;
-  DL.mode = "seq"; DL.wantLoop = false;
-  clearTimeout(DL.loopTimer);
-  dlSaveStudy(); dlRenderSentence(); dlArmWatch();
-  if(dlPlayerIsPlaying()) DL.playing = true;
-  dlSetStatus("已切到顺序播放：这一句播到句尾自动停下等你复述，说完点「下一句」。");
-});
+}
+$("dlModeSeq").addEventListener("click", function(){ dlSetMode("seq"); });
+$("dlModeRepeat").addEventListener("click", function(){ dlSetMode("repeat1"); });
+$("dlModeLoop").addEventListener("click", function(){ dlSetMode("loop"); });
 $("dlRate").addEventListener("change", function(){
   DL.rate = parseFloat($("dlRate").value) || 1;
   if(DL.player){ try{ DL.player.setPlaybackRate(DL.rate); }catch(e){} }
@@ -9138,7 +9171,7 @@ function dlMergeFrom(src){
       passes:Math.max(sPasses, cPasses),
       plays:{}, notes:{},
       totalSec:Math.max(+srec.totalSec || 0, +crec.totalSec || 0),
-      mode:crec.mode === "seq" ? "seq" : "repeat",
+      mode:(crec.mode === "seq" || crec.mode === "repeat1") ? crec.mode : "loop",
       updatedAt:Math.max(sUpd, cUpd)
     };
     [sMaps, cMaps].forEach(function(m){
@@ -9160,13 +9193,13 @@ function dlMergeFrom(src){
       var base = sPasses > cPasses ? sMaps : cMaps;
       merged.done = base.done;
       merged.pos = base.pos || 0;
-      merged.mode = (sPasses > cPasses ? srec : crec).mode === "seq" ? "seq" : "repeat";
+      merged.mode = dlNormMode((sPasses > cPasses ? srec : crec).mode);
     } else {
       Object.keys(sMaps.done).forEach(function(k){ merged.done[k] = 1; });
       Object.keys(cMaps.done).forEach(function(k){ merged.done[k] = 1; });
       if(sUpd !== cUpd){
         merged.pos = (sUpd > cUpd ? sMaps : cMaps).pos || 0;
-        merged.mode = (sUpd > cUpd ? srec : crec).mode === "seq" ? "seq" : "repeat";
+        merged.mode = dlNormMode((sUpd > cUpd ? srec : crec).mode);
       } else {
         merged.pos = Math.max(sMaps.pos || 0, cMaps.pos || 0);
       }
