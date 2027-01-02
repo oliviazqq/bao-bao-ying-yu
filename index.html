@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2027-01-02b";
+<script>window.BABY_APP_VERSION="2027-01-02c";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -5336,6 +5336,7 @@ var VIDLEARN_NOTE_DEFAULT = "点封面直接播放理解一遍：下方常显当
 var vidPlayers = {}, vidPlaying = {}, vidPending = {}, vidTimers = {};
 var vidFilter = "all";   /* all | deep （可精听） | parent | daily | other | a vidCats id — view state only, not saved */
 var vidEditId = null;    /* myVideos id whose card is showing the edit form */
+var vidPinId = null;     /* just-edited video kept in place even if the new category/tag no longer matches the current filter, until she switches filter herself — editing must not make the card jump away or drop to the end */
 var vidCatForm = null;   /* null | {mode:"add", draft} | {mode:"rename", id, draft} — the 新增/改名类别 form under the filter tabs */
 var vidCatDelAsk = false;
 var vidTagFilter = "";   /* "" = all tags | a vidTags id — ANDs with vidFilter, view state only */
@@ -5830,6 +5831,7 @@ function renderVidList(){
   teardownVidPlayers();
   var localCaps = pluginLocalCaptions();
   var list = (state.myVideos||[]).filter(function(v){
+    if(v.id === vidPinId) return true; /* just edited: stays exactly where it was */
     var catOk = vidFilter==="all" ||
       (vidFilter==="deep" ? vidIsDeep(v, localCaps) : v.cat===vidFilter);
     return catOk && (!vidTagFilter || vidHasTag(v, vidTagFilter));
@@ -5843,6 +5845,18 @@ function renderVidList(){
     else if(!list.length){ empty.textContent = "这个分类下还没有视频，换个分类看看，或在上面添加一个。"; empty.style.display = "block"; }
     else empty.style.display = "none";
   }
+}
+/* replace ONE card in place (edit open / save / cancel): rebuilding
+   the whole list reloads every cover and the page jumps; the card
+   keeps its slot and the scroll position is restored exactly */
+function vidRefreshCardInPlace(id){
+  var v = vidById(id); if(!v) return false;
+  var card = document.querySelector('[data-vidcard="'+id+'"]');
+  if(!card) return false;
+  var y = window.scrollY || 0;
+  card.outerHTML = vidCardHTML(v, pluginLocalCaptions());
+  if(window.scrollTo) window.scrollTo(0, y);
+  return true;
 }
 function renderVid(){
   if(typeof VP!=="undefined" && VP.open){ vpRenderStats(); return; }
@@ -5952,8 +5966,13 @@ function saveVidEdit(id){
   vidSetTags(v, tagIds);
   v.updatedAt = Date.now();
   vidEditId = null;
+  /* position never moves on edit: myVideos order is untouched, the
+     card is refreshed in its slot, and it stays pinned in the list
+     even when the new category leaves the current filter */
+  vidPinId = id;
   saveProgress();
-  renderVidList(); renderVidFilters(); updateVidTab();
+  if(!vidRefreshCardInPlace(id)) renderVidList();
+  renderVidFilters(); renderVidTagFilters(); updateVidTab();
   vidSyncKick(id, "已保存《"+v.title+"》的修改", $("vidAddMsg"));
 }
 function deleteVid(id){
@@ -12630,7 +12649,7 @@ document.addEventListener("click", function(e){
   var vidLearnBtn = e.target.closest("[data-vidlearn]");
   if(vidLearnBtn){ toggleVidLearned(vidLearnBtn.dataset.vidlearn); return; }
   var vidFilterBtn = e.target.closest("[data-vidfilter]");
-  if(vidFilterBtn){ vidFilter = vidFilterBtn.dataset.vidfilter; vidCatDelAsk = false; vidCatForm = null; renderVidFilters(); renderVidList(); return; }
+  if(vidFilterBtn){ vidFilter = vidFilterBtn.dataset.vidfilter; vidPinId = null; vidCatDelAsk = false; vidCatForm = null; renderVidFilters(); renderVidList(); return; }
   var vidCatAddBtn = e.target.closest("[data-vidcat-add]");
   if(vidCatAddBtn){ openVidCatForm("add"); return; }
   var vidCatSaveBtn = e.target.closest("[data-vidcat-save]");
@@ -12646,7 +12665,7 @@ document.addEventListener("click", function(e){
   var vidCatDelConfirmBtn = e.target.closest("[data-vidcat-delconfirm]");
   if(vidCatDelConfirmBtn){ deleteVidCat(vidFilter); return; }
   var vidTagFilterBtn = e.target.closest("[data-vidtagfilter]");
-  if(vidTagFilterBtn){ vidTagFilter = vidTagFilterBtn.dataset.vidtagfilter || ""; vidTagDelAsk = false; vidTagForm = null; renderVidTagFilters(); renderVidList(); return; }
+  if(vidTagFilterBtn){ vidTagFilter = vidTagFilterBtn.dataset.vidtagfilter || ""; vidPinId = null; vidTagDelAsk = false; vidTagForm = null; renderVidTagFilters(); renderVidList(); return; }
   var vidTagAddBtn = e.target.closest("[data-vidtag-add]");
   if(vidTagAddBtn){ openVidTagForm("add"); return; }
   var vidTagSaveBtn = e.target.closest("[data-vidtag-save]");
@@ -12664,11 +12683,17 @@ document.addEventListener("click", function(e){
   var vidDeepBtn = e.target.closest("[data-viddeep]");
   if(vidDeepBtn){ toggleVidDeep(vidDeepBtn.dataset.viddeep); return; }
   var vidEditBtn = e.target.closest("[data-videdit]");
-  if(vidEditBtn){ vidEditId = vidEditBtn.dataset.videdit; renderVidList(); return; }
+  if(vidEditBtn){
+    var prevEditId = vidEditId;
+    vidEditId = vidEditBtn.dataset.videdit;
+    if(prevEditId && prevEditId !== vidEditId) vidRefreshCardInPlace(prevEditId);
+    if(!vidRefreshCardInPlace(vidEditId)) renderVidList();
+    return;
+  }
   var vidSaveBtn = e.target.closest("[data-vidsave]");
   if(vidSaveBtn){ saveVidEdit(vidSaveBtn.dataset.vidsave); return; }
   var vidCancelBtn = e.target.closest("[data-vidcancel]");
-  if(vidCancelBtn){ vidEditId = null; renderVidList(); return; }
+  if(vidCancelBtn){ var cancelId = vidEditId; vidEditId = null; if(!cancelId || !vidRefreshCardInPlace(cancelId)) renderVidList(); return; }
   var vidDelBtn = e.target.closest("[data-viddel]");
   if(vidDelBtn){ deleteVid(vidDelBtn.dataset.viddel); return; }
   var vidPlayBtn = e.target.closest("[data-vidplay]");
