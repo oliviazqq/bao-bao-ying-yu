@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2027-01-01d";
+<script>window.BABY_APP_VERSION="2027-01-02a";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -1105,6 +1105,14 @@
           <span style="font-size:13px;color:var(--muted)">遮挡条只盖画面，不挡播放 / 暂停等操作</span>
         </div>
         <div class="vidnote" id="dlStatus">正在准备播放器…</div>
+        <!-- caption entry stays visible in EVERY 精听 state (fetching /
+             segmentation / listening): the paste box itself is below,
+             this button is the one shared way to open it -->
+        <div class="dlrow" id="dlCapBar">
+          <span class="dllabel">字幕</span>
+          <button class="mini-btn accent" id="dlPasteOpen">粘贴字幕</button>
+          <span style="font-size:13px;color:var(--muted)">插件没抓到、或想换一份字幕，点这里粘贴全文</span>
+        </div>
         <div id="dlMain" style="display:none">
           <div class="dlrow">
             <span class="dllabel">播放模式</span>
@@ -1163,7 +1171,6 @@
           <div class="dlrow" style="margin-top:16px">
             <span class="dllabel" id="dlCapMeta"></span>
             <button class="mini-btn" id="dlRefetch">重新抓字幕</button>
-            <button class="mini-btn" id="dlPasteOpen">改用粘贴字幕</button>
             <button class="mini-btn" id="dlReSeg">重新断句</button>
           </div>
         </div>
@@ -1174,6 +1181,7 @@
           <div class="dlrow">
             <button class="mini-btn accent" id="dlPasteGo">用这份字幕开始精听</button>
             <button class="mini-btn" id="dlRetryCap">再自动抓一次</button>
+            <button class="mini-btn" id="dlPasteClose">收起粘贴框</button>
           </div>
         </div>
         <!-- manual segmentation （手动断句）: shown before listening until
@@ -6953,7 +6961,7 @@ function dlOpenSeg(fromMain){
   $("dlPaste").style.display = "none";
   $("dlSeg").style.display = "";
   dlRenderSeg();
-  dlSetStatus((entry.src === "plugin"? "字幕来自插件抓取，不用再粘贴。" : "") +
+  dlSetStatus((entry.src === "plugin"? "字幕来自插件抓取；想换一份可点上方「粘贴字幕」。" : "") +
     (estimated
       ? "这份字幕没有时间戳，左边的时间是按字数估算的，逐句播放可能和画面对不准；用插件抓字幕或粘贴带时间戳的字幕，就能准确一句一句听。"
       : "每小段左边是它在视频里的开始时间，断好的句子会从首段开始播到末段结束。") +
@@ -7781,7 +7789,13 @@ $("dlRefetch").addEventListener("click", function(){
 });
 $("dlPasteOpen").addEventListener("click", function(){
   $("dlPaste").style.display = "";
-  $("dlPaste").scrollIntoView({ behavior:"smooth", block:"nearest" });
+  $("dlPaste").scrollIntoView({ behavior:"smooth", block:"start" });
+  var ta = $("dlPasteText"); if(ta) ta.focus();
+});
+$("dlPasteClose").addEventListener("click", function(){
+  $("dlPaste").style.display = "none";
+  var bar = $("dlCapBar");
+  if(bar && bar.scrollIntoView) bar.scrollIntoView({ behavior:"smooth", block:"nearest" });
 });
 $("dlReSeg").addEventListener("click", function(){ dlOpenSeg(true); });
 $("dlSegList").addEventListener("click", function(ev){
