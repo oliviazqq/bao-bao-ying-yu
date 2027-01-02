@@ -7,7 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin" />
 <link rel="icon" href="data:," />
 <title>宝宝英语执行工具</title>
-<script>window.BABY_APP_VERSION="2027-01-02c";
+<script>window.BABY_APP_VERSION="2027-01-02d";
 /* GitHub Pages + phone browsers cache index.html hard: a phone can keep
    running last week's page (old sync logic) while the computer is new,
    and the two then never converge. On the live site only, peek at the
@@ -584,6 +584,14 @@
   .msslot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 
   /* ---------- deep listening （精听 · 复述）, video board ---------- */
+  /* 精听 owns playback: the Chrome plugin's panel/dialog/mask injected
+     under/over this player duplicates 播放这一句/暂停/上一句/下一句 and
+     fights the sentence watcher, so while 精听 is open (data-baby-dl on
+     <html>, set by openDeepListen) plugin UI is hidden here as a
+     belt-and-braces layer; plugin v1.31.0 also yields on its side
+     (loop off, no seek/pause). Leaving 精听 removes the marker and
+     direct play gets the plugin back. */
+  html[data-baby-dl] #baby-vocab-root,html[data-baby-dl] #baby-vocab-float{display:none!important}
   .dlslot{position:absolute;inset:0}
   .dlslot iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
   .dlprog{font-size:14px;color:var(--ink2);margin-top:10px}
@@ -1111,7 +1119,7 @@
         <div class="dlrow" id="dlCapBar">
           <span class="dllabel">字幕</span>
           <button class="mini-btn accent" id="dlPasteOpen">粘贴字幕</button>
-          <span style="font-size:13px;color:var(--muted)">插件没抓到、或想换一份字幕，点这里粘贴全文</span>
+          <span style="font-size:13px;color:var(--muted)">插件没抓到、或想换一份字幕，点这里粘贴全文。精听里播放由网页控制（播放这一句 / 暂停 / 上一句 / 下一句），插件自动让位，不会再抢控制。</span>
         </div>
         <div id="dlMain" style="display:none">
           <div class="dlrow">
@@ -7138,6 +7146,20 @@ function dlFetchAndUse(){
     }
   });
 }
+/* tell the plugin (top frame via the data-baby-dl marker it polls,
+   embed frame via postMessage to the player iframe) that 精听 owns
+   playback now / has handed it back */
+function dlPluginYield(on){
+  try{
+    if(on)document.documentElement.setAttribute("data-baby-dl",(DL.video&&DL.video.vid)||"");
+    else document.documentElement.removeAttribute("data-baby-dl");
+  }catch(e){}
+  try{
+    var ifr=DL.player&&DL.player.getIframe?DL.player.getIframe():document.querySelector("#dlWrap iframe");
+    if(ifr&&ifr.contentWindow)ifr.contentWindow.postMessage(
+      {source:"baby-web-dl",on:!!on,vid:(DL.video&&DL.video.vid)||""},"*");
+  }catch(e){}
+}
 function openDeepListen(id){
   var v = vidById(id);
   if(!v) return;
@@ -7150,6 +7172,7 @@ function openDeepListen(id){
   pauseAllBoardPlayers();
   var st = dlStudyRec(id);
   DL.open = true; DL.vidId = id; DL.video = v;
+  dlPluginYield(true);
   vocabResetDlLookup();
   DL.player = null; DL.playerReady = false; DL.mountTries = 0;
   DL.sentences = null; DL.showText = false; DL.playing = false; DL.loops = 0;
@@ -7235,6 +7258,7 @@ function dlMountPlayer(){
           return;
         }
         DL.player = ev.target; DL.playerReady = true;
+        dlPluginYield(true);
         try{ ev.target.setPlaybackRate(DL.rate || 1); }catch(e){}
         dlArmWatch();
         if(DL.sentences && !DL.seg) dlPlaySentence(false);
@@ -7274,6 +7298,7 @@ function dlMountPlayer(){
 function dlTeardown(){
   var dv = $("dlView");
   if(!DL.open){
+    dlPluginYield(false);
     /* still kill any registered 精听 player: one that was loading
        when the panel closed must never finish loading and play */
     destroyBoardPlayers("dl");
@@ -7293,6 +7318,7 @@ function dlTeardown(){
   dlFlushNoteSave();
   dlTimeStop();
   timerAutoStop("video"); /* settle the 精听 stretch on the way out */
+  dlPluginYield(false);
   DL.open = false;
   clearInterval(DL.watch); DL.watch = null;
   clearTimeout(DL.loopTimer);
